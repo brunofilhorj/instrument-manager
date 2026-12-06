@@ -1,0 +1,17 @@
+---
+description: Executar uma task de uma spec
+alwaysApply: false
+---
+Execute a task informada no prompt (spec + ID) seguindo o AGENTS.md.
+Se a spec ou o ID faltarem e o pedido parecer feature de uma spec, pergunte. Nunca assuma a spec.
+Se o usuário disser que é chore / sem task, ou for claramente pontual: execute sem abrir tasks.md e sem inventar documentação.
+
+Antes de implementar (quando houver task):
+1. Extraia o bloco: `./scripts/task.sh <spec> <ID>`. Não abra o `tasks.md` inteiro.
+2. Leia só as Entradas da task (e o `docs/spec/` citado). Inspecione o código de tasks anteriores em vez de reler specs.
+3. Se a task depender de uma não marcada, avise e pare.
+
+Ao final (quando houver task):
+1. Marque `- [x]` da task no tasks.md da spec.
+2. Responda em poucas linhas: arquivos tocados, build/testes e desvios.
+3. Sugira a mensagem de commit em pt-BR (com o ID da task); não faça commit até o usuário pedir.

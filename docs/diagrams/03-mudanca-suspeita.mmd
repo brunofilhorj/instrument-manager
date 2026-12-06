@@ -1,0 +1,25 @@
+sequenceDiagram
+  participant F as Fonte
+  participant C as Connector
+  participant L as Landing
+  participant N as Normalizer
+  participant Q as Quality
+  participant M as Master
+  participant B as Kafka
+  participant A as Query API
+  F->>C: mensagem
+  C->>L: grava o bruto
+  L-->>C: confirmação durável
+  C-->>F: ack
+  L->>N: raw.stored
+  N->>Q: claims, só o que mudou
+  Q->>M: claims validados
+  alt campo crítico diverge ou falha na validação
+    M->>M: mantém o valor atual (Held)
+    M->>Q: abre conflito para a curadoria
+    Q->>Q: aguarda decisão dentro do SLA
+  else sem conflito
+    M->>M: grava a nova versão
+    M->>B: instrument.updated
+    B->>A: atualiza o modelo de leitura
+  end

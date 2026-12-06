@@ -1,0 +1,29 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE / editor
+.idea/
+.vscode/
+*.user
+*.suo
+
+# .NET
+bin/
+obj/
+*.dll
+*.pdb
+*.nupkg
+TestResults/
+*.trx
+
+# Local / secrets
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+*.pfx
+
+# Node (Admin.Web futuro)
+node_modules/
+dist/

@@ -1,0 +1,36 @@
+flowchart LR
+  subgraph SRC["Fontes"]
+    INOA["Inoa: cadastro"]
+    NEL["Nelogica: market data"]
+    NEW["Novas fontes: broker, REST, arquivo, banco"]
+    STR["Sistemas de estratégia"]
+    PRX["Pricing externo: preço de modelo"]
+  end
+  subgraph IM["Instrument Manager"]
+    ING["Ingestão: Connectors, Landing, Normalizer"]
+    COR["Núcleo: Master, Quality, Corporate Actions"]
+    FAC["Facetas: Pricing, Enrichers, Strategy Linker, Shelf"]
+    CNS["Consumo: Query API, Distribution, Streaming Gateway"]
+    CTL["Controle: Source Registry e Admin"]
+  end
+  subgraph USR["Consumidores"]
+    SYS["Sistemas internos"]
+    UI["Telas React"]
+    LAKE["Data Lake do negócio: relatórios e oportunidades"]
+    PAR["Parceiros, no futuro"]
+  end
+  INOA --> ING
+  NEL --> ING
+  NEW --> ING
+  STR -->|"eventos"| FAC
+  PRX -->|"eventos"| FAC
+  ING --> COR
+  COR -->|"eventos"| FAC
+  COR --> CNS
+  FAC --> CNS
+  CTL -.->|"fontes e políticas"| ING
+  CTL -.-> COR
+  CNS -->|"REST, Kafka"| SYS
+  CNS -->|"WebSocket"| UI
+  CNS -->|"eventos im.*"| LAKE
+  CNS -.->|"projeção própria"| PAR

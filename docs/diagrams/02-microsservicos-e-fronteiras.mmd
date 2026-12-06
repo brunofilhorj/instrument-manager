@@ -1,0 +1,86 @@
+flowchart TB
+  subgraph SRC["Fontes"]
+    INOA["Inoa: cadastro"]
+    NEL["Nelogica: market data"]
+    NEW["Novas fontes"]
+    STR["Sistemas de estratégia"]
+    PRX["Pricing externo"]
+  end
+  subgraph SVC1["Source Connectors"]
+    CON["Adaptadores: Kafka, RabbitMQ, SQS, REST, arquivo, banco"]
+  end
+  subgraph SVC2["Raw Landing"]
+    LAN["Gravação do bruto"]
+    S3[("S3: payload bruto")]
+  end
+  subgraph SVC3["Normalization and Identity Resolution"]
+    NOR["Mapeadores"]
+    XDB[("Instrument_Aliases")]
+  end
+  subgraph SVC4["Data Quality and Stewardship"]
+    QUA["Regras e curadoria"]
+    QDB[("Conflitos e decisões")]
+  end
+  subgraph SVC5["Instrument Master"]
+    MAS["Claims e survivorship"]
+    MDB[("Aurora: claims, campos, outbox")]
+  end
+  subgraph SVC6["Corporate Actions and Calendars"]
+    CAC["Eventos e calendários"]
+  end
+  BUS{{"Amazon MSK: eventos im.*"}}
+  subgraph SVC7["Pricing and Market Data"]
+    PRC["Preço e curva"]
+    PDB[("Aurora particionado e ElastiCache")]
+  end
+  subgraph SVC8["Market Analysis Enrichers"]
+    ENR["Indicadores"]
+  end
+  subgraph SVC9["Strategy Linker"]
+    LIN["Vínculos"]
+    LDB[("Aurora: vínculos")]
+  end
+  subgraph SVC10["Instrument Query API"]
+    API["REST e gRPC"]
+    QDX[("OpenSearch e ElastiCache")]
+  end
+  subgraph SVC11["Distribution and Subscriptions"]
+    DIS["Tópicos, snapshots, webhooks"]
+    WSK["Streaming Gateway, opcional"]
+  end
+  subgraph SVC12["Source Registry and Admin"]
+    REG["Fontes, políticas, curadoria"]
+    RDB[("Aurora: políticas")]
+  end
+  INOA --> CON
+  NEL --> CON
+  NEW --> CON
+  CON --> LAN
+  LAN --> S3
+  LAN --> NOR
+  NOR --> XDB
+  NOR --> QUA
+  QUA --> QDB
+  QUA --> MAS
+  MAS --> MDB
+  NOR -->|"preços"| PRC
+  PRC --> PDB
+  MAS -->|"outbox"| BUS
+  CAC <--> BUS
+  PRC <--> BUS
+  ENR <--> BUS
+  LIN <--> BUS
+  STR -->|"eventos de estratégia"| LIN
+  PRX -->|"preço de modelo, via Kafka"| CON
+  BUS --> LAKE["Data Lake do negócio"]
+  LIN --> LDB
+  BUS --> API
+  API --> QDX
+  BUS --> DIS
+  DIS --> WSK
+  REG --> RDB
+  REG -.-> CON
+  REG -.-> NOR
+  REG -.-> QUA
+  REG -.-> MAS
+  QUA -.->|"fila de curadoria"| REG

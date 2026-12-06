@@ -1,0 +1,18 @@
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "symbol": "string",
+  "description": "string",
+  "cnpj": "string",
+  "legalName": "string",
+  "exchange": "b3",
+  "currency": "string",
+  "instrumentType": "stock | fii | etf | bdr | option | unit | warrant | future",
+  "isin": "string",
+  "lotSize": 0,
+  "tickSize": 0,
+  "expirationDate": "2026-12-04T22:25:44.865Z",
+  "status": "active | suspended | delisted",
+  "createdAt": "2026-12-04T22:25:44.865Z",
+  "updatedAt": "2026-12-04T22:25:44.865Z",
+  "lastPrice": 0
+}
