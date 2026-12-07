@@ -9,4 +9,5 @@ public sealed record ResolveInput(
     ResolvedField? Current,
     FieldPolicy Policy,
     DateTimeOffset AsOf,
-    bool Rejected = false);
+    bool Rejected = false,
+    DateOnly? IssuedOn = null);

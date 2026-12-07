@@ -201,6 +201,66 @@ public class SurvivorshipEngineTests
     }
 
     [Fact]
+    public void Issued_term_keeps_the_current_value_when_a_source_changes_it()
+    {
+        var policy = Policy(Criticality.Critical, "fixedIncome.indexPercent", mutability: Mutability.ImmutableAfterIssue);
+        var input = Input(policy, Current("110"), Claim("inoa", "112", 1, "fixedIncome.indexPercent")) with
+        {
+            IssuedOn = new DateOnly(2026, 10, 28),
+        };
+
+        var result = _engine.Resolve(input);
+
+        Assert.Equal(ResolutionOutcome.Held, result.Outcome);
+        Assert.Null(result.Next);
+        Assert.Equal("imutável", result.Conflict!.Reason);
+    }
+
+    [Fact]
+    public void Term_can_still_be_recorded_before_issue_and_on_first_write()
+    {
+        var policy = Policy(Criticality.Critical, mutability: Mutability.ImmutableAfterIssue);
+        var beforeIssue = Input(policy, Current("110"), Claim("inoa", "112", 1)) with
+        {
+            IssuedOn = new DateOnly(2026, 12, 8),
+        };
+        var firstWrite = Input(policy, null, Claim("inoa", "110", 1)) with
+        {
+            IssuedOn = new DateOnly(2026, 10, 28),
+        };
+
+        var unchanged = Input(policy, Current("110"), Claim("inoa", "110", 1)) with
+        {
+            IssuedOn = new DateOnly(2026, 10, 28),
+        };
+
+        Assert.Equal(ResolutionOutcome.Resolved, _engine.Resolve(beforeIssue).Outcome);
+        Assert.NotNull(_engine.Resolve(beforeIssue).Next);
+        Assert.NotNull(_engine.Resolve(firstWrite).Next);
+        Assert.Null(_engine.Resolve(unchanged).Next);
+        Assert.Equal(ResolutionOutcome.Resolved, _engine.Resolve(unchanged).Outcome);
+    }
+
+    [Fact]
+    public void Curatorship_can_replace_an_issued_term()
+    {
+        var policy = Policy(Criticality.Critical, mutability: Mutability.ImmutableAfterIssue);
+        var manual = Claim(KnownSources.Curatorship, "112", 2) with
+        {
+            ValidFrom = new DateOnly(2026, 12, 1),
+        };
+        var input = Input(policy, Current("110"), Claim("inoa", "110", 1), manual) with
+        {
+            IssuedOn = new DateOnly(2026, 10, 28),
+        };
+
+        var result = _engine.Resolve(input);
+
+        Assert.Equal(ResolutionOutcome.Manual, result.Outcome);
+        Assert.Equal("112", result.Next!.Value.GetString());
+    }
+
+    [Fact]
     public void Resolve_is_deterministic()
     {
         var input = Input(Policy(), null, Claim("pricing", "ENBR3", 2), Claim("inoa", "ENBR3", 1));
@@ -218,7 +278,8 @@ public class SurvivorshipEngineTests
         string path = "name",
         TimeSpan? maxAge = null,
         decimal? tolerance = null,
-        double minConfidence = 0) =>
+        double minConfidence = 0,
+        Mutability mutability = Mutability.Mutable) =>
         new(
             path,
             criticality,
@@ -227,7 +288,7 @@ public class SurvivorshipEngineTests
             minConfidence,
             tolerance,
             SurvivorshipStrategy.PriorityThenFreshness,
-            Mutability.Mutable);
+            mutability);
 
     private static ResolvedField Current(string value) => new(
         InstrumentId,

@@ -107,7 +107,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-07 — Mutability ImmutableAfterIssue
+- [x] T-07 — Mutability ImmutableAfterIssue
 
 **Objetivo:** Termos de renda fixa imutáveis após emissão.
 

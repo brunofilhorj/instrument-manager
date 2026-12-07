@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Contracts;
 
 namespace InstrumentManager.Domain;
@@ -108,6 +109,9 @@ public sealed class SurvivorshipEngine : ISurvivorshipEngine
         IReadOnlyList<Guid> staleIds,
         ClaimRecord winner)
     {
+        if (outcome != ResolutionOutcome.Manual && IsLocked(input, winner.Value))
+            return Hold(input, "imutável", winners, staleIds);
+
         ResolvedField? next = null;
         if (input.Current is null || !ClaimValues.AreEqual(input.Current.Value, winner.Value, input.Policy.Tolerance))
         {
@@ -122,6 +126,20 @@ public sealed class SurvivorshipEngine : ISurvivorshipEngine
         }
 
         return Decide(outcome, next, Ids(winners), Ids(losers), null, staleIds);
+    }
+
+    private static bool IsLocked(ResolveInput input, JsonElement value)
+    {
+        if (input.Policy.Mutability != Mutability.ImmutableAfterIssue)
+            return false;
+        if (input.Current is null || input.IssuedOn is null)
+            return false;
+
+        var asOf = DateOnly.FromDateTime(input.AsOf.DateTime);
+        if (input.IssuedOn > asOf)
+            return false;
+
+        return !ClaimValues.AreEqual(input.Current.Value, value, input.Policy.Tolerance);
     }
 
     private static ResolutionResult Hold(
