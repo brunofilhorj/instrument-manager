@@ -1,34 +1,42 @@
-# Instrument Manager: pacote de documentação para agentes de código
+# Instrument Manager
 
-Conteúdo:
+Base consolidada de instrumentos financeiros (renda variável, renda fixa e fundos). Cada fonte grava claims. O valor publicado é derivado por survivorship e pode ser recalculado. O `instrument_id` é um UUID v7 nosso; qualquer código externo resolve pela tabela de aliases.
 
-```
-AGENTS.md                 contexto e regras para qualquer agente
-CLAUDE.md                 importa o AGENTS.md (Claude Code)
-.cursor/rules/*.mdc       regras do Cursor
-.agents/rules/*.md        regras do Antigravity
-.kiro/steering/*.md       steering do Kiro
-.kiro/specs/<spec>/       requirements, design, tasks (implementação)
-scripts/task.sh           extrai um bloco de task: ./scripts/task.sh <spec> <ID>
-docs/                     especificação técnica, diagramas e prompts
-samples/                  payloads reais do Inoa e da Nelogica (e-mails anonimizados)
-```
+Na Fase 0 o caminho é Inoa, Landing, Normalizer, Master e Query API, para ações, units, BDRs, FIIs, ETFs e CDB. O desenho completo está em [`docs/spec/`](docs/spec/) (índice em [`docs/README.md`](docs/README.md)).
 
-## Como usar
+![Fluxo de dados: das fontes ao consumidor, com a identidade resolvida](docs/diagrams/fluxo-de-dados.png)
 
-1. Copie o conteúdo deste pacote para a raiz do repositório.
-2. Abra o repositório na ferramenta e comece por `docs/PROMPTS.md`.
-3. Features planejadas: uma task por vez (`./scripts/task.sh fase-0-inoa T-01`). Chore simples não precisa de task.
+O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normalizer mapeia para claims e resolve o instrumento pelos aliases. O Master aplica a survivorship por campo e publica a mudança pela outbox. A Query API lê o modelo consolidado por `instrument_id` ou por alias. Preço, estratégia e prateleira entram depois, como faceta, e o Instrument Manager não chama o sistema de origem.
 
-| Ferramenta | O que ela lê |
+## Projetos
+
+| Projeto | Papel |
 | --- | --- |
-| Kiro | `AGENTS.md` na raiz e `.kiro/steering/`. As specs ficam em `.kiro/specs/` e o Kiro as gera pelo prompt de `docs/PROMPTS.md`. |
-| Cursor | `AGENTS.md` e `.cursor/rules/*.mdc` |
-| Antigravity | `AGENTS.md` ou `GEMINI.md` na raiz e `.agents/rules/*.md` |
-| Claude Code | `CLAUDE.md`, que importa o `AGENTS.md` |
+| [InstrumentManager.Contracts](src/InstrumentManager.Contracts/README.md) | Eventos e DTOs. É o que um consumidor referencia. |
+| [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
+| [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
+| [InstrumentManager.Landing](src/InstrumentManager.Landing/README.md) | Payload bruto imutável, para auditoria e replay. |
+| [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
+| [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
+| [InstrumentManager.Query.Api](src/InstrumentManager.Query.Api/README.md) | Consulta por `instrument_id` e por alias. |
 
-As convenções de cada ferramenta mudam com o tempo. Se algo não for carregado, confira a documentação da versão que você usa.
+Testes: [Domain](tests/InstrumentManager.Domain.Tests/README.md), [Sources](tests/InstrumentManager.Sources.Tests/README.md) e [integração](tests/InstrumentManager.Integration.Tests/README.md).
 
-## Atualização
+```text
+InstrumentManager.slnx
+AGENTS.md
+README.md
+docs/spec/          desenho
+docs/diagrams/      fluxo de dados
+samples/            payloads do Inoa e da Nelogica
+src/
+tests/
+```
 
-A fonte de verdade é `docs/spec/`. Quando uma decisão mudar, atualize o arquivo correspondente e o `AGENTS.md`, se afetar um princípio. O HLD (para o time e o negócio) deve ser exportado do documento e colocado em `docs/hld/`.
+## Desenvolvimento
+
+```bash
+dotnet test InstrumentManager.slnx
+```
+
+Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.
