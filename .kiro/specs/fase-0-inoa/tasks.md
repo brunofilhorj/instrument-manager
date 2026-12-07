@@ -49,7 +49,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-03 — Semente de FieldPolicy em Contracts
+- [x] T-03 — Semente de FieldPolicy em Contracts
 
 **Objetivo:** Política versionada (semente do Registry) para o survivorship.
 

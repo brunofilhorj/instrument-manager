@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "sourceOrder": [
+    "inoa"
+  ],
+  "defaults": {
+    "criticality": "Normal",
+    "maxAge": null,
+    "minConfidence": 0,
+    "tolerance": null,
+    "strategy": "PriorityThenFreshness",
+    "mutability": "Mutable"
+  },
+  "classes": [
+    {
+      "name": "Equity",
+      "kinds": [
+        "Equity",
+        "BDR",
+        "FII",
+        "ETF"
+      ],
+      "fields": [
+        {
+          "path": "identifiers.ISIN",
+          "criticality": "Critical"
+        },
+        {
+          "path": "identifiers.TICKER",
+          "criticality": "Critical"
+        },
+        {
+          "path": "equity.shareClass",
+          "criticality": "Critical"
+        },
+        {
+          "path": "equity.lotSize",
+          "criticality": "Critical"
+        },
+        {
+          "path": "equity.tickSize",
+          "criticality": "Normal"
+        },
+        {
+          "path": "derivative.expiry",
+          "criticality": "Critical"
+        },
+        {
+          "path": "derivative.strike",
+          "criticality": "Critical"
+        }
+      ],
+      "groups": [
+        {
+          "id": "identifiers",
+          "paths": [
+            "identifiers.ISIN",
+            "identifiers.TICKER"
+          ]
+        },
+        {
+          "id": "lotTick",
+          "paths": [
+            "equity.lotSize",
+            "equity.tickSize"
+          ]
+        },
+        {
+          "id": "expiryStrike",
+          "paths": [
+            "derivative.expiry",
+            "derivative.strike"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FixedIncome",
+      "kinds": [
+        "CDB"
+      ],
+      "fields": [
+        {
+          "path": "fixedIncome.type",
+          "criticality": "Critical"
+        },
+        {
+          "path": "issuer.cnpj",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fixedIncome.indexer",
+          "criticality": "Critical",
+          "mutability": "ImmutableAfterIssue"
+        },
+        {
+          "path": "fixedIncome.indexPercent",
+          "criticality": "Critical",
+          "tolerance": 0.0001,
+          "mutability": "ImmutableAfterIssue"
+        },
+        {
+          "path": "fixedIncome.fixedRate",
+          "criticality": "Critical",
+          "tolerance": 0.0001,
+          "mutability": "ImmutableAfterIssue"
+        },
+        {
+          "path": "fixedIncome.issueDate",
+          "criticality": "Critical",
+          "mutability": "ImmutableAfterIssue"
+        },
+        {
+          "path": "fixedIncome.maturityDate",
+          "criticality": "Critical",
+          "mutability": "ImmutableAfterIssue"
+        },
+        {
+          "path": "fixedIncome.nominalValue",
+          "criticality": "Critical",
+          "mutability": "ImmutableAfterIssue"
+        }
+      ],
+      "groups": [
+        {
+          "id": "rate",
+          "paths": [
+            "fixedIncome.indexer",
+            "fixedIncome.indexPercent",
+            "fixedIncome.fixedRate"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fund",
+      "kinds": [
+        "Fund",
+        "FII",
+        "ETF"
+      ],
+      "fields": [
+        {
+          "path": "fund.cnpj",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fund.category",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fund.quotaConversion",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fund.settlement",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fund.fees",
+          "criticality": "Critical"
+        },
+        {
+          "path": "fund.benchmark",
+          "criticality": "Critical"
+        }
+      ],
+      "groups": []
+    }
+  ]
+}

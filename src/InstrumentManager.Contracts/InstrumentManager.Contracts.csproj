@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Policy\field-policy.v1.json" LogicalName="InstrumentManager.Contracts.Policy.field-policy.v1.json" />
+  </ItemGroup>
+
 </Project>
