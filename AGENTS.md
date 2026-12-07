@@ -63,10 +63,10 @@ Quando for uma task de spec:
 src/
   InstrumentManager.Contracts      eventos, DTOs, schemas
   InstrumentManager.Domain         modelo canônico, survivorship, identidade (sem I/O)
-  InstrumentManager.Sdk.Sources    IInstrumentSource, IInstrumentMapper, adaptadores
+  InstrumentManager.Sources        IInstrumentSource, IInstrumentMapper, adaptadores
   InstrumentManager.Sdk.Enrichers  IFacetEnricher, IFacetMapper
   InstrumentManager.Streaming      (opcional) Streaming Gateway
-  Services: Connectors.Host, Landing, Normalizer, Master.Api, Quality,
+  Services: Connectors.Host, Landing, Normalizer, Master, Quality,
             CorporateActions, Pricing, Enrichers.Host, StrategyLinker,
             Query.Api, Distribution, Admin.Api, Admin.Web (React)
 tests/

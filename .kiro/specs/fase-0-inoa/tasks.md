@@ -20,15 +20,15 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 1 — Estrutura e Contracts
 
-- [ ] T-01 — Criar a solução .NET 10 e os projetos da Fase 0
+- [x] T-01 — Criar a solução .NET 10 e os projetos da Fase 0
 
 **Objetivo:** Scaffold compilável com nullable habilitado.
 
 **Entradas:** `AGENTS.md` (estrutura alvo / Fase 0), `design.md` (Estrutura da solução)
 
 **Passos:**
-1. Criar a solução com `InstrumentManager.Contracts`, `Domain`, `Sdk.Sources`, hosts `Landing`, `Normalizer`, `Master.Api`, `Query.Api`.
-2. Projetos de teste: `Domain.Tests`, `Sdk.Sources.Tests`, `Integration.Tests` (xUnit).
+1. Criar a solução com `InstrumentManager.Contracts`, `Domain`, `Sources`, hosts `Landing`, `Normalizer`, `Master`, `Query.Api`.
+2. Projetos de teste: `Domain.Tests`, `Sources.Tests`, `Integration.Tests` (xUnit).
 3. Nullable enable; referências projeto-a-projeto coerentes com o design.
 
 **Saída:** `dotnet build` da solução conclui sem erros.
@@ -211,10 +211,10 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 **Objetivo:** Anticorrupção na entrada.
 
-**Entradas:** `docs/spec/05-contrato-net.md`, `design.md` (decisão 1, Sdk.Sources)
+**Entradas:** `docs/spec/05-contrato-net.md`, `design.md` (decisão 1, Sources)
 
 **Passos:**
-1. Contratos no `Sdk.Sources`.
+1. Contratos no `Sources`.
 2. `InoaFileSource` (diretório) e `InoaKafkaSource` (esqueleto compilável).
 
 **Saída:** Interfaces e adaptadores compilam.
