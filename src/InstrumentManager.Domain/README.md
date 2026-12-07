@@ -14,7 +14,7 @@ Não abra conexão, não publique evento e não leia o formato do Inoa ou da Nel
 
 ## Componentes
 
-`ISurvivorshipEngine.Resolve` escolhe um resultado por campo. Campo crítico em divergência fica `Held` (mantém o valor atual) ou `Pending` (instrumento novo, sem publicar). Termo de renda fixa depois da emissão é imutável e também cai em `Held`.
+`ISurvivorshipEngine.Resolve` escolhe um resultado por campo. Campo crítico em divergência fica `Held` (mantém o valor atual) ou `Pending` (instrumento novo, sem publicar). Termo de renda fixa depois da emissão é imutável e também cai em `Held`. `KindResolver` combina `cfiCode`, `consolidatedAssetCode` e `instrumentCategory`; sinais que não fecham num kind único devolvem quarentena.
 
 `FieldPolicy` fica em Contracts. O engine devolve `ResolutionResult`: o outcome, o próximo `ResolvedField` (nulo quando nada deve ser gravado) e os claims vencedores, perdedores e vencidos pelo frescor.
 

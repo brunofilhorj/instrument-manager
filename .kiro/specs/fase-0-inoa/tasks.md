@@ -134,7 +134,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-09 — KindResolver
+- [x] T-09 — KindResolver
 
 **Objetivo:** Kind por regra, não só pela categoria da fonte.
 
