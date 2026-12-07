@@ -63,7 +63,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Testes de serialização do envelope e da política
+- [x] T-04 — Testes de serialização do envelope e da política
 
 **Objetivo:** Garantir round-trip dos contratos.
 
