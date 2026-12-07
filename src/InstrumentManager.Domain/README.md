@@ -2,7 +2,7 @@
 
 Modelo canônico, identidade e survivorship. Funções puras: a mesma entrada produz a mesma saída, sem I/O. O Master carrega claims e política, chama o engine e persiste o resultado.
 
-A Fase 0 ainda não tem esses tipos no assembly. O contrato abaixo é o de [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
+Os records canônicos (`Instrument`, `Security`, `ClaimRecord`, `ResolvedField`, `NormalizedIdentifier`, `InstrumentKind` e as extensões `EquityExtension`, `FixedIncomeExtension`, `FundExtension`) moram neste assembly, sem I/O. O contrato do engine abaixo é o de [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
 ## Quando usar
 

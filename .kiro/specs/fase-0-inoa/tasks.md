@@ -79,7 +79,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 2 — Domain: modelo e survivorship
 
-- [ ] T-05 — Records canônicos do Domain
+- [x] T-05 — Records canônicos do Domain
 
 **Objetivo:** Modelo canônico sem I/O.
 

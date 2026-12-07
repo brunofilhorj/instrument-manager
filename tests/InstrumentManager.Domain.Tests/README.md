@@ -26,4 +26,4 @@ public void Divergencia_em_campo_critico_mantem_o_valor_atual()
 }
 ```
 
-O projeto hoje tem `UnitTest1.Scaffold_compiles`, só para a fronteira compilar.
+`CanonicalRecordsTests` cobre imutabilidade, igualdade e o JSON versionado das extensões.
