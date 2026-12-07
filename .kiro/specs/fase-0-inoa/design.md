@@ -8,14 +8,14 @@ Fonte de verdade: `docs/spec/02-modelo.md`, `03-identidade.md`, `04-survivorship
 src/
   InstrumentManager.Contracts      # eventos, DTOs, envelopes
   InstrumentManager.Domain         # modelo canônico, survivorship, identidade (sem I/O)
-  InstrumentManager.Sdk.Sources    # IInstrumentSource, IInstrumentMapper, adaptador Inoa
+  InstrumentManager.Sources        # IInstrumentSource, IInstrumentMapper, adaptador Inoa
   InstrumentManager.Landing        # host: armazenamento imutável + raw.stored
   InstrumentManager.Normalizer     # host: Identity Resolution + mapeador + candidate
-  InstrumentManager.Master.Api     # host: claims, survivorship, outbox
+  InstrumentManager.Master         # host: claims, survivorship, outbox
   InstrumentManager.Query.Api      # host: modelo de leitura
 tests/
   InstrumentManager.Domain.Tests
-  InstrumentManager.Sdk.Sources.Tests
+  InstrumentManager.Sources.Tests
   InstrumentManager.Integration.Tests
 ```
 
@@ -31,7 +31,7 @@ Arquivo/Kafka (Inoa payload)
       → claims + identificadores normalizados
       → Identity Resolution (cascata, aliases, criação UUID v7)
       → instrument.candidate (claims, matchScore, InstrumentId ou pendência)
-  → Master.Api: persiste claims, roda ISurvivorshipEngine por campo,
+  → Master: persiste claims, roda ISurvivorshipEngine por campo,
       grava ResolvedField + outbox (instrument.created/updated/status-changed,
       dq.conflict-detected)
   → Kafka (im.instrument.events.v1 / im.instrument.state.v1)
@@ -62,7 +62,7 @@ Em dev, Kafka é opcional: o Query pode ler a projeção direto do PostgreSQL (t
 - `AliasCascadeResolver` — ordem de cascata por classe; entrada: identificadores normalizados; saída: match, conflito ou nenhum.
 - Records do modelo: `Instrument`, `Security`, `ClaimRecord`, `ResolvedField`, `FieldPolicy`, `NormalizedIdentifier`.
 
-### Sdk.Sources
+### Sources
 
 - `IInstrumentSource` (transporte) e `IInstrumentMapper` (formato).
 - `InoaFileSource`, `InoaKafkaSource` (esqueleto), `InoaMapper`.

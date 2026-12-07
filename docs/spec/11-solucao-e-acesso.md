@@ -6,12 +6,12 @@
 | --- | --- | --- |
 | InstrumentManager.Contracts | Biblioteca | Eventos (Protobuf/Avro), DTOs e schemas. É o único projeto que os consumidores referenciam. |
 | InstrumentManager.Domain | Biblioteca | Modelo canônico, survivorship e bitemporalidade, sem dependência de infraestrutura. |
-| Sdk.Sources, Sdk.Enrichers | Pacotes NuGet | Contratos e adaptadores de entrada; contrato de enriquecedor. |
+| Sources, Sdk.Enrichers | Pacotes NuGet | Contratos e adaptadores de entrada; contrato de enriquecedor. |
 | InstrumentManager.Streaming | Pacote NuGet opcional | Gateway SignalR para assinaturas no navegador. |
 | Connectors.Host | Worker Service | Hospeda os adaptadores configurados no Registry. |
 | Landing | Worker + object storage | Payload bruto imutável. |
 | Normalizer | Worker | Mapeadores e crosswalk de identificadores. |
-| Master.Api | ASP.NET Core + PostgreSQL | Claims, campos resolvidos e outbox. |
+| Master | Worker + PostgreSQL | Claims, campos resolvidos e outbox. |
 | Quality | Worker + API | Regras, conflitos e curadoria. |
 | CorporateActions | Worker + PostgreSQL | Eventos corporativos e calendários. |
 | Pricing | Worker + API + TimescaleDB | Preços com atraso; Redis para o último valor. |

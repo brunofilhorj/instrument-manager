@@ -49,7 +49,7 @@
 
 ### 4. InoaMapper
 
-4.1. Um mapeador por formato (payload Inoa), função pura, sobre o contrato `IInstrumentSource`/`IInstrumentMapper` do `Sdk.Sources`.
+4.1. Um mapeador por formato (payload Inoa), função pura, sobre o contrato `IInstrumentSource`/`IInstrumentMapper` do `Sources`.
 
 4.2. Cobre ações/units/BDR (equities), FIIs, ETFs e CDB, produzindo claims por caminho (ex.: `equity.lotSize`, `fixedIncome.indexer`).
 
