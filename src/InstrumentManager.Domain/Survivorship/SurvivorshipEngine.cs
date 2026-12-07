@@ -155,7 +155,7 @@ public sealed class SurvivorshipEngine : ISurvivorshipEngine
 
     private static ResolutionResult Freeze(ResolveInput input, ResolutionResult result)
     {
-        if (result.Next is null)
+        if (result.Outcome is ResolutionOutcome.Held or ResolutionOutcome.Pending)
             return result;
 
         var outcome = input.Current is null ? ResolutionOutcome.Pending : ResolutionOutcome.Held;

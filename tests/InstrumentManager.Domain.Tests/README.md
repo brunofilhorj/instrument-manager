@@ -26,4 +26,4 @@ public void Divergencia_em_campo_critico_mantem_o_valor_atual()
 }
 ```
 
-`CanonicalRecordsTests` cobre imutabilidade, igualdade e o JSON versionado das extensões.
+`CanonicalRecordsTests` cobre imutabilidade, igualdade e o JSON versionado das extensões. `SurvivorshipSpecTests` trava os 13 casos de [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).

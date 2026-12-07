@@ -121,7 +121,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-08 — Testes parametrizados dos 13 casos de survivorship
+- [x] T-08 — Testes parametrizados dos 13 casos de survivorship
 
 **Objetivo:** Aceite do engine.
 
