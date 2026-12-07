@@ -93,7 +93,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — SurvivorshipEngine (puro)
+- [x] T-06 — SurvivorshipEngine (puro)
 
 **Objetivo:** Engine determinística dos 8 passos.
 

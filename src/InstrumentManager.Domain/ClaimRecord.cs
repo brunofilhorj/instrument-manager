@@ -10,7 +10,11 @@ public sealed record ClaimRecord(
     string SourceId,
     DateTimeOffset ObservedAt,
     DateTimeOffset RecordedAt,
-    double Confidence)
+    double Confidence,
+    DateOnly? ValidFrom = null,
+    DateOnly? ValidTo = null,
+    bool Revoked = false,
+    string? UpstreamOrigin = null)
 {
     public Guid ClaimId
     {
@@ -45,4 +49,25 @@ public sealed record ClaimRecord(
         get;
         init => field = Guard.NotBlank(value, nameof(SourceId));
     } = Guard.NotBlank(SourceId, nameof(SourceId));
+
+    public DateOnly? ValidTo
+    {
+        get;
+        init => field = Close(ValidFrom, value);
+    } = Close(ValidFrom, ValidTo);
+
+    public string? UpstreamOrigin
+    {
+        get;
+        init => field = BlankToNull(value);
+    } = BlankToNull(UpstreamOrigin);
+
+    private static DateOnly? Close(DateOnly? validFrom, DateOnly? validTo)
+    {
+        Guard.Period(validFrom, validTo, nameof(ValidTo));
+        return validTo;
+    }
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
 }
