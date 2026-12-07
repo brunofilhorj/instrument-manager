@@ -2,7 +2,7 @@
 
 Eventos, DTOs e schemas compartilhados. O envelope é o mesmo em todos os tópicos. O consumidor externo referencia só este projeto.
 
-A Fase 0 ainda não tem esses tipos no assembly. O contrato abaixo é o de [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md).
+A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md): `RawReceived`, `RawStored`, `InstrumentCandidate`, `InstrumentCreated`, `InstrumentUpdated`, `InstrumentStatusChanged`, `DqConflictDetected` e `DqResolved`. Os nomes de fato ficam em `EventTypes` e os tópicos em `Topics`.
 
 ## Quando usar
 

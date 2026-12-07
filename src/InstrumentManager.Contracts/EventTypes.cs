@@ -1,0 +1,13 @@
+namespace InstrumentManager.Contracts;
+
+public static class EventTypes
+{
+    public const string RawReceived = "raw.received";
+    public const string RawStored = "raw.stored";
+    public const string InstrumentCandidate = "instrument.candidate";
+    public const string InstrumentCreated = "instrument.created";
+    public const string InstrumentUpdated = "instrument.updated";
+    public const string InstrumentStatusChanged = "instrument.status-changed";
+    public const string DqConflictDetected = "dq.conflict-detected";
+    public const string DqResolved = "dq.resolved";
+}

@@ -35,7 +35,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Eventos, envelope e tópicos em Contracts
+- [x] T-02 — Eventos, envelope e tópicos em Contracts
 
 **Objetivo:** Contratos de eventos da Fase 0.
 
