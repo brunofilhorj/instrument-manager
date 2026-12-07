@@ -1,0 +1,40 @@
+# InstrumentManager.Landing
+
+Worker que guarda o payload bruto, imutável, com hash, fonte e horário. O reprocessamento parte daqui quando um mapeamento muda, sem voltar ao fornecedor.
+
+Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte.
+
+## Quando usar
+
+Como primeiro durável depois do conector. O adaptador só confirma a mensagem quando `PublishAsync` deste fluxo conclui.
+
+## Quando não usar
+
+Não mapeie o formato do fornecedor e não resolva instrumento. Um lote grande demais para o evento usa claim check: o objeto fica aqui e o evento leva a URI.
+
+## Componentes
+
+O host sobe um `BackgroundService`. O componente de domínio deste serviço é o lote armazenado a partir de `RawEnvelope` (o tipo vive em `InstrumentManager.Sources`).
+
+```csharp
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddHostedService<Worker>();
+
+var host = builder.Build();
+host.Run();
+```
+
+```csharp
+public sealed record StoredRaw(
+    string SourceId,
+    string BatchId,
+    string Format,
+    string ObjectUri,
+    string Hash,
+    long Size,
+    DateTimeOffset ReceivedAt);
+```
+
+`BatchId` é o hash do payload mais o offset externo, para a entrega ao menos uma vez ser idempotente. O desenho do serviço está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md) e o do evento em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md).
+
+Hoje o `Worker` é o template do Worker Service: registra o host e ainda não grava objeto.
