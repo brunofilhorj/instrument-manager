@@ -9,6 +9,7 @@
     <Project Path="src/InstrumentManager.Sources/InstrumentManager.Sources.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/InstrumentManager.Contracts.Tests/InstrumentManager.Contracts.Tests.csproj" />
     <Project Path="tests/InstrumentManager.Domain.Tests/InstrumentManager.Domain.Tests.csproj" />
     <Project Path="tests/InstrumentManager.Integration.Tests/InstrumentManager.Integration.Tests.csproj" />
     <Project Path="tests/InstrumentManager.Sources.Tests/InstrumentManager.Sources.Tests.csproj" />
