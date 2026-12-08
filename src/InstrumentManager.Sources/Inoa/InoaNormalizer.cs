@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using InstrumentManager.Sources;
 
@@ -58,6 +59,17 @@ public static class InoaNormalizer
     }
 
     public static bool IsFutureIssue(DateOnly issueDate, DateOnly today) => issueDate > today;
+
+    public static string? Isin(string? raw)
+    {
+        var text = Text(raw)?.ToUpperInvariant();
+        if (text is null || text.Length != 12 || !text.All(char.IsAsciiLetterOrDigit))
+            return null;
+        if (!char.IsAsciiLetter(text[0]) || !char.IsAsciiLetter(text[1]))
+            return null;
+
+        return HasIsinCheckDigit(text) ? text : null;
+    }
 
     public static string? Cnpj(JsonElement value)
     {
@@ -254,6 +266,36 @@ public static class InoaNormalizer
         var remainder = sum % 11;
         var digit = remainder < 2 ? 0 : 11 - remainder;
         return (char)('0' + digit);
+    }
+
+    private static bool HasIsinCheckDigit(string isin)
+    {
+        var digits = new StringBuilder(22);
+        foreach (var character in isin)
+        {
+            if (char.IsAsciiDigit(character))
+                digits.Append(character);
+            else
+                digits.Append(character - 'A' + 10);
+        }
+
+        var sum = 0;
+        var doubled = false;
+        for (var index = digits.Length - 1; index >= 0; index--)
+        {
+            var number = digits[index] - '0';
+            if (doubled)
+            {
+                number *= 2;
+                if (number > 9)
+                    number -= 9;
+            }
+
+            sum += number;
+            doubled = !doubled;
+        }
+
+        return sum % 10 == 0;
     }
 
     private static bool IsEmail(string token)

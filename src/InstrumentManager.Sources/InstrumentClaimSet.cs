@@ -7,7 +7,8 @@ public sealed record InstrumentClaimSet(
     IReadOnlyList<IdentifierRef> Identifiers,
     IReadOnlyList<Claim> Claims,
     DateTimeOffset ObservedAt,
-    IReadOnlyList<PriceObservation>? Prices = null)
+    IReadOnlyList<PriceObservation>? Prices = null,
+    NormalizedIssuer? Issuer = null)
 {
     public IReadOnlyList<IdentifierRef> Identifiers { get; } =
         Identifiers ?? throw new ArgumentNullException(nameof(Identifiers));

@@ -235,7 +235,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-16 — InoaMapper equities e CDB
+- [x] T-16 — InoaMapper equities e CDB
 
 **Objetivo:** Claims por caminho para o escopo da fase.
 
