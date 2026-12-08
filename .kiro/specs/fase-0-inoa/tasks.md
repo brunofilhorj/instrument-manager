@@ -150,7 +150,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 3 — Identidade
 
-- [ ] T-10 — Modelos e DDL de Instrument_Aliases
+- [x] T-10 — Modelos e DDL de Instrument_Aliases
 
 **Objetivo:** Persistência de aliases com unicidade parcial.
 
@@ -164,7 +164,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — AliasCascadeResolver (Domain, puro)
+- [x] T-11 — AliasCascadeResolver (Domain, puro)
 
 **Objetivo:** Cascata de matching por classe.
 
@@ -178,7 +178,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Identity Resolution no Normalizer
+- [x] T-12 — Identity Resolution no Normalizer
 
 **Objetivo:** Upsert serializado e criação só por fonte de cadastro.
 
@@ -192,7 +192,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-13 — Testes de integração de identidade
+- [x] T-13 — Testes de integração de identidade
 
 **Objetivo:** Aceite da resolução.
 
