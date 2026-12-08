@@ -164,7 +164,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — AliasCascadeResolver (Domain, puro)
+- [x] T-11 — AliasCascadeResolver (Domain, puro)
 
 **Objetivo:** Cascata de matching por classe.
 

@@ -1,0 +1,264 @@
+using InstrumentManager.Domain;
+
+namespace InstrumentManager.Domain.Tests;
+
+public class AliasCascadeResolverTests
+{
+    private static readonly Guid Standard = Guid.Parse("019b0000-0000-7000-8000-0000000000a1");
+    private static readonly Guid Fractional = Guid.Parse("019b0000-0000-7000-8000-0000000000a2");
+    private static readonly Guid Cdb = Guid.Parse("019b0000-0000-7000-8000-0000000000b1");
+    private static readonly Guid Other = Guid.Parse("019b0000-0000-7000-8000-0000000000b2");
+
+    private const string Isin = "BRENBRACNOR2";
+
+    [Fact]
+    public void Cascade_follows_line_isin_ticker_then_hash_for_every_kind()
+    {
+        CascadeStep[] expected =
+        [
+            CascadeStep.Line,
+            CascadeStep.Isin,
+            CascadeStep.Ticker,
+            CascadeStep.SyntheticHash,
+        ];
+
+        foreach (var kind in Enum.GetValues<InstrumentKind>())
+            Assert.Equal(expected, AliasCascadeResolver.Steps(kind));
+    }
+
+    [Fact]
+    public void Enbr3_matches_by_b3_security_id_when_the_isin_is_shared()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "A"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3")],
+            EnbrBook());
+
+        Assert.True(result.IsMatch);
+        Assert.Equal(Standard, result.InstrumentId);
+    }
+
+    [Fact]
+    public void Enbr3f_matches_by_its_own_b3_security_id()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "B"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3F")],
+            EnbrBook());
+
+        Assert.Equal(Fractional, result.InstrumentId);
+    }
+
+    [Fact]
+    public void Shared_isin_uses_the_ticker_to_choose_the_line()
+    {
+        var standard = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3")],
+            EnbrBook());
+        var fractional = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3F")],
+            EnbrBook());
+
+        Assert.Equal(Standard, standard.InstrumentId);
+        Assert.Equal(Fractional, fractional.InstrumentId);
+    }
+
+    [Fact]
+    public void Shared_isin_without_ticker_or_segment_is_a_conflict()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.ISIN, Isin)],
+            EnbrBook());
+
+        Assert.True(result.IsConflict);
+        Assert.Null(result.InstrumentId);
+        Assert.Equal([Standard, Fractional], result.InstrumentIds.OrderBy(id => id).ToArray());
+    }
+
+    [Fact]
+    public void Segment_chooses_the_line_when_the_ticker_is_absent()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.ISIN, Isin)],
+            EnbrBook(),
+            segment: "fractional");
+
+        Assert.Equal(Fractional, result.InstrumentId);
+    }
+
+    [Fact]
+    public void Isin_that_contradicts_the_ticker_is_a_conflict()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "PETR4")],
+            EnbrBook());
+
+        Assert.True(result.IsConflict);
+        Assert.Contains(Standard, result.InstrumentIds);
+        Assert.Contains(Fractional, result.InstrumentIds);
+    }
+
+    [Fact]
+    public void Cdb_matches_by_cetip_and_disagreement_with_the_hash_is_a_conflict()
+    {
+        var known = new AliasCandidate[]
+        {
+            Alias(Cdb, IdentifierType.CETIP_CODE, "CDBR260086U"),
+            Alias(Cdb, IdentifierType.SYNTHETIC_HASH, "hash-cdb"),
+            Alias(Other, IdentifierType.SYNTHETIC_HASH, "hash-other"),
+        };
+
+        var byCetip = AliasCascadeResolver.Resolve(
+            InstrumentKind.CDB,
+            [Id(IdentifierType.CETIP_CODE, "CDBR260086U")],
+            known);
+        var byHash = AliasCascadeResolver.Resolve(
+            InstrumentKind.CDB,
+            [Id(IdentifierType.SYNTHETIC_HASH, "hash-other")],
+            known);
+        var clash = AliasCascadeResolver.Resolve(
+            InstrumentKind.CDB,
+            [Id(IdentifierType.CETIP_CODE, "CDBR260086U"), Id(IdentifierType.SYNTHETIC_HASH, "hash-other")],
+            known);
+
+        Assert.Equal(Cdb, byCetip.InstrumentId);
+        Assert.Equal(Other, byHash.InstrumentId);
+        Assert.True(clash.IsConflict);
+        Assert.Contains(Cdb, clash.InstrumentIds);
+        Assert.Contains(Other, clash.InstrumentIds);
+    }
+
+    [Fact]
+    public void Line_identifiers_that_point_to_different_instruments_conflict()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.B3_SECURITY_ID, "A"),
+            Alias(Fractional, IdentifierType.CETIP_CODE, "CETIP-F"),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "A"), Id(IdentifierType.CETIP_CODE, "CETIP-F")],
+            known);
+
+        Assert.True(result.IsConflict);
+        Assert.Equal("Identificadores de linha apontam para instrumentos diferentes.", result.Reason);
+    }
+
+    [Fact]
+    public void Unknown_identifiers_do_not_match()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "missing")],
+            EnbrBook());
+
+        Assert.True(result.IsNone);
+    }
+
+    [Fact]
+    public void Current_ticker_ignores_the_closed_alias()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.TICKER, "ENBR3", validTo: new DateOnly(2024, 12, 31)),
+            Alias(Fractional, IdentifierType.TICKER, "ENBR3"),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.TICKER, "ENBR3")],
+            known);
+
+        Assert.Equal(Fractional, result.InstrumentId);
+    }
+
+    [Fact]
+    public void Historical_ticker_matches_the_closed_period()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.TICKER, "ENBR3", validFrom: new DateOnly(2020, 1, 2), validTo: new DateOnly(2024, 12, 31)),
+            Alias(Fractional, IdentifierType.TICKER, "ENBR3", validFrom: new DateOnly(2025, 1, 2)),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.TICKER, "ENBR3", validFrom: new DateOnly(2024, 6, 1), validTo: new DateOnly(2024, 6, 30))],
+            known);
+
+        Assert.Equal(Standard, result.InstrumentId);
+    }
+
+    [Fact]
+    public void Ticker_venue_must_agree_when_both_sides_have_one()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.TICKER, "ENBR3", venue: "BVMF"),
+        };
+
+        var otherVenue = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.TICKER, "ENBR3", venue: "XBSP")],
+            known);
+        var sameVenue = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.TICKER, "ENBR3", venue: "bvmf")],
+            known);
+
+        Assert.True(otherVenue.IsNone);
+        Assert.Equal(Standard, sameVenue.InstrumentId);
+    }
+
+    [Fact]
+    public void Closed_line_alias_does_not_hide_the_current_one()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", validTo: new DateOnly(2024, 12, 31)),
+            Alias(Fractional, IdentifierType.B3_SECURITY_ID, "A"),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "A")],
+            known);
+
+        Assert.Equal(Fractional, result.InstrumentId);
+    }
+
+    private static IReadOnlyList<AliasCandidate> EnbrBook() =>
+    [
+        Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", segment: "standard"),
+        Alias(Standard, IdentifierType.ISIN, Isin, segment: "standard"),
+        Alias(Standard, IdentifierType.TICKER, "ENBR3", venue: "BVMF", segment: "standard"),
+        Alias(Fractional, IdentifierType.B3_SECURITY_ID, "B", segment: "fractional"),
+        Alias(Fractional, IdentifierType.ISIN, Isin, segment: "fractional"),
+        Alias(Fractional, IdentifierType.TICKER, "ENBR3F", venue: "BVMF", segment: "fractional"),
+    ];
+
+    private static NormalizedIdentifier Id(
+        IdentifierType type,
+        string value,
+        string? venue = null,
+        DateOnly? validFrom = null,
+        DateOnly? validTo = null) =>
+        new(type, value, "inoa", venue, validFrom, validTo);
+
+    private static AliasCandidate Alias(
+        Guid instrumentId,
+        IdentifierType type,
+        string value,
+        string? venue = null,
+        string? segment = null,
+        DateOnly? validFrom = null,
+        DateOnly? validTo = null) =>
+        new(instrumentId, type, value, venue, segment, validFrom, validTo);
+}
