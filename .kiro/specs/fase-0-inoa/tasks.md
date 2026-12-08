@@ -207,7 +207,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 4 — InoaMapper
 
-- [ ] T-14 — IInstrumentSource / IInstrumentMapper e adaptadores Inoa
+- [x] T-14 — IInstrumentSource / IInstrumentMapper e adaptadores Inoa
 
 **Objetivo:** Anticorrupção na entrada.
 

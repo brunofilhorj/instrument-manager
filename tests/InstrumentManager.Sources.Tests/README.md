@@ -26,4 +26,4 @@ public async Task Equities_mapeia_ticker_e_isin()
 }
 ```
 
-O projeto hoje tem `UnitTest1.Scaffold_compiles`, só para a fronteira compilar. Os payloads reais já estão em `samples/inoa/` e `samples/nelogica/`.
+O adaptador de arquivo é coberto aqui. O mapeador do Inoa usa os payloads de `samples/inoa/`. `samples/nelogica/` fica fora da Fase 0.
