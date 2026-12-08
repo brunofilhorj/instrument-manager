@@ -39,6 +39,28 @@ public class AliasCascadeResolverTests
     }
 
     [Fact]
+    public void New_line_with_a_shared_isin_does_not_attach_to_the_sibling()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", segment: "standard"),
+            Alias(Standard, IdentifierType.ISIN, Isin, segment: "standard"),
+            Alias(Standard, IdentifierType.TICKER, "ENBR3", venue: "BVMF", segment: "standard"),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [
+                Id(IdentifierType.B3_SECURITY_ID, "B"),
+                Id(IdentifierType.ISIN, Isin),
+                Id(IdentifierType.TICKER, "ENBR3F"),
+            ],
+            known);
+
+        Assert.True(result.IsNone);
+    }
+
+    [Fact]
     public void Enbr3f_matches_by_its_own_b3_security_id()
     {
         var result = AliasCascadeResolver.Resolve(

@@ -41,11 +41,22 @@ public static class AliasCascadeResolver
         ArgumentNullException.ThrowIfNull(known);
 
         var marketSegment = string.IsNullOrWhiteSpace(segment) ? null : segment.Trim();
+        var hasLineIdentifier = incoming.Any(identifier => LineTypes.Contains(identifier.Type));
         Guid? chosen = null;
 
         foreach (var step in Steps(kind))
         {
             var vote = Vote(step, incoming, known, marketSegment);
+            if (step == CascadeStep.Line && hasLineIdentifier && !vote.Contradiction && vote.InstrumentIds.Count == 0)
+            {
+                // O identificador de linha não existe. O ISIN aponta o papel, não a linha irmã.
+                var occupied = LineLevel(incoming, known);
+                if (occupied.Count > 0)
+                    return Conflict(occupied, "Identificador de linha novo discorda de um alias já resolvido.");
+
+                return CascadeResolution.None();
+            }
+
             if (vote.Contradiction)
                 return Conflict(vote.InstrumentIds, "ISIN não combina com o ticker ou o segmento informados.");
 
@@ -125,6 +136,15 @@ public static class AliasCascadeResolver
             .Select(alias => alias.InstrumentId)
             .Distinct()
             .ToArray();
+    }
+
+    private static IReadOnlyList<Guid> LineLevel(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known)
+    {
+        var ticker = Tickers(incoming, known);
+        var hash = Current(known, [IdentifierType.SYNTHETIC_HASH], incoming);
+        return ticker.Concat(hash).Distinct().ToArray();
     }
 
     private static IReadOnlyList<Guid> Tickers(

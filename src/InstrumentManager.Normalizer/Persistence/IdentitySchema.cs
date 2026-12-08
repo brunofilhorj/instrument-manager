@@ -20,20 +20,41 @@ public static class IdentitySchema
         await ExecuteAsync(connection, transaction, IdentityMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
-        if (current < IdentityMigrationV001.Version)
+        (int Version, string Name, string Sql)[] migrations =
+        [
+            (IdentityMigrationV001.Version, "instrument_aliases", IdentityMigrationV001.Up),
+            (IdentityMigrationV002.Version, IdentityMigrationV002.Name, IdentityMigrationV002.Up),
+        ];
+
+        foreach (var migration in migrations)
         {
-            await ExecuteAsync(connection, transaction, IdentityMigrationV001.Up, cancellationToken);
-            await ExecuteAsync(
-                connection,
-                transaction,
-                """
-                INSERT INTO schema_migrations (version, name)
-                VALUES (1, 'instrument_aliases')
-                """,
-                cancellationToken);
+            if (current >= migration.Version)
+                continue;
+
+            await ExecuteAsync(connection, transaction, migration.Sql, cancellationToken);
+            await InsertVersionAsync(connection, transaction, migration.Version, migration.Name, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task InsertVersionAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        int version,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO schema_migrations (version, name)
+            VALUES (@version, @name)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("version", version);
+        command.Parameters.AddWithValue("name", name);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<int> CurrentVersionAsync(

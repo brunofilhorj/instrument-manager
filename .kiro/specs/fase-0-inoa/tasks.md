@@ -178,7 +178,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Identity Resolution no Normalizer
+- [x] T-12 — Identity Resolution no Normalizer
 
 **Objetivo:** Upsert serializado e criação só por fonte de cadastro.
 
