@@ -192,7 +192,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-13 — Testes de integração de identidade
+- [x] T-13 — Testes de integração de identidade
 
 **Objetivo:** Aceite da resolução.
 
