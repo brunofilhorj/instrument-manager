@@ -79,7 +79,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 2 — Domain: modelo e survivorship
 
-- [ ] T-05 — Records canônicos do Domain
+- [x] T-05 — Records canônicos do Domain
 
 **Objetivo:** Modelo canônico sem I/O.
 
@@ -93,7 +93,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — SurvivorshipEngine (puro)
+- [x] T-06 — SurvivorshipEngine (puro)
 
 **Objetivo:** Engine determinística dos 8 passos.
 
@@ -107,7 +107,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-07 — Mutability ImmutableAfterIssue
+- [x] T-07 — Mutability ImmutableAfterIssue
 
 **Objetivo:** Termos de renda fixa imutáveis após emissão.
 
@@ -121,7 +121,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-08 — Testes parametrizados dos 13 casos de survivorship
+- [x] T-08 — Testes parametrizados dos 13 casos de survivorship
 
 **Objetivo:** Aceite do engine.
 
@@ -134,7 +134,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-09 — KindResolver
+- [x] T-09 — KindResolver
 
 **Objetivo:** Kind por regra, não só pela categoria da fonte.
 

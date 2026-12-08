@@ -2,7 +2,7 @@
 
 Modelo canônico, identidade e survivorship. Funções puras: a mesma entrada produz a mesma saída, sem I/O. O Master carrega claims e política, chama o engine e persiste o resultado.
 
-A Fase 0 ainda não tem esses tipos no assembly. O contrato abaixo é o de [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
+Os records canônicos (`Instrument`, `Security`, `ClaimRecord`, `ResolvedField`, `NormalizedIdentifier`, `InstrumentKind` e as extensões `EquityExtension`, `FixedIncomeExtension`, `FundExtension`) moram neste assembly, sem I/O. O contrato do engine abaixo é o de [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
 ## Quando usar
 
@@ -14,31 +14,13 @@ Não abra conexão, não publique evento e não leia o formato do Inoa ou da Nel
 
 ## Componentes
 
-`ISurvivorshipEngine.Resolve` escolhe um resultado por campo. Campo crítico em divergência fica `Held` (mantém o valor atual) ou `Pending` (instrumento novo, sem publicar). Termo de renda fixa depois da emissão é imutável e também cai em `Held`.
+`ISurvivorshipEngine.Resolve` escolhe um resultado por campo. Campo crítico em divergência fica `Held` (mantém o valor atual) ou `Pending` (instrumento novo, sem publicar). Termo de renda fixa depois da emissão é imutável e também cai em `Held`. `KindResolver` combina `cfiCode`, `consolidatedAssetCode` e `instrumentCategory`; sinais que não fecham num kind único devolvem quarentena.
 
-```csharp
-public sealed record FieldPolicy(
-    string Path, Criticality Criticality, IReadOnlyList<string> SourceOrder,
-    TimeSpan? MaxAge, double MinConfidence, Tolerance? Tolerance, SurvivorshipStrategy Strategy);
-
-public sealed record ResolveInput(
-    string InstrumentId, string Path, IReadOnlyList<ClaimRecord> Claims,
-    ResolvedField? Current, FieldPolicy Policy, DateTimeOffset AsOf);
-
-public sealed record ResolutionResult(
-    ResolutionOutcome Outcome, ResolvedField? Next,
-    IReadOnlyList<string> WinningClaimIds, IReadOnlyList<string> LosingClaimIds,
-    ConflictInfo? Conflict);
-
-public interface ISurvivorshipEngine
-{
-    ResolutionResult Resolve(ResolveInput input);
-}
-```
+`FieldPolicy` fica em Contracts. O engine devolve `ResolutionResult`: o outcome, o próximo `ResolvedField` (nulo quando nada deve ser gravado) e os claims vencedores, perdedores e vencidos pelo frescor.
 
 ```csharp
 var result = engine.Resolve(new ResolveInput(
-    instrumentId, "maturity", claims, current, policy, asOf));
+    instrumentId, "fixedIncome.maturity", claims, current, policy, asOf));
 
 if (result.Outcome is ResolutionOutcome.Held or ResolutionOutcome.Pending)
 {
