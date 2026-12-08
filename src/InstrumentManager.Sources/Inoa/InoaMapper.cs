@@ -21,39 +21,68 @@ public sealed class InoaMapper : IInstrumentMapper
         return Enumerate(Map(raw), cancellationToken);
     }
 
-    public IReadOnlyList<InstrumentClaimSet> Map(RawEnvelope raw)
+    public IReadOnlyList<InstrumentClaimSet> Map(RawEnvelope raw) =>
+        ClaimSets(MapResults(raw));
+
+    public IReadOnlyList<InoaMapResult> MapResults(RawEnvelope raw)
+    {
+        using var document = Open(raw);
+        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+        return MapResults(document.RootElement, raw.ReceivedAt, today);
+    }
+
+    public static IReadOnlyList<InstrumentClaimSet> Map(JsonElement payload, DateTimeOffset observedAt, DateOnly today) =>
+        ClaimSets(MapResults(payload, observedAt, today));
+
+    public static IReadOnlyList<InoaMapResult> MapResults(JsonElement payload, DateTimeOffset observedAt, DateOnly today)
+    {
+        var results = new List<InoaMapResult>();
+        foreach (var item in Instruments(payload))
+        {
+            var result = MapOne(item, observedAt, today);
+            if (result is not null)
+                results.Add(result);
+        }
+
+        return results;
+    }
+
+    private JsonDocument Open(RawEnvelope raw)
     {
         ArgumentNullException.ThrowIfNull(raw);
         if (!string.Equals(raw.Format, Format, StringComparison.Ordinal))
             throw new ArgumentException($"Formato {raw.Format} não é {Format}.", nameof(raw));
 
-        using var document = JsonDocument.Parse(raw.Payload);
-        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
-        return Map(document.RootElement, raw.ReceivedAt, today);
+        return JsonDocument.Parse(raw.Payload);
     }
 
-    public static IReadOnlyList<InstrumentClaimSet> Map(JsonElement payload, DateTimeOffset observedAt, DateOnly today)
+    private static IReadOnlyList<InstrumentClaimSet> ClaimSets(IReadOnlyList<InoaMapResult> results)
     {
-        var sets = new List<InstrumentClaimSet>();
-        foreach (var item in Instruments(payload))
+        var sets = new List<InstrumentClaimSet>(results.Count);
+        foreach (var result in results)
         {
-            var set = MapOne(item, observedAt, today);
-            if (set is not null)
-                sets.Add(set);
+            if (result.ClaimSet is not null)
+                sets.Add(result.ClaimSet);
         }
 
         return sets;
     }
 
-    private static InstrumentClaimSet? MapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
+    private static InoaMapResult? MapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
     {
         if (item.ValueKind != JsonValueKind.Object)
             return null;
 
         var fields = InoaFields.Read(item);
+        if (IsDerivative(fields))
+            return InoaMapResult.Ignored("Derivativo fora do escopo da fase.");
+
         var resolution = KindResolver.Resolve(fields.CfiCode, fields.AssetCode, fields.Category);
-        if (resolution.Kind is null || !InScope(resolution.Kind.Value))
-            return null;
+        if (resolution.Kind is null)
+            return InoaMapResult.Unresolved(resolution.Conflict ?? "Kind não resolvido.");
+
+        if (!InScope(resolution.Kind.Value))
+            return InoaMapResult.Ignored($"Kind {resolution.Kind} fora do escopo da fase.");
 
         var kind = Refine(resolution.Kind.Value, fields.Specification, fields.Symbol);
         var claims = new InoaClaimList();
@@ -76,7 +105,18 @@ public sealed class InoaMapper : IInstrumentMapper
                 break;
         }
 
-        return new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, Prices: null, fields.Issuer);
+        var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, Prices: null, fields.Issuer);
+        return InoaMapResult.Mapped(claimSet);
+    }
+
+    private static bool IsDerivative(InoaFields fields)
+    {
+        if (fields.Category is not null
+            && (fields.Category.Equals("Option", StringComparison.OrdinalIgnoreCase)
+                || fields.Category.Equals("Future", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        return fields.CfiCode is { Length: > 0 } && char.ToUpperInvariant(fields.CfiCode[0]) is 'O' or 'F';
     }
 
     private static bool InScope(InstrumentKind kind) => kind is

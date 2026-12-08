@@ -263,7 +263,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-18 — Guarda de escopo da fase
+- [x] T-18 — Guarda de escopo da fase
 
 **Objetivo:** Ignorar Kind fora do escopo com motivo.
 
