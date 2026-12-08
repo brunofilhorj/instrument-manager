@@ -150,7 +150,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 3 — Identidade
 
-- [ ] T-10 — Modelos e DDL de Instrument_Aliases
+- [x] T-10 — Modelos e DDL de Instrument_Aliases
 
 **Objetivo:** Persistência de aliases com unicidade parcial.
 
