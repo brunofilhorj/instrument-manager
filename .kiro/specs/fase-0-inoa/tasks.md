@@ -221,7 +221,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-15 — InoaNormalizer (puro)
+- [x] T-15 — InoaNormalizer (puro)
 
 **Objetivo:** Normalização de tipos e sentinelas.
 
