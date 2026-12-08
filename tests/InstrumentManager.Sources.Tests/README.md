@@ -21,8 +21,8 @@ public async Task Equities_mapeia_ticker_e_isin()
     var claimSets = await mapper.MapAsync(raw, CancellationToken.None).ToListAsync();
 
     var enbr3f = Assert.Single(claimSets);
-    Assert.Contains(enbr3f.Identifiers, id => id.Type == "TICKER" && id.Value == "ENBR3F");
-    Assert.Contains(enbr3f.Identifiers, id => id.Type == "ISIN" && id.Value == "BRENBRACNOR2");
+    Assert.Contains(enbr3f.Identifiers, id => id.Type == IdentifierType.TICKER && id.Value == "ENBR3F");
+    Assert.Contains(enbr3f.Identifiers, id => id.Type == IdentifierType.ISIN && id.Value == "BRENBRACNOR2");
 }
 ```
 

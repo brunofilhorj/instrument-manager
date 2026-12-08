@@ -249,7 +249,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-17 — Testes do mapper com fixtures
+- [x] T-17 — Testes do mapper com fixtures
 
 **Objetivo:** Aceite com samples reais.
 
