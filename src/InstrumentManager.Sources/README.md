@@ -2,7 +2,7 @@
 
 Anticorrupção na entrada. Um adaptador por transporte implementa `IInstrumentSource`. Um mapeador por formato implementa `IInstrumentMapper`. O núcleo nunca vê o payload do fornecedor.
 
-A Fase 0 ainda não tem esses tipos no assembly. O contrato abaixo é o de [`docs/spec/05-contrato-net.md`](../../docs/spec/05-contrato-net.md). As fixtures reais ficam em `samples/inoa/` e `samples/nelogica/`.
+Os tipos do contrato estão neste assembly. O texto de referência continua sendo [`docs/spec/05-contrato-net.md`](../../docs/spec/05-contrato-net.md). `IdentifierRef.Type` usa o `IdentifierType` do domínio. As fixtures reais ficam em `samples/inoa/` e `samples/nelogica/`.
 
 ## Quando usar
 

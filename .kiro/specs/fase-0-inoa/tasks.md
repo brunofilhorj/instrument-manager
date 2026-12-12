@@ -207,7 +207,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 4 — InoaMapper
 
-- [ ] T-14 — IInstrumentSource / IInstrumentMapper e adaptadores Inoa
+- [x] T-14 — IInstrumentSource / IInstrumentMapper e adaptadores Inoa
 
 **Objetivo:** Anticorrupção na entrada.
 
@@ -221,7 +221,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-15 — InoaNormalizer (puro)
+- [x] T-15 — InoaNormalizer (puro)
 
 **Objetivo:** Normalização de tipos e sentinelas.
 
@@ -235,7 +235,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-16 — InoaMapper equities e CDB
+- [x] T-16 — InoaMapper equities e CDB
 
 **Objetivo:** Claims por caminho para o escopo da fase.
 
@@ -249,7 +249,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-17 — Testes do mapper com fixtures
+- [x] T-17 — Testes do mapper com fixtures
 
 **Objetivo:** Aceite com samples reais.
 
@@ -263,7 +263,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-18 — Guarda de escopo da fase
+- [x] T-18 — Guarda de escopo da fase
 
 **Objetivo:** Ignorar Kind fora do escopo com motivo.
 

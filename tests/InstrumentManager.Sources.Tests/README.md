@@ -21,9 +21,9 @@ public async Task Equities_mapeia_ticker_e_isin()
     var claimSets = await mapper.MapAsync(raw, CancellationToken.None).ToListAsync();
 
     var enbr3f = Assert.Single(claimSets);
-    Assert.Contains(enbr3f.Identifiers, id => id.Type == "TICKER" && id.Value == "ENBR3F");
-    Assert.Contains(enbr3f.Identifiers, id => id.Type == "ISIN" && id.Value == "BRENBRACNOR2");
+    Assert.Contains(enbr3f.Identifiers, id => id.Type == IdentifierType.TICKER && id.Value == "ENBR3F");
+    Assert.Contains(enbr3f.Identifiers, id => id.Type == IdentifierType.ISIN && id.Value == "BRENBRACNOR2");
 }
 ```
 
-O projeto hoje tem `UnitTest1.Scaffold_compiles`, só para a fronteira compilar. Os payloads reais já estão em `samples/inoa/` e `samples/nelogica/`.
+O adaptador de arquivo é coberto aqui. O mapeador do Inoa usa os payloads de `samples/inoa/`. `samples/nelogica/` fica fora da Fase 0.
