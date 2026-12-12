@@ -293,7 +293,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-20 — Host Landing
+- [x] T-20 — Host Landing
 
 **Objetivo:** raw.received → grava → raw.stored.
 
