@@ -402,7 +402,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-28 — CLI de reprojeção batch
+- [x] T-28 — CLI de reprojeção batch
 
 **Objetivo:** Recalcular survivorship a partir do Landing.
 

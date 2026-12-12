@@ -15,5 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Normalizer\InstrumentManager.Normalizer.csproj" />
   </ItemGroup>
 </Project>
