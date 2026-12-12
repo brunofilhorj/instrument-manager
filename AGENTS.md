@@ -21,8 +21,9 @@ Quando for uma task de spec:
 ## Antes de implementar
 
 1. Leia o arquivo de `docs/spec/` (e as Entradas da task, se houver) relacionado ao trabalho. Eles são a fonte de verdade do desenho.
-2. Não invente campos, tipos de identificador nem regras. Se algo estiver ambíguo ou faltando, pergunte e registre a decisão em `docs/spec/` **quando a mudança for de desenho** — não abra ADR/spec por chore cosmético.
-3. Use os payloads de `samples/` como fixtures de teste. Eles são amostras reais (com e-mails anonimizados).
+2. Antes de gerar ou alterar código, leia `coding-standards.md`. Em conflito com este arquivo ou com `docs/spec/`, prevalecem este arquivo e a spec. A seção 3 daquele documento (projeto novo) não se aplica: a estrutura deste repositório já está definida abaixo.
+3. Não invente campos, tipos de identificador nem regras. Se algo estiver ambíguo ou faltando, pergunte e registre a decisão em `docs/spec/` **quando a mudança for de desenho** — não abra ADR/spec por chore cosmético.
+4. Use os payloads de `samples/` como fixtures de teste. Eles são amostras reais (com e-mails anonimizados).
 
 ## Stack
 

@@ -279,7 +279,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 5 — Landing e pipeline de entrada
 
-- [ ] T-19 — IRawStorage e Raw_Batches
+- [x] T-19 — IRawStorage e Raw_Batches
 
 **Objetivo:** Armazenamento imutável do raw.
 
@@ -293,7 +293,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-20 — Host Landing
+- [x] T-20 — Host Landing
 
 **Objetivo:** raw.received → grava → raw.stored.
 
@@ -307,7 +307,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-21 — Normalizer consome raw.stored
+- [x] T-21 — Normalizer consome raw.stored
 
 **Objetivo:** candidate a partir do raw.
 
@@ -321,7 +321,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-22 — Teste de idempotência da ingestão
+- [x] T-22 — Teste de idempotência da ingestão
 
 **Objetivo:** Mesmo arquivo 3× sem duplicatas.
 

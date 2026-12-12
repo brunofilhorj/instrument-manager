@@ -1,0 +1,197 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using InstrumentManager.Contracts;
+using InstrumentManager.Landing.Persistence;
+using InstrumentManager.Landing.Storage;
+using InstrumentManager.Normalizer;
+using InstrumentManager.Normalizer.Pipeline;
+using InstrumentManager.Sources.Inoa;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
+
+namespace InstrumentManager.Integration.Tests;
+
+[Collection(PostgresCollection.Name)]
+public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposable
+{
+    private readonly string _storagePath = Path.Combine(Path.GetTempPath(), "im-normalizer-" + Guid.NewGuid().ToString("n"));
+
+    [Fact]
+    public async Task Equity_sample_publishes_a_candidate_with_instrument_id_and_replay_does_not_duplicate()
+    {
+        using var host = BuildHost();
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var processor = host.Services.GetRequiredService<CandidateProcessor>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        var batch = await StoreAsync(storage, dataSource, "inoa", Equity("ZZT213", "900000000213", "vendor-zzt213"), "batch-zzt213");
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+
+        var candidate = Take(bus, "ZZT213");
+        Assert.Equal(EventTypes.InstrumentCandidate, candidate.Type);
+        Assert.Equal("TICKER:ZZT213", candidate.Subject);
+        Assert.Equal(batch.BatchId, candidate.CorrelationId);
+        Assert.Equal(1d, candidate.Data.MatchScore);
+        var instrumentId = Guid.Parse(candidate.Data.InstrumentId!);
+        Assert.Equal("ZZT213", Claim(candidate, "identifiers.TICKER"));
+        Assert.Contains(candidate.Data.Identifiers, identifier => identifier.IdType == "TICKER" && identifier.IdValue == "ZZT213");
+        Assert.Equal(1, await CountAliasesAsync("ZZT213"));
+
+        var replay = await processor.HandleAsync(batch, CancellationToken.None);
+        Assert.Equal(instrumentId.ToString(), replay[0].Data.InstrumentId);
+        Assert.Equal(1, await CountAliasesAsync("ZZT213"));
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Out_of_scope_fund_is_consumed_without_a_candidate()
+    {
+        using var host = BuildHost();
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        await StoreAsync(storage, dataSource, "inoa", await File.ReadAllBytesAsync(Sample("funds.json")), "batch-fund");
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+        Assert.False(bus.TryRead(out _));
+        Assert.Equal(0, await CountAliasesAsync("11222333000144"));
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Price_source_publishes_a_pending_candidate_without_instrument_id()
+    {
+        using var host = BuildHost();
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+        var pendingBefore = await CountAsync("SELECT count(*) FROM pending_references WHERE source_system = 'nelogica'");
+
+        await StoreAsync(storage, dataSource, "nelogica", Equity("ZZT219", "900000000219", "vendor-zzt219"), "batch-zzt219");
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+
+        var candidate = Take(bus, "ZZT219");
+        Assert.Null(candidate.Data.InstrumentId);
+        Assert.Equal(0d, candidate.Data.MatchScore);
+        Assert.Equal("nelogica", candidate.Data.SourceId);
+        Assert.NotEmpty(candidate.Data.Claims);
+        Assert.Equal(pendingBefore + 1, await CountAsync("SELECT count(*) FROM pending_references WHERE source_system = 'nelogica'"));
+        Assert.Equal(0, await CountAliasesAsync("ZZT219"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_storagePath))
+            Directory.Delete(_storagePath, recursive: true);
+    }
+
+    private IHost BuildHost()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Normalizer"] = postgres.ConnectionString,
+            ["Normalizer:StoragePath"] = _storagePath,
+        });
+        builder.Services.AddNormalizer(builder.Configuration);
+        return builder.Build();
+    }
+
+    private async Task PrepareAsync(IHost host)
+    {
+        await LandingSchema.ApplyAsync(postgres.ConnectionString);
+        var initializer = host.Services.GetServices<IHostedService>().OfType<NormalizerDatabaseInitializer>().Single();
+        await initializer.StartAsync(CancellationToken.None);
+
+        // A inbox lê raw_batches inteira. Limpa lotes de outros testes deste banco compartilhado.
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync();
+        await using (var processed = new NpgsqlCommand("DELETE FROM normalizer_processed", connection))
+            await processed.ExecuteNonQueryAsync();
+        await using var batches = new NpgsqlCommand("DELETE FROM raw_batches", connection);
+        await batches.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<StoredBatch> StoreAsync(
+        IRawStorage storage,
+        NpgsqlDataSource dataSource,
+        string sourceId,
+        byte[] payload,
+        string batchId)
+    {
+        var stored = await storage.PutAsync(payload, CancellationToken.None);
+        var batch = new RawBatch(
+            batchId,
+            sourceId,
+            InoaFormats.Json,
+            stored.Hash,
+            stored.ObjectUri,
+            stored.Size,
+            DateTimeOffset.UtcNow);
+        var saved = await new RawBatchStore(dataSource).SaveAsync(batch, CancellationToken.None);
+        return new StoredBatch(saved.BatchId, saved.SourceId, saved.Format, saved.Hash, saved.ObjectUri, saved.Size, saved.RecordedAt);
+    }
+
+    private static EventEnvelope<InstrumentCandidate> Take(CandidateChannel bus, string ticker)
+    {
+        EventEnvelope<InstrumentCandidate>? found = null;
+        while (bus.TryRead(out var candidate))
+        {
+            if (candidate!.Data.Identifiers.Any(identifier => identifier.IdType == "TICKER" && identifier.IdValue == ticker))
+                found = candidate;
+        }
+
+        return found ?? throw new InvalidOperationException($"Candidate de {ticker} não foi publicado.");
+    }
+
+    private static string? Claim(EventEnvelope<InstrumentCandidate> candidate, string path) =>
+        candidate.Data.Claims.Single(claim => claim.Path == path).Value.GetString();
+
+    private static byte[] Equity(string symbol, string securityId, string vendorId)
+    {
+        var node = JsonNode.Parse(File.ReadAllText(Sample("equities.json")))!.AsObject();
+        node["symbol"] = symbol;
+        node["securityID"] = securityId;
+        node["id"] = vendorId;
+        node["description"] = symbol + " ON";
+        return JsonSerializer.SerializeToUtf8Bytes(node);
+    }
+
+    private async Task<long> CountAliasesAsync(string value) =>
+        await CountAsync(
+            "SELECT count(*) FROM instrument_aliases WHERE id_type = 'TICKER' AND id_value = @value AND valid_to IS NULL",
+            ("value", value));
+
+    private async Task<long> CountAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
+    }
+
+    private static string Sample(string fileName)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, "samples", "inoa", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"Amostra {fileName} não encontrada a partir de {AppContext.BaseDirectory}.");
+    }
+}

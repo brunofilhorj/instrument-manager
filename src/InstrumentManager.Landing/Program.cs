@@ -1,7 +1,7 @@
 using InstrumentManager.Landing;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddHostedService<Worker>();
+builder.Services.AddLanding(builder.Configuration);
 
 var host = builder.Build();
 host.Run();

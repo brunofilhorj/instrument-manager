@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Landing\InstrumentManager.Landing.csproj" />
     <ProjectReference Include="..\InstrumentManager.Sources\InstrumentManager.Sources.csproj" />
   </ItemGroup>
 </Project>
