@@ -307,7 +307,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-21 — Normalizer consome raw.stored
+- [x] T-21 — Normalizer consome raw.stored
 
 **Objetivo:** candidate a partir do raw.
 
