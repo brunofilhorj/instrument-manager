@@ -22,8 +22,14 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton(_ => SeededFieldPolicy.Load());
         services.AddSingleton<CandidateInbox>();
         services.AddSingleton<CandidateApplier>();
+        if (string.Equals(configuration["Master:Kafka:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
+        else
+            services.AddSingleton<IOutboxPublisher, LoggingOutboxPublisher>();
+        services.AddSingleton<OutboxDispatcher>();
         services.AddHostedService<MasterDatabaseInitializer>();
         services.AddHostedService<MasterWorker>();
+        services.AddHostedService<OutboxWorker>();
         return services;
     }
 }

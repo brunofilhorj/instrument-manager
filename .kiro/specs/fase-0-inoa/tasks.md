@@ -376,7 +376,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-26 — Worker de publicação do outbox
+- [x] T-26 — Worker de publicação do outbox
 
 **Objetivo:** Publicar outbox (Kafka opcional em dev).
 
