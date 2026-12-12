@@ -20,15 +20,19 @@ public static class MasterSchema
         await ExecuteAsync(connection, transaction, MasterMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
-        if (current < MasterMigrationV001.Version)
+        (int Version, string Name, string Sql)[] migrations =
+        [
+            (MasterMigrationV001.Version, MasterMigrationV001.Name, MasterMigrationV001.Up),
+            (MasterMigrationV002.Version, MasterMigrationV002.Name, MasterMigrationV002.Up),
+        ];
+
+        foreach (var migration in migrations)
         {
-            await ExecuteAsync(connection, transaction, MasterMigrationV001.Up, cancellationToken);
-            await InsertVersionAsync(
-                connection,
-                transaction,
-                MasterMigrationV001.Version,
-                MasterMigrationV001.Name,
-                cancellationToken);
+            if (current >= migration.Version)
+                continue;
+
+            await ExecuteAsync(connection, transaction, migration.Sql, cancellationToken);
+            await InsertVersionAsync(connection, transaction, migration.Version, migration.Name, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);

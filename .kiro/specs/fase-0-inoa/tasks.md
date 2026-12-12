@@ -349,7 +349,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-24 — Consumo de instrument.candidate
+- [x] T-24 — Consumo de instrument.candidate
 
 **Objetivo:** Claims → survivorship → outbox na mesma transação.
 
