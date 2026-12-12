@@ -389,7 +389,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-27 — Testes de integração do Master
+- [x] T-27 — Testes de integração do Master
 
 **Objetivo:** Aceite Held e reprocessamento.
 
