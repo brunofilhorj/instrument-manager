@@ -321,7 +321,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-22 — Teste de idempotência da ingestão
+- [x] T-22 — Teste de idempotência da ingestão
 
 **Objetivo:** Mesmo arquivo 3× sem duplicatas.
 
