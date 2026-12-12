@@ -279,7 +279,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 5 — Landing e pipeline de entrada
 
-- [ ] T-19 — IRawStorage e Raw_Batches
+- [x] T-19 — IRawStorage e Raw_Batches
 
 **Objetivo:** Armazenamento imutável do raw.
 
