@@ -336,7 +336,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 6 — Master
 
-- [ ] T-23 — Schema de escrita do Master
+- [x] T-23 — Schema de escrita do Master
 
 **Objetivo:** Tabelas de claims, resolved e outbox.
 
