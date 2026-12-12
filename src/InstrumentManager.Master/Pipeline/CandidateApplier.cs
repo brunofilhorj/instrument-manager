@@ -35,14 +35,19 @@ public sealed class CandidateApplier(
 
         var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
         var asOf = time.GetUtcNow();
+        var inserted = 0;
         foreach (var claim in candidate.Claims)
-            await InsertClaimAsync(connection, transaction, instrumentId, candidate, claim, asOf, cancellationToken);
+        {
+            if (await InsertClaimAsync(connection, transaction, instrumentId, candidate, claim, asOf, cancellationToken))
+                inserted++;
+        }
 
         var paths = PathsToResolve(instrument.Kind, candidate.Claims);
         var claims = await LoadClaimsAsync(connection, transaction, instrumentId, paths, cancellationToken);
         var current = await LoadOpenAsync(connection, transaction, instrumentId, paths, cancellationToken);
         var issuedOn = await LoadIssueDateAsync(connection, transaction, instrumentId, cancellationToken);
         var changes = new List<FieldChange>();
+        var decisions = new List<FieldDecision>();
         DateOnly? statusFrom = null;
 
         foreach (var batch in Groups(instrument.Kind, claims.Keys))
@@ -62,6 +67,7 @@ public sealed class CandidateApplier(
             var resolved = inputs.Length > 1 ? engine.ResolveGroup(inputs) : [engine.Resolve(inputs[0])];
             for (var i = 0; i < inputs.Length; i++)
             {
+                decisions.Add(new FieldDecision(inputs[i].Path, resolved[i]));
                 var next = resolved[i].Next;
                 if (next is null)
                     continue;
@@ -84,6 +90,22 @@ public sealed class CandidateApplier(
             }
         }
 
+        if (inserted == 0 && changes.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
+        var pending = decisions.Any(decision => decision.Result.Outcome == ResolutionOutcome.Pending);
+        var published = await HasCreatedAsync(connection, transaction, instrumentId, cancellationToken);
+        if (pending && !published)
+        {
+            await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
+            await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
         string? eventType = null;
         if (changes.Count > 0)
         {
@@ -98,6 +120,7 @@ public sealed class CandidateApplier(
                 cancellationToken);
         }
 
+        await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new CandidateApplyResult(eventType is not null, eventType);
     }
@@ -163,7 +186,7 @@ public sealed class CandidateApplier(
             reader.GetString(1));
     }
 
-    private async Task InsertClaimAsync(
+    private async Task<bool> InsertClaimAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid instrumentId,
@@ -173,7 +196,7 @@ public sealed class CandidateApplier(
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(claim.Path))
-            return;
+            return false;
 
         var validFrom = claim.ValidFrom is null
             ? (DateOnly?)null
@@ -200,7 +223,7 @@ public sealed class CandidateApplier(
         existing.Parameters.Add(Date("valid_from", validFrom));
         var found = await existing.ExecuteScalarAsync(cancellationToken);
         if (found is Guid)
-            return;
+            return false;
 
         await using var insert = new NpgsqlCommand(
             """
@@ -224,6 +247,7 @@ public sealed class CandidateApplier(
         insert.Parameters.AddWithValue("confidence", claim.Confidence ?? 1d);
         insert.Parameters.Add(Date("valid_from", validFrom));
         await insert.ExecuteNonQueryAsync(cancellationToken);
+        return true;
     }
 
     private static async Task<Dictionary<string, List<ClaimRecord>>> LoadClaimsAsync(
@@ -563,6 +587,72 @@ public sealed class CandidateApplier(
         return fields;
     }
 
+    private static async Task SetStatusAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string status,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE instrument
+            SET status = @status
+            WHERE instrument_id = @instrument_id
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("status", status);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task EnqueueConflictsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        EventEnvelope<InstrumentCandidate> envelope,
+        Guid instrumentId,
+        IReadOnlyList<FieldDecision> decisions,
+        IReadOnlyDictionary<string, List<ClaimRecord>> claims,
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        var byId = new Dictionary<Guid, ClaimRecord>();
+        foreach (var claim in claims.Values.SelectMany(path => path))
+            byId[claim.ClaimId] = claim;
+
+        foreach (var decision in decisions)
+        {
+            if (decision.Result.Conflict is null)
+                continue;
+            if (decision.Result.Outcome is not (ResolutionOutcome.Held or ResolutionOutcome.Pending))
+                continue;
+
+            var disputed = new List<DisputedClaim>();
+            foreach (var claimId in decision.Result.Conflict.DisputedClaimIds)
+            {
+                if (!byId.TryGetValue(claimId, out var claim))
+                    continue;
+
+                disputed.Add(new DisputedClaim(claimId.ToString(), claim.SourceId, claim.Value));
+            }
+
+            await EnqueueAsync(
+                connection,
+                transaction,
+                envelope,
+                EventTypes.DqConflictDetected,
+                instrumentId.ToString(),
+                asOf,
+                new DqConflictDetected(
+                    instrumentId.ToString(),
+                    decision.Path,
+                    disputed,
+                    decision.Result.Conflict.Reason),
+                cancellationToken);
+        }
+    }
+
     private static async Task EnqueueAsync<T>(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -625,6 +715,8 @@ public sealed class CandidateApplier(
 
     private static NpgsqlParameter Date(string name, DateOnly? value) =>
         new(name, NpgsqlDbType.Date) { Value = value is null ? DBNull.Value : value.Value };
+
+    private sealed record FieldDecision(string Path, ResolutionResult Result);
 
     private sealed record InstrumentRow(Guid InstrumentId, InstrumentKind Kind, string Status);
 

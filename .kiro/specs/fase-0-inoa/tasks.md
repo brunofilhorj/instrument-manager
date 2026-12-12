@@ -362,7 +362,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-25 — Pending e Held
+- [x] T-25 — Pending e Held
 
 **Objetivo:** Hold em vez de valor duvidoso.
 
