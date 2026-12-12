@@ -336,7 +336,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 6 — Master
 
-- [ ] T-23 — Schema de escrita do Master
+- [x] T-23 — Schema de escrita do Master
 
 **Objetivo:** Tabelas de claims, resolved e outbox.
 
@@ -349,7 +349,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-24 — Consumo de instrument.candidate
+- [x] T-24 — Consumo de instrument.candidate
 
 **Objetivo:** Claims → survivorship → outbox na mesma transação.
 
@@ -362,7 +362,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-25 — Pending e Held
+- [x] T-25 — Pending e Held
 
 **Objetivo:** Hold em vez de valor duvidoso.
 
@@ -376,7 +376,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-26 — Worker de publicação do outbox
+- [x] T-26 — Worker de publicação do outbox
 
 **Objetivo:** Publicar outbox (Kafka opcional em dev).
 
@@ -389,7 +389,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-27 — Testes de integração do Master
+- [x] T-27 — Testes de integração do Master
 
 **Objetivo:** Aceite Held e reprocessamento.
 
@@ -402,7 +402,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-28 — CLI de reprojeção batch
+- [x] T-28 — CLI de reprojeção batch
 
 **Objetivo:** Recalcular survivorship a partir do Landing.
 
