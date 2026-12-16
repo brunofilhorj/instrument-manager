@@ -5,6 +5,7 @@ using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Persistence;
+using InstrumentManager.Sources;
 using Npgsql;
 
 namespace InstrumentManager.Integration.Tests;
@@ -52,6 +53,21 @@ internal sealed class MasterTestBed(string connectionString)
         return instrumentId;
     }
 
+    public Task<Guid> NewInstrumentAsync(InstrumentClaimSet sample) =>
+        NewInstrumentAsync(
+            sample.Kind,
+            NameOf(sample),
+            sample.Identifiers.Select(identifier => (identifier.Type, identifier.Value)).ToArray());
+
+    public Task<CandidateApplyResult> ApplyAsync(Guid instrumentId, InstrumentClaimSet sample) =>
+        ApplyAsync(
+            instrumentId,
+            sample.ObservedAt,
+            Inoa,
+            sample.Claims
+                .Select(claim => new CandidateClaim(claim.Path, claim.Value.Clone(), claim.ValidFrom, claim.Confidence))
+                .ToArray());
+
     public Task<CandidateApplyResult> ApplyAsync(
         Guid instrumentId,
         DateTimeOffset observedAt,
@@ -67,6 +83,10 @@ internal sealed class MasterTestBed(string connectionString)
 
     public static IReadOnlyList<CandidateClaim> Claims(params (string Path, object Value)[] claims) =>
         claims.Select(claim => new CandidateClaim(claim.Path, JsonSerializer.SerializeToElement(claim.Value), null, null)).ToArray();
+
+    private static string NameOf(InstrumentClaimSet sample) =>
+        sample.Claims.Single(claim => claim.Path == "name").Value.GetString()
+        ?? throw new InvalidOperationException("Amostra sem nome.");
 
     private CandidateApplier Applier(DateTimeOffset now) =>
         new(

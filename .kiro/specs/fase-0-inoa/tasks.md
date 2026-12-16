@@ -444,7 +444,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-31 — Testes da Query API
+- [x] T-31 — Testes da Query API
 
 **Objetivo:** Aceite de consulta e histórico.
 
