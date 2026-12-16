@@ -65,6 +65,12 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê os payloads do Inoa que aparecem em `./data/inbox`.
 
+A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que o Git ignora. Crie uma vez, com um valor aleatório:
+
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+```
+
 ```bash
 docker compose up -d --build
 ```
@@ -79,7 +85,7 @@ Em poucos segundos o CDB está na Query API:
 curl "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U"
 ```
 
-O PostgreSQL fica exposto em `localhost:5433` (usuário e senha `postgres`, banco `instrument_manager`). Um arquivo só é lido de novo se o conteúdo mudar. Para zerar o banco e os payloads gravados:
+O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume. Um arquivo só é lido de novo se o conteúdo mudar. Para zerar o banco e os payloads gravados:
 
 ```bash
 docker compose down -v

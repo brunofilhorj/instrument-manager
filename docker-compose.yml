@@ -1,18 +1,20 @@
 # Fase 0 local: PostgreSQL, Landing, Normalizer, Master e Query API.
 # Um payload do Inoa copiado para ./data/inbox vira instrumento consultável na Query API (http://localhost:5181).
 
+# A senha do PostgreSQL vem do .env local (fora do Git). Crie com:
+#   echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
 # Sem GSS: a imagem do runtime não traz a libgssapi e o PostgreSQL local usa senha.
-x-database: &database "Host=postgres;Port=5432;Database=instrument_manager;Username=postgres;Password=postgres;Gss Encryption Mode=Disable"
+x-database: &database "Host=postgres;Port=5432;Database=instrument_manager;Username=postgres;Password=${POSTGRES_PASSWORD:?crie o .env com POSTGRES_PASSWORD (ver README)};Gss Encryption Mode=Disable"
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: instrument_manager
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?crie o .env com POSTGRES_PASSWORD (ver README)}
     ports:
-      # 5433 no host para não colidir com um PostgreSQL local.
-      - "5433:5432"
+      # 5433 no host para não colidir com um PostgreSQL local; só na interface local da máquina.
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
