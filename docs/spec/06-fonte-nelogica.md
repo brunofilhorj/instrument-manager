@@ -4,6 +4,8 @@
 
 Papel definido: market data. O mapeamento de cadastro abaixo existe, mas fica desligado por padrão (Mode Off no escopo da fonte) e pode ser ligado por campo, por exemplo para o CNPJ do emissor. Por padrão só o lastPrice entra.
 
+Na Fase 1, o cadastro da Nelogica fica em **Shadow** no ambiente local e em dev, para validar o modo Shadow com uma fonte pobre em campos, e continua Off em stag e prod. Campo que ela não traz conta como falta de cobertura, não como divergência. Os fixtures são sintéticos, montados a partir do schema de `samples/nelogica/`, até haver payload real (ver `.kiro/specs/fase-1-confianca/design.md`, decisão 24).
+
 | Campo | Destino | Criticality | Tratamento |
 | --- | --- | --- | --- |
 | `id` | Identificador `VENDOR:nelogica` | — | Chave do crosswalk. Primeira tentativa de match. |
@@ -78,7 +80,7 @@ O preço muda o tempo todo. Os dados cadastrais quase nunca. Como vêm no mesmo 
 1. Primeiro o `VENDOR:nelogica` no crosswalk.
 2. Depois o ISIN, quando existir.
 3. Por fim TICKER, venue e período de vigência. Em derivativos, o vencimento entra no match, porque os códigos das séries de opções são reaproveitados.
-4. Sem match, cria um instrumento novo. Match ambíguo vai para a curadoria.
+4. Sem match, deixa referência pendente: a Nelogica não é fonte de cadastro e não cria instrumento (`AGENTS.md`). Match ambíguo vai para a curadoria.
 
 Com uma fonte só, quase tudo é Resolved. O Held aparece quando a validação falha ou quando um campo ultracrítico muda.
 

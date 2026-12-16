@@ -11,7 +11,7 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | Necessidade | Serviço sugerido | Observação |
 | --- | --- | --- |
 | Barramento de eventos | Amazon MSK (Kafka) | Tópicos `im.*`. Serverless ou provisionado, conforme o volume. |
-| Schema Registry | AWS Glue Schema Registry | Integra com MSK; Avro, Protobuf ou JSON Schema. |
+| Schema Registry | Confluent Schema Registry | Junto do MSK. Contratos em Avro com compatibilidade backward por subject. Roda igual no compose local. |
 | Banco relacional | Aurora PostgreSQL | Master, Quality, CorporateActions, StrategyLinker e Admin. Outbox na mesma transação. |
 | Preços | Aurora PostgreSQL com partições por tempo | A extensão TimescaleDB não está disponível no RDS/Aurora. Como o preço pode ter atraso, o particionamento resolve. |
 | Cache | Amazon ElastiCache (Redis ou Valkey) | Último preço, hash cadastral e backplane do SignalR. |
@@ -20,9 +20,9 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | Outras entradas | Amazon MQ (RabbitMQ) e SQS | Adaptadores do contrato IInstrumentSource. |
 | Computação | ECS Fargate (ou EKS, se já for o padrão) | Um serviço por projeto, workers e APIs em contêineres .NET 10. |
 | Entrada HTTP | ALB; API Gateway se houver parceiros | O ALB aceita WebSocket para o Streaming Gateway. |
-| Segredos e identidade | Secrets Manager, IAM e Cognito (parceiros) | Credenciais das fontes e OAuth2 dos parceiros, se vierem. |
-| Observabilidade | OpenTelemetry com CloudWatch e X-Ray | Ou a stack que a empresa já usa. |
-| Alertas da curadoria | SNS, SES ou webhook de chat | Escalonamento de SLA. |
+| Segredos e identidade | Secrets Manager, IAM e Amazon Cognito | Credenciais das fontes. Cognito em dev, stag e prod: user pool para pessoas (papéis como grupos) e client credentials para serviços e parceiros. Testes locais usam um emissor local de tokens. |
+| Observabilidade | OpenTelemetry, Prometheus e Grafana | Métricas no Prometheus; painéis e regras de alerta do Grafana versionados em `ops/grafana/`. Traces no backend que a empresa usar (X-Ray ou outro). Na AWS, a instância de Grafana e Prometheus da empresa. |
+| Alertas da curadoria | Notificações na Admin.Web e alertas no Grafana | Escalonamento de SLA e fonte atrasada. Sem chat nem e-mail na Fase 1. |
 
 ## O que é configurável
 

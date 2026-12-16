@@ -179,3 +179,39 @@ A cascata de identidade só faz match exato. O candidate sai com score 1 quando 
 *Descartado:* Score fracionário por similaridade já na Fase 0.
 
 *Trade-off:* Sem match aproximado não há falso positivo, mas um identificador com erro de digitação vira pendência ou instrumento novo em vez de sugestão para a curadoria.
+
+## Kafka na Fase 1, com `raw.*` ainda no PostgreSQL
+
+Na Fase 1 a outbox publica no Kafka, o `instrument.candidate` ganha adaptador Kafka e `dq.*` e `admin` trafegam por tópico. `raw.received` e `raw.stored` continuam nas tabelas do PostgreSQL até o Connectors.Host entrar. A `candidate_inbox` fica como transporte alternativo.
+
+*Descartado:* Manter a Fase 1 sem Kafka (eventos e snapshot só no PostgreSQL e em arquivo), ou levar o Kafka só para os tópicos de saída.
+
+*Trade-off:* Consumidores (Lake, Distribution, Quality) recebem eventos de verdade e o contrato é exercitado de ponta a ponta. Em troca, o ambiente local passa a subir um broker e um registry de schemas.
+
+## Contratos em Avro
+
+Os eventos públicos e o candidate têm schema Avro no Schema Registry, com compatibilidade backward verificada em teste a partir das versões guardadas no repositório. Os records de `Contracts` continuam a referência em C#; valores de campo (`JsonElement`) viajam como string com o JSON.
+
+O registry é o Confluent Schema Registry, com o formato no fio do Confluent, nos ambientes da AWS e no compose local.
+
+*Descartado:* JSON Schema (menor mudança, mas pior para o Lake e o Kafka Connect) e Protobuf. Para o registry, o AWS Glue Schema Registry, que não roda localmente e usa outro formato no fio.
+
+*Trade-off:* Formato compacto e padrão para lakes, com resolução de schema entre versões, e o mesmo registry em todos os ambientes. O custo é manter os `.avsc`, o serializador e o próprio registry.
+
+## Data Lake por tópico e por snapshot
+
+O Lake consome `im.instrument.events.v1` e `im.instrument.state.v1` para quase tempo real, e o Distribution grava um snapshot diário em Parquet no S3 para carga inicial e reconciliação.
+
+*Descartado:* Só tópicos (carga inicial e reconciliação ficariam a cargo do Lake) ou só arquivos (sem quase tempo real).
+
+*Trade-off:* Dois caminhos para manter, mas cada um atende um uso. O snapshot sai do mesmo estado do tópico, então os dois concordam.
+
+*Quando:* a integração com o Lake (snapshot em S3 e contrato com o time do Lake) fica para a Fase 4, depois das fases 2 e 3. Os tópicos `events` e `state` com schema registrado já saem na Fase 1.
+
+## Quality é dono da issue, não da detecção
+
+O conflito de campo continua detectado pelo Master, que roda a survivorship, e o de identidade pelo Normalizer. Os dois publicam `dq.conflict-detected`. O Quality cria a issue, controla o SLA e publica `dq.resolved`, que o Master (campo) ou o Normalizer (identidade) aplicam.
+
+*Descartado:* O Quality reexecutar a survivorship sobre o `instrument.candidate` para detectar conflitos.
+
+*Trade-off:* Uma só implementação da regra de decisão. O Quality fica mais simples, mas depende dos eventos dos dois produtores.

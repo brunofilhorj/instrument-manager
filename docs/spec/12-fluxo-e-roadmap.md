@@ -24,7 +24,9 @@ Ações, units, BDRs, FIIs, ETFs e CDB. Conector do Inoa, Landing, Normalizer, M
 
 ## Fase 1 — confiança e distribuição
 
-Quality e curadoria, retenção de mudanças, Registry e Admin com escopo configurável por fonte (alvos e modo Active, Shadow ou Off, substituindo a guarda fixa da Fase 0), eventos e snapshots, e o Data Lake do negócio como consumidor.
+Quality e curadoria, retenção de mudanças, Registry e Admin com escopo configurável por fonte (alvos e modo Active, Shadow ou Off, substituindo a guarda fixa da Fase 0), e eventos no Kafka com o tópico de estado para qualquer consumidor montar o cadastro.
+
+**Status:** especificada em `.kiro/specs/fase-1-confianca` (Kafka com Avro e Confluent Schema Registry, Admin.Web mínima, Cognito).
 
 ## Fase 2 — preço, derivativos e fontes externas
 
@@ -33,3 +35,7 @@ Pricing & Market Data com a Nelogica, seleção e divergência de preço, opçõ
 ## Fase 3 — enriquecimento externo e renda fixa ampliada
 
 Pricing externo via Kafka (preço de modelo), debêntures, títulos públicos e fundos completos, enriquecedores de análise e Streaming Gateway opcional.
+
+## Fase 4 — Data Lake
+
+O Data Lake do negócio como consumidor: os tópicos `events` e `state` (já entregues na Fase 1) e um snapshot diário em Parquet no S3 gravado pelo Distribution, com layout e colunas combinados com o time do Lake.
