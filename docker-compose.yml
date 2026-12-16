@@ -136,10 +136,17 @@ services:
     environment:
       ConnectionStrings__Master: *database
       Master__StoragePath: /data/raw
+      Master__Kafka__Enabled: "true"
+      Master__Kafka__BootstrapServers: kafka:29092
+      Master__Kafka__SchemaRegistryUrl: http://schema-registry:8081
     volumes:
       - raw:/data/raw
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
         condition: service_healthy
 
   query-api:

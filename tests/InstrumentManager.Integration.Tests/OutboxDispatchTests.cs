@@ -44,7 +44,7 @@ public sealed class OutboxDispatchTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Logging_publisher_accepts_the_envelope_and_kafka_stays_unsupported()
+    public async Task Logging_publisher_accepts_the_envelope()
     {
         var message = new OutboxMessage(
             "evt-log",
@@ -59,9 +59,6 @@ public sealed class OutboxDispatchTests(PostgresFixture postgres) : IAsyncLifeti
 
         await new LoggingOutboxPublisher(Microsoft.Extensions.Logging.Abstractions.NullLogger<LoggingOutboxPublisher>.Instance)
             .PublishAsync(message, CancellationToken.None);
-
-        await Assert.ThrowsAsync<NotSupportedException>(() =>
-            new KafkaOutboxPublisher().PublishAsync(message, CancellationToken.None));
     }
 
     private static System.Text.Json.JsonElement Parse(string json)

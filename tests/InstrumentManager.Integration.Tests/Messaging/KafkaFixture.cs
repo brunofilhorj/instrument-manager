@@ -72,8 +72,9 @@ public sealed class KafkaFixture : IAsyncLifetime
 
     /// <summary>
     /// Lê as mensagens de um tópico desde o início, num grupo descartável, até juntar <paramref name="count"/> ou estourar o prazo.
+    /// Com <paramref name="key"/>, só as mensagens dessa chave contam.
     /// </summary>
-    public IReadOnlyList<ConsumeResult<string, byte[]>> ReadFromStart(string topic, int count, TimeSpan timeout)
+    public IReadOnlyList<ConsumeResult<string, byte[]>> ReadFromStart(string topic, int count, TimeSpan timeout, string? key = null)
     {
         using var consumer = new ConsumerBuilder<string, byte[]>(new ConsumerConfig
         {
@@ -89,7 +90,7 @@ public sealed class KafkaFixture : IAsyncLifetime
         while (messages.Count < count && DateTime.UtcNow < deadline)
         {
             var result = consumer.Consume(TimeSpan.FromMilliseconds(200));
-            if (result is not null)
+            if (result is not null && (key is null || result.Message.Key == key))
                 messages.Add(result);
         }
 

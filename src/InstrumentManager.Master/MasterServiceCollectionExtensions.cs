@@ -2,6 +2,7 @@ using InstrumentManager.Domain;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
+using InstrumentManager.Messaging;
 using Npgsql;
 
 namespace InstrumentManager.Master;
@@ -26,15 +27,27 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton<CandidateInbox>();
         services.AddSingleton(CandidateInboxRetention.From(configuration));
         services.AddSingleton<CandidateInboxCleaner>();
-        if (string.Equals(configuration["Master:Kafka:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
-            services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
-        else
-            services.AddSingleton<IOutboxPublisher, LoggingOutboxPublisher>();
+        AddOutboxPublisher(services, configuration);
         services.AddSingleton<OutboxDispatcher>();
         services.AddHostedService<MasterDatabaseInitializer>();
         services.AddHostedService<MasterWorker>();
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<CandidateInboxRetentionWorker>();
         return services;
+    }
+
+    /// <summary>
+    /// Com <c>Master:Kafka:Enabled</c>, a outbox vai para o Kafka; sem ele, para o log, como na Fase 0.
+    /// </summary>
+    private static void AddOutboxPublisher(IServiceCollection services, IConfiguration configuration)
+    {
+        if (!configuration.GetValue<bool>("Master:Kafka:Enabled"))
+        {
+            services.AddSingleton<IOutboxPublisher, LoggingOutboxPublisher>();
+            return;
+        }
+
+        services.AddKafkaMessaging(KafkaOptions.From(configuration.GetSection("Master:Kafka")));
+        services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
     }
 }

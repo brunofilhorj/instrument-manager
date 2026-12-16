@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+
 namespace InstrumentManager.Messaging;
 
 /// <summary>
@@ -11,4 +13,15 @@ public sealed record KafkaOptions
     /// URL do Confluent Schema Registry. Com ela, os envelopes vão em Avro; sem ela, em JSON.
     /// </summary>
     public string? SchemaRegistryUrl { get; init; }
+
+    /// <summary>
+    /// Lê <c>BootstrapServers</c> e <c>SchemaRegistryUrl</c> da seção do host (por exemplo, <c>Master:Kafka</c>).
+    /// </summary>
+    public static KafkaOptions From(IConfigurationSection section) => new()
+    {
+        BootstrapServers = string.IsNullOrWhiteSpace(section["BootstrapServers"])
+            ? throw new InvalidOperationException($"{section.Path}:BootstrapServers ausente.")
+            : section["BootstrapServers"]!,
+        SchemaRegistryUrl = string.IsNullOrWhiteSpace(section["SchemaRegistryUrl"]) ? null : section["SchemaRegistryUrl"],
+    };
 }

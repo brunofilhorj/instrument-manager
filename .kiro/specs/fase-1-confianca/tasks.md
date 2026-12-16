@@ -85,7 +85,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-05 — Outbox publica no Kafka
+- [x] T-05 — Outbox publica no Kafka
 
 **Objetivo:** Eventos do Master chegam ao Kafka de verdade.
 
