@@ -70,7 +70,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Teste de compatibilidade backward dos schemas
+- [x] T-04 — Teste de compatibilidade backward dos schemas
 
 **Objetivo:** Quebra de contrato falha antes do deploy.
 
