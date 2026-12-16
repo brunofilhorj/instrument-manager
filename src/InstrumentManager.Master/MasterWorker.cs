@@ -3,23 +3,24 @@ using InstrumentManager.Master.Pipeline;
 namespace InstrumentManager.Master;
 
 /// <summary>
-/// Consome <c>instrument.candidate</c> e aplica claims, survivorship e outbox.
+/// Drena a <c>candidate_inbox</c>: aplica claims, survivorship e outbox de cada <c>instrument.candidate</c>.
 /// </summary>
-public sealed class MasterWorker(CandidateInbox inbox, CandidateApplier applier, ILogger<MasterWorker> logger)
-    : BackgroundService
+public sealed class MasterWorker(CandidateInbox inbox, ILogger<MasterWorker> logger) : BackgroundService
 {
+    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var candidate in inbox.ReadAllAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var result = await applier.ApplyAsync(candidate, stoppingToken);
-                if (result.Published)
+                var drain = await inbox.DrainAsync(stoppingToken);
+                if (drain.Processed > 0 || drain.Failed > 0)
                     logger.LogInformation(
-                        "Applied candidate {EventId} as {EventType}.",
-                        candidate.EventId,
-                        result.EventType);
+                        "Candidate inbox drained: {Processed} processed, {Failed} failed.",
+                        drain.Processed,
+                        drain.Failed);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -27,8 +28,10 @@ public sealed class MasterWorker(CandidateInbox inbox, CandidateApplier applier,
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Master failed to apply candidate {EventId}.", candidate.EventId);
+                logger.LogError(exception, "Master failed to drain the candidate inbox.");
             }
+
+            await Task.Delay(Interval, stoppingToken);
         }
     }
 }

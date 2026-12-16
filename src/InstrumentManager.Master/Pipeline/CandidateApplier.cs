@@ -40,7 +40,7 @@ public sealed class CandidateApplier(
         var inserted = 0;
         foreach (var claim in candidate.Claims)
         {
-            if (await InsertClaimAsync(connection, transaction, instrumentId, candidate, claim, asOf, cancellationToken))
+            if (await InsertClaimAsync(connection, transaction, instrumentId, envelope, claim, asOf, cancellationToken))
                 inserted++;
         }
 
@@ -214,13 +214,15 @@ public sealed class CandidateApplier(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid instrumentId,
-        InstrumentCandidate candidate,
+        EventEnvelope<InstrumentCandidate> envelope,
         CandidateClaim claim,
         DateTimeOffset recordedAt,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(claim.Path))
             return false;
+
+        var candidate = envelope.Data;
 
         var validFrom = claim.ValidFrom is null
             ? (DateOnly?)null
@@ -253,10 +255,10 @@ public sealed class CandidateApplier(
             """
             INSERT INTO claim (
                 claim_id, instrument_id, path, value, source_id,
-                observed_at, recorded_at, confidence, valid_from)
+                observed_at, recorded_at, confidence, valid_from, batch_id)
             VALUES (
                 @claim_id, @instrument_id, @path, @value, @source_id,
-                @observed_at, @recorded_at, @confidence, @valid_from)
+                @observed_at, @recorded_at, @confidence, @valid_from, @batch_id)
             """,
             connection,
             transaction);
@@ -270,6 +272,9 @@ public sealed class CandidateApplier(
         // Confiança omitida não é rejeição. A semente usa mínimo 0 e o Inoa não envia o score.
         insert.Parameters.AddWithValue("confidence", claim.Confidence ?? 1d);
         insert.Parameters.Add(Date("valid_from", validFrom));
+        // O CorrelationId do candidate é o lote do Landing. Um replay que traz o mesmo claim
+        // não grava linha nova, então o claim fica com o lote que o trouxe primeiro.
+        insert.Parameters.Add(Text("batch_id", envelope.CorrelationId));
         await insert.ExecuteNonQueryAsync(cancellationToken);
         return true;
     }
@@ -739,6 +744,9 @@ public sealed class CandidateApplier(
 
     private static NpgsqlParameter Date(string name, DateOnly? value) =>
         new(name, NpgsqlDbType.Date) { Value = value is null ? DBNull.Value : value.Value };
+
+    private static NpgsqlParameter Text(string name, string? value) =>
+        new(name, NpgsqlDbType.Text) { Value = string.IsNullOrWhiteSpace(value) ? DBNull.Value : value };
 
     private sealed record FieldDecision(string Path, ResolutionResult Result);
 

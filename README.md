@@ -63,7 +63,7 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 ### Subir os hosts
 
-Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos podem apontar para o mesmo banco. Suba na ordem abaixo, porque o schema do Master depende das tabelas de identidade do Normalizer.
+Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. As migrações são idempotentes e o Master aplica também os schemas de identidade e do Normalizer, então a ordem de subida não importa.
 
 ```bash
 docker run -d --name im-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=instrument_manager -p 5432:5432 postgres:16-alpine
@@ -97,6 +97,8 @@ Para recalcular o consolidado a partir de um lote do Landing:
 ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master -- reproject --batch <batchId>
 ```
 
-Na Fase 0 o `instrument.candidate` passa por uma fila em memória, então o Normalizer e o Master em processos separados ainda não se falam (ADR "Candidate em fila em memória na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md)). O caminho ponta a ponta roda nos testes de integração.
+O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md)). O Master marca cada item aplicado e apaga os já aplicados depois de `Master:CandidateInbox:RetentionDays` dias (padrão 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
+
+O Landing ainda não lê payloads de um diretório quando sobe sozinho; isso entra na T-39. Até lá, o caminho a partir do payload bruto roda nos testes de integração (`PhaseZeroExitCriteriaTests` e `CandidateInboxTests`).
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

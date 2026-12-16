@@ -101,6 +101,7 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         {
             ["ConnectionStrings:Normalizer"] = postgres.ConnectionString,
             ["Normalizer:StoragePath"] = _storagePath,
+            ["Normalizer:CandidateTransport"] = "Memory",
         });
         builder.Services.AddNormalizer(builder.Configuration);
         return builder.Build();

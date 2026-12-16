@@ -3,7 +3,7 @@ using Npgsql;
 namespace InstrumentManager.Normalizer.Persistence;
 
 /// <summary>
-/// Diário próprio do Normalizer, separado do de identidade e do Landing.
+/// Diário próprio do Normalizer, separado do de identidade e do Landing. Inclui a inbox de candidates.
 /// </summary>
 public static class NormalizerSchema
 {
@@ -20,15 +20,16 @@ public static class NormalizerSchema
         await ExecuteAsync(connection, transaction, NormalizerMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
-        if (current < NormalizerMigrationV001.Version)
+        (int Version, string Name, string Sql)[] migrations =
+        [
+            (NormalizerMigrationV001.Version, NormalizerMigrationV001.Name, NormalizerMigrationV001.Up),
+            (NormalizerMigrationV002.Version, NormalizerMigrationV002.Name, NormalizerMigrationV002.Up),
+        ];
+
+        foreach (var migration in migrations.Where(migration => migration.Version > current))
         {
-            await ExecuteAsync(connection, transaction, NormalizerMigrationV001.Up, cancellationToken);
-            await InsertVersionAsync(
-                connection,
-                transaction,
-                NormalizerMigrationV001.Version,
-                NormalizerMigrationV001.Name,
-                cancellationToken);
+            await ExecuteAsync(connection, transaction, migration.Sql, cancellationToken);
+            await InsertVersionAsync(connection, transaction, migration.Version, migration.Name, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);

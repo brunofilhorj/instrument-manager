@@ -28,12 +28,28 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IdentityResolver>();
         services.AddSingleton<CandidateChannel>();
-        services.AddSingleton<ICandidatePublisher>(provider => provider.GetRequiredService<CandidateChannel>());
+        if (TransportOf(configuration) == CandidateTransport.Memory)
+            services.AddSingleton<ICandidatePublisher>(provider => provider.GetRequiredService<CandidateChannel>());
+        else
+            services.AddSingleton<ICandidatePublisher, CandidateInboxPublisher>();
         services.AddSingleton<NormalizerInbox>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
         services.AddHostedService<NormalizerDatabaseInitializer>();
         services.AddHostedService<NormalizerWorker>();
         return services;
+    }
+
+    private static CandidateTransport TransportOf(IConfiguration configuration)
+    {
+        var configured = configuration["Normalizer:CandidateTransport"];
+        if (string.IsNullOrWhiteSpace(configured))
+            return CandidateTransport.Inbox;
+
+        return Enum.TryParse<CandidateTransport>(configured, ignoreCase: true, out var transport)
+               && Enum.IsDefined(transport)
+            ? transport
+            : throw new InvalidOperationException(
+                $"Normalizer:CandidateTransport '{configured}' inválido. Use Inbox ou Memory.");
     }
 }

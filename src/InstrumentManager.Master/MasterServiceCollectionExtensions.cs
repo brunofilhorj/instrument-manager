@@ -21,9 +21,11 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<ISurvivorshipEngine, SurvivorshipEngine>();
         services.AddSingleton(_ => SeededFieldPolicy.Load());
-        services.AddSingleton<CandidateInbox>();
         services.AddSingleton<InstrumentReadProjector>();
         services.AddSingleton<CandidateApplier>();
+        services.AddSingleton<CandidateInbox>();
+        services.AddSingleton(CandidateInboxRetention.From(configuration));
+        services.AddSingleton<CandidateInboxCleaner>();
         if (string.Equals(configuration["Master:Kafka:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
             services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
         else
@@ -32,6 +34,7 @@ public static class MasterServiceCollectionExtensions
         services.AddHostedService<MasterDatabaseInitializer>();
         services.AddHostedService<MasterWorker>();
         services.AddHostedService<OutboxWorker>();
+        services.AddHostedService<CandidateInboxRetentionWorker>();
         return services;
     }
 }
