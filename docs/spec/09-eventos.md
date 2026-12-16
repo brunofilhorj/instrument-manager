@@ -16,9 +16,10 @@
 | --- | --- | --- | --- | --- |
 | `raw.received` | Connectors | im.raw.received.v1; SourceId:BatchId | Landing | Envelope bruto, formato, hash |
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
-| `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Quality, Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Quality | im.dq.v1; InstrumentId | Admin.Web, Master | Caminho, claims em disputa, motivo |
-| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master | Caminho, decisão, claim vencedor, quem decidiu |
+| `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo |
+| `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
+| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor, quem decidiu |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, StrategyLinker, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
