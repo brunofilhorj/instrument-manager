@@ -417,7 +417,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 7 — Query API
 
-- [ ] T-29 — Tabela Instrument_Read
+- [x] T-29 — Tabela Instrument_Read
 
 **Objetivo:** Modelo de leitura separado.
 
@@ -430,7 +430,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-30 — Endpoints GET por id e por alias
+- [x] T-30 — Endpoints GET por id e por alias
 
 **Objetivo:** Consulta pública da Fase 0.
 
@@ -444,7 +444,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-31 — Testes da Query API
+- [x] T-31 — Testes da Query API
 
 **Objetivo:** Aceite de consulta e histórico.
 

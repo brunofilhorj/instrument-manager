@@ -14,31 +14,30 @@ Não grave claim, não rode survivorship e não exponha tópico interno. Parceir
 
 ## Componentes
 
-O host é ASP.NET Core com OpenAPI. A consulta prevista:
+Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrument_read_field` e `instrument_read_alias`. O Master grava essas tabelas na mesma transação do outbox. A connection string é `ConnectionStrings:Query`.
 
-```csharp
-app.MapGet("/instruments/{id}", async (
-    string id,
-    string? include,
-    DateOnly? asOf,
-    IInstrumentReader reader,
-    CancellationToken cancellationToken) =>
-{
-    var instrument = await reader.GetAsync(id, include, asOf, cancellationToken);
-    return instrument is null ? Results.NotFound() : Results.Ok(instrument);
-});
-```
+| Rota | Parâmetros | Resposta |
+| --- | --- | --- |
+| `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`) | `200` com o instrumento, `404` se não existe ou não existia em `asOf` |
+| `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` opcional | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado |
 
-`id` aceita o UUID nosso ou um alias. O ISIN pode apontar para mais de uma linha (ENBR3 e ENBR3F): a API desambigua pelo ticker ou devolve as linhas do papel.
+`idValue` é normalizado (sem espaços, caixa alta). O ISIN identifica o papel: por ele, ENBR3 e ENBR3F voltam juntos com `isAmbiguous: true`.
 
 ```json
 {
   "instrumentId": "0190f0c0-7c3a-7c2a-8a11-6a2f0e5b9d10",
-  "version": 12,
-  "asOf": "2026-12-06",
-  "ticker": "ENBR3F",
-  "isin": "BRENBRACNOR2"
+  "kind": "CDB",
+  "status": "Active",
+  "version": 1,
+  "asOf": null,
+  "isPending": false,
+  "heldFields": ["fixedIncome.indexPercent"],
+  "fields": { "fixedIncome.indexPercent": 110, "fixedIncome.indexer": "CDI" },
+  "aliases": [{ "idType": "CETIP_CODE", "idValue": "CDBR260086U", "sourceSystem": "inoa" }]
 }
 ```
 
-O `Program.cs` de hoje ainda expõe o template `GET /weatherforecast`. Esse endpoint sai quando a consulta acima entrar.
+- `version` conta as versões publicadas (`instrument.created` + `instrument.updated`). É sempre a atual, mesmo com `asOf`.
+- `isPending` marca instrumento novo com conflito crítico, ainda não publicado (`version` 0).
+- `heldFields` lista os caminhos cujo valor está segurado por divergência.
+- Com `asOf`, `fields` e `aliases` trazem o que valia no mercado naquela data (`ValidFrom/To`). Sem `asOf`, a visão vigente.

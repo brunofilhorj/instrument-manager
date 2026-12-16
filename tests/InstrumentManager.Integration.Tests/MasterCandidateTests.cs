@@ -3,6 +3,7 @@ using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
+using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Persistence;
 using Npgsql;
 
@@ -120,6 +121,7 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
             NpgsqlDataSource.Create(postgres.ConnectionString),
             new SurvivorshipEngine(),
             SeededFieldPolicy.Load(),
+            new InstrumentReadProjector(),
             new FixedTime(now));
 
     private async Task<Guid> NewInstrumentAsync()

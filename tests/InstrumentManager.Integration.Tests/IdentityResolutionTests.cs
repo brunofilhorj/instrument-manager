@@ -7,8 +7,14 @@ using Npgsql;
 namespace InstrumentManager.Integration.Tests;
 
 [Collection(PostgresCollection.Name)]
-public sealed class IdentityResolutionTests(PostgresFixture postgres)
+public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLifetime
 {
+    private string _connectionString = string.Empty;
+
+    public async Task InitializeAsync() => _connectionString = await postgres.CreateIsolatedDatabaseAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact(Skip = "Sample ENBR3 (lote padrão) ainda não está em samples/inoa. O par com ENBR3F fica para T-35.")]
     public void Enbr_pair_uses_the_inoa_samples()
     {
@@ -117,8 +123,8 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres)
 
     private async Task<ResolverScope> ResolverAsync()
     {
-        await IdentitySchema.ApplyAsync(postgres.ConnectionString);
-        var dataSource = NpgsqlDataSource.Create(postgres.ConnectionString);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        var dataSource = NpgsqlDataSource.Create(_connectionString);
         return new ResolverScope(new IdentityResolver(dataSource, new InMemoryAliasCache(), TimeProvider.System), dataSource);
     }
 
@@ -138,7 +144,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres)
 
     private async Task<NpgsqlConnection> OpenAsync()
     {
-        var connection = new NpgsqlConnection(postgres.ConnectionString);
+        var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync();
         return connection;
     }
