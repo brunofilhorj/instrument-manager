@@ -1,6 +1,7 @@
 using InstrumentManager.Domain;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
+using InstrumentManager.Master.ReadModel;
 using Npgsql;
 
 namespace InstrumentManager.Master;
@@ -21,6 +22,7 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton<ISurvivorshipEngine, SurvivorshipEngine>();
         services.AddSingleton(_ => SeededFieldPolicy.Load());
         services.AddSingleton<CandidateInbox>();
+        services.AddSingleton<InstrumentReadProjector>();
         services.AddSingleton<CandidateApplier>();
         if (string.Equals(configuration["Master:Kafka:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
             services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();

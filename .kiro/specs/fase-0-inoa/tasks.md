@@ -417,7 +417,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 7 — Query API
 
-- [ ] T-29 — Tabela Instrument_Read
+- [x] T-29 — Tabela Instrument_Read
 
 **Objetivo:** Modelo de leitura separado.
 

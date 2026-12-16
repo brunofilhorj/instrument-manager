@@ -38,4 +38,8 @@ if (result.Next is not null && result.Outcome is not ResolutionOutcome.Held and 
 
 `ValidFrom`/`ValidTo` dizem quando o valor vale no mercado. `RecordedAt` diz quando o sistema soube. `Held` e `Pending` não entram no evento de atualização do valor publicado.
 
+## Modelo de leitura
+
+Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando o candidato grava claim ou muda campo. Um alias novo sem claim novo aparece na próxima aplicação.
+
 O `Worker` de hoje é o template do Worker Service e ainda não abre transação nem outbox.

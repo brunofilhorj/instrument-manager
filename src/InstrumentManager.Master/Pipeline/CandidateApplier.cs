@@ -1,18 +1,20 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Master.ReadModel;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace InstrumentManager.Master.Pipeline;
 
 /// <summary>
-/// Persiste os claims do candidato, resolve cada campo e grava o outbox na mesma transação.
+/// Persiste os claims do candidato, resolve cada campo e grava o outbox e a projeção de leitura na mesma transação.
 /// </summary>
 public sealed class CandidateApplier(
     NpgsqlDataSource dataSource,
     ISurvivorshipEngine engine,
     SeededFieldPolicy policy,
+    InstrumentReadProjector readModel,
     TimeProvider time)
 {
     private const string IssueDatePath = "fixedIncome.issueDate";
@@ -102,6 +104,7 @@ public sealed class CandidateApplier(
         {
             await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
             await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
+            await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return new CandidateApplyResult(false, null);
         }
@@ -121,8 +124,29 @@ public sealed class CandidateApplier(
         }
 
         await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
+        await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new CandidateApplyResult(eventType is not null, eventType);
+    }
+
+    private async Task ProjectReadModelAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        IReadOnlyList<FieldDecision> decisions,
+        DateTimeOffset projectedAt,
+        CancellationToken cancellationToken)
+    {
+        var version = await PublishedVersionAsync(connection, transaction, instrumentId, cancellationToken);
+        var outcomes = decisions.ToDictionary(
+            decision => decision.Path,
+            decision => decision.Result.Outcome,
+            StringComparer.Ordinal);
+        await readModel.ProjectAsync(
+            connection,
+            transaction,
+            new ReadModelUpdate(instrumentId, version, outcomes, projectedAt),
+            cancellationToken);
     }
 
     private IReadOnlyList<string> PathsToResolve(InstrumentKind kind, IReadOnlyList<CandidateClaim> incoming)
@@ -434,7 +458,7 @@ public sealed class CandidateApplier(
         CancellationToken cancellationToken)
     {
         var created = await HasCreatedAsync(connection, transaction, instrument.InstrumentId, cancellationToken);
-        var version = await NextVersionAsync(connection, transaction, instrument.InstrumentId, cancellationToken);
+        var version = await PublishedVersionAsync(connection, transaction, instrument.InstrumentId, cancellationToken) + 1;
         var subject = instrument.InstrumentId.ToString();
         var status = await ApplyStatusAsync(
             connection,
@@ -538,7 +562,7 @@ public sealed class CandidateApplier(
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
-    private static async Task<long> NextVersionAsync(
+    private static async Task<long> PublishedVersionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid instrumentId,
@@ -557,7 +581,7 @@ public sealed class CandidateApplier(
             "types",
             new[] { EventTypes.InstrumentCreated, EventTypes.InstrumentUpdated }));
         var count = await command.ExecuteScalarAsync(cancellationToken);
-        return Convert.ToInt64(count) + 1;
+        return Convert.ToInt64(count);
     }
 
     private static async Task<IReadOnlyList<RegisterField>> LoadRegisterAsync(

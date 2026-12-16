@@ -2,6 +2,7 @@ using InstrumentManager.Domain;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master.Pipeline;
+using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Identity;
 using Npgsql;
 
@@ -105,7 +106,12 @@ public static class ReprojectCommand
             new LocalDiskRawStorage(storagePath),
             new RawBatchStore(dataSource),
             new IdentityResolver(dataSource, new InMemoryAliasCache(), time),
-            new CandidateApplier(dataSource, new SurvivorshipEngine(), SeededFieldPolicy.Load(), time),
+            new CandidateApplier(
+                dataSource,
+                new SurvivorshipEngine(),
+                SeededFieldPolicy.Load(),
+                new InstrumentReadProjector(),
+                time),
             time);
     }
 }
