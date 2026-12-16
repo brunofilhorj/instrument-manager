@@ -537,3 +537,42 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 1. Testar indexer + indexPercent + fixedRate; Held com segunda fonte em termo imutável.
 
 **Saída:** Casos de taxa estruturada verdes.
+
+---
+
+## Fase 10 — Execução local ponta a ponta
+
+- [ ] T-38 — Candidate inbox no PostgreSQL
+
+**Objetivo:** Ligar Normalizer e Master entre processos sem broker.
+
+**Entradas:** ADR "Candidate por inbox no PostgreSQL na Fase 0", `docs/spec/09-eventos.md` (`instrument.candidate`), `NormalizerInbox` (padrão já usado com `raw_batches`)
+
+**Passos:**
+1. Migração da `candidate_inbox`: `event_id` (PK), `correlation_id`, `subject`, `envelope` (jsonb), `enqueued_at`, `processed_at` (nulo até o Master aplicar). Índice parcial em `enqueued_at WHERE processed_at IS NULL`.
+2. `event_id` determinístico: UUID v5 (ou hash) de `batch_id` + subject. O replay do mesmo lote gera o mesmo id.
+3. `ICandidatePublisher` no Normalizer grava na inbox (`ON CONFLICT (event_id) DO NOTHING`). A `CandidateChannel` continua como opção dos testes em memória.
+4. Coluna `batch_id` no `claim` (migração nova do Master), preenchida com o `correlation_id` do candidate. Liga cada claim ao lote do Landing e dispensa a inbox como trilha de auditoria.
+5. Limpeza: um job no Master apaga os itens com `processed_at` mais antigo que `CandidateInbox:RetentionDays`. Padrão no código: 7 dias. Valor `0` desliga a limpeza.
+6. O Master lê os itens com `processed_at` nulo, em ordem de `enqueued_at`, aplica com o `CandidateApplier` e marca `processed_at`. Usar `FOR UPDATE SKIP LOCKED` para permitir mais de uma réplica.
+7. Candidate sem `InstrumentId` (pendência de fonte de preço) é marcado como processado sem aplicar: a pendência já fica em `pending_references`.
+8. Falha ao aplicar: não marca o item, registra o erro e tenta de novo no ciclo seguinte. Não bloqueia os demais.
+9. Teste de integração com dois hosts separados (Normalizer e Master) sobre o mesmo banco: lote do CDB no Landing → consolidado na Query API. Teste de reentrega: o mesmo lote normalizado duas vezes gera um único item na inbox e nenhum `ResolvedField` ou evento a mais. Teste da limpeza com `TimeProvider` fixo.
+10. Atualizar o README da solução: o trecho sobre a fila em memória passa a descrever a inbox e a configuração de retenção.
+
+**Saída:** Normalizer e Master em processos separados produzem o mesmo consolidado do teste da T-32.
+
+---
+
+- [ ] T-39 — Entrada por diretório e compose local
+
+**Objetivo:** Subir a Fase 0 inteira localmente e alimentá-la com os samples.
+
+**Entradas:** T-38, `InoaFileSource`, `requirements.md` 5.1, README da solução (T-34)
+
+**Passos:**
+1. O host do Landing ganha um leitor de diretório (`InoaFileSource`) que publica `raw.received` na `RawReceivedInbox`. Hoje nenhum host alimenta essa fila fora dos testes.
+2. `docker-compose.yml` com PostgreSQL, Landing, Normalizer, Master e Query API, e um volume para o diretório de entrada.
+3. README: copiar `samples/inoa/cdb-cdbr260086u.json` para o diretório e consultar `/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U`.
+
+**Saída:** `docker compose up` e um sample no diretório bastam para consultar o instrumento na Query API.

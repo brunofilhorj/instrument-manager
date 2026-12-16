@@ -152,13 +152,17 @@ Prioridade, frescor e confiança definidos no Source Registry, com override audi
 
 *Trade-off:* Exige curadoria inicial, mas dá resultado explicável.
 
-## Candidate em fila em memória na Fase 0
+## Candidate por inbox no PostgreSQL na Fase 0
 
-O Normalizer publica `instrument.candidate` numa fila em memória e o Master consome de outra, com o mesmo contrato do tópico. Trocar a fila pelo Kafka não muda o envelope nem os hosts.
+O Normalizer grava cada `instrument.candidate` numa tabela `candidate_inbox` do PostgreSQL. O Master lê dessa tabela os candidates que ainda não processou. O envelope é o mesmo do tópico `im.instrument.candidate.v1`. É o mesmo padrão que o Normalizer já usa para ler `raw_batches`. Quando o Kafka entrar, só troca o adaptador dos dois lados: o envelope e os hosts não mudam.
 
-*Descartado:* Exigir o Kafka já na Fase 0 para ligar Normalizer e Master.
+O `event_id` do candidate é determinístico, derivado do `batch_id` e do subject. Reprocessar o mesmo lote gera o mesmo id, e a inbox descarta a repetição.
 
-*Trade-off:* O ambiente de dev sobe sem broker, mas as duas filas não se falam quando os hosts rodam em processos separados. Até o transporte entrar, o caminho ponta a ponta é validado nos testes de integração e o `reproject` refaz o consolidado a partir do Landing.
+Os itens processados são apagados depois de um prazo configurável (`CandidateInbox:RetentionDays`). Na Fase 0 o prazo fica no appsettings, com padrão seguro no código. Na Fase 1 ele passa para o Registry, junto com as outras retenções. A inbox não é trilha de auditoria: o payload fica no Landing, e o claim aponta para o lote que o originou.
+
+*Descartado:* Fila em memória (o Normalizer e o Master não se falam em processos separados). Kafka local já na Fase 0 (mais um componente para subir e operar só para dev).
+
+*Trade-off:* Os hosts rodam separados com o banco que já existe, e o caminho ponta a ponta deixa de depender do `reproject`. Em troca, o Master consulta a tabela periodicamente (latência de segundos). A entrega é pelo menos uma vez, e a idempotência fica no Master.
 
 ## Reprocessamento a partir do Landing com a data do lote
 

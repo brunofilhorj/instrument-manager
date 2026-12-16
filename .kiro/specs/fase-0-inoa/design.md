@@ -40,6 +40,8 @@ Arquivo/Kafka (Inoa payload)
 
 Em dev, Kafka é opcional: o Query pode ler a projeção direto do PostgreSQL (tabela de leitura atualizada na mesma transação do outbox). O contrato de eventos permanece idêntico.
 
+Sem Kafka, o `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL, com o mesmo envelope do tópico (ADR "Candidate por inbox no PostgreSQL na Fase 0"). Assim os hosts rodam em processos separados.
+
 ## Decisões
 
 1. **Transporte de entrada.** `IInstrumentSource` com dois adaptadores: `FileSource` (diretório com payloads, Fase 0 obrigatório) e `KafkaSource` (esqueleto compilável, sem consumo real). O mapeador é único por formato (JSON do Inoa), independente do transporte.
