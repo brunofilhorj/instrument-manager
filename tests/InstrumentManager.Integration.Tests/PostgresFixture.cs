@@ -1,3 +1,4 @@
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace InstrumentManager.Integration.Tests;
@@ -9,6 +10,23 @@ public sealed class PostgresFixture : IAsyncLifetime
     public string ConnectionString => _container.GetConnectionString();
 
     public Task InitializeAsync() => _container.StartAsync();
+
+    /// <summary>
+    /// Cria um banco vazio no mesmo container, para testes que contam linhas do banco inteiro
+    /// e não podem enxergar o que outras classes da coleção gravaram.
+    /// </summary>
+    public async Task<string> CreateIsolatedDatabaseAsync()
+    {
+        var name = "isolated_" + Guid.CreateVersion7().ToString("n");
+        await using (var connection = new NpgsqlConnection(ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+    }
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 }

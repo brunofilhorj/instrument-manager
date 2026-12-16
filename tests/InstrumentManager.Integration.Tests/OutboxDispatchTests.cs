@@ -7,20 +7,26 @@ using Npgsql;
 namespace InstrumentManager.Integration.Tests;
 
 [Collection(PostgresCollection.Name)]
-public sealed class OutboxDispatchTests(PostgresFixture postgres)
+public sealed class OutboxDispatchTests(PostgresFixture postgres) : IAsyncLifetime
 {
+    private string _connectionString = string.Empty;
+
+    public async Task InitializeAsync() => _connectionString = await postgres.CreateIsolatedDatabaseAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task Drain_publishes_each_event_id_once_and_marks_the_outbox()
     {
-        await IdentitySchema.ApplyAsync(postgres.ConnectionString);
-        await MasterSchema.ApplyAsync(postgres.ConnectionString);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        await MasterSchema.ApplyAsync(_connectionString);
         var eventId = "evt-" + Guid.CreateVersion7().ToString("n");
         var occurredAt = new DateTimeOffset(2026, 12, 12, 16, 0, 0, TimeSpan.Zero);
         await InsertAsync(eventId, occurredAt);
 
         var published = new List<OutboxMessage>();
         var dispatcher = new OutboxDispatcher(
-            NpgsqlDataSource.Create(postgres.ConnectionString),
+            NpgsqlDataSource.Create(_connectionString),
             new RecordingPublisher(published),
             new FixedTime(occurredAt.AddMinutes(1)));
 
@@ -84,7 +90,7 @@ public sealed class OutboxDispatchTests(PostgresFixture postgres)
 
     private async Task<NpgsqlConnection> OpenAsync()
     {
-        var connection = new NpgsqlConnection(postgres.ConnectionString);
+        var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync();
         return connection;
     }
