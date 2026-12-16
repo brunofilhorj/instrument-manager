@@ -15,6 +15,7 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Contracts](src/InstrumentManager.Contracts/README.md) | Eventos e DTOs. É o que um consumidor referencia. |
 | [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
 | [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
+| [InstrumentManager.Messaging](src/InstrumentManager.Messaging/README.md) | Produtor e consumidor Kafka, retentativa e DLQ, compartilhados pelos hosts. |
 | [InstrumentManager.Landing](src/InstrumentManager.Landing/README.md) | Payload bruto imutável, para auditoria e replay. |
 | [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |

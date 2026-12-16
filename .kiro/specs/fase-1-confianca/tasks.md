@@ -37,7 +37,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Projeto Messaging: produtor, consumidor e DLQ
+- [x] T-02 — Projeto Messaging: produtor, consumidor e DLQ
 
 **Objetivo:** Infra Kafka reutilizável pelos hosts.
 

@@ -1,0 +1,34 @@
+# InstrumentManager.Messaging
+
+Infraestrutura Kafka compartilhada pelos hosts: produtor com chave e cabeçalhos, consumidor como `BackgroundService`, retentativa com backoff e DLQ. O desenho está nas decisões 6 e 7 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md) e nas convenções de [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md).
+
+## Quando usar
+
+Sempre que um host publica ou consome um tópico `im.*`. O host registra o que precisa e implementa só o `IEventHandler<T>`.
+
+## Quando não usar
+
+Não ponha regra de negócio aqui nem no handler além de orquestrar: a regra fica no Domain e no host. A biblioteca não deduplica: o handler deduplica por `EventId`.
+
+## Componentes
+
+| Tipo | Papel |
+| --- | --- |
+| `IEventProducer<T>` / `KafkaEventProducer<T>` | Publica o `EventEnvelope<T>` com a chave de partição e os cabeçalhos `EventId`, `Type`, `SchemaVersion`, `CorrelationId` e o contexto de trace W3C. |
+| `IEventSerializer<T>` | Envelope ↔ bytes. O padrão é `JsonEventSerializer<T>`; o Avro entra pelo mesmo contrato. |
+| `KafkaConsumerHost<T>` | Consome um tópico, chama o handler e confirma o offset só depois do processamento (ao menos uma vez). |
+| `DeadLetterPublisher` | Desvia para `<tópico>.dlq` com chave, valor e cabeçalhos originais, mais `dlq-reason`, `dlq-topic`, `dlq-partition` e `dlq-offset`. |
+
+Falha do handler é retentada com backoff exponencial e jitter (`KafkaConsumerOptions.MaxRetryAttempts` e `RetryDelay`). Esgotadas as tentativas, a mensagem vai para a DLQ e o offset é confirmado, para que uma mensagem envenenada não trave a partição. Mensagem que nem desserializa vai direto para a DLQ.
+
+```csharp
+builder.Services
+    .AddKafkaMessaging(new KafkaOptions { BootstrapServers = "localhost:9092" })
+    .AddKafkaConsumer<InstrumentCandidate, CandidateHandler>(new KafkaConsumerOptions
+    {
+        Topic = Topics.InstrumentCandidate,
+        GroupId = "master",
+    });
+```
+
+Os testes ficam em `tests/InstrumentManager.Integration.Tests/Messaging`, com Kafka em Testcontainers: entrega, retentativa, reentrega depois de queda sem commit e desvio para a DLQ.
