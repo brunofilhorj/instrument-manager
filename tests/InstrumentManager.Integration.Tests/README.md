@@ -14,18 +14,21 @@ Não substitua o teste puro do `ISurvivorshipEngine` nem o do mapeador. Esses fi
 
 ## Exemplo
 
+O `PhaseZeroExitCriteriaTests` é o teste de referência: grava os samples de `samples/inoa/` no Landing, drena o Normalizer, aplica os candidates no Master e consulta a Query API.
+
 ```csharp
 [Fact]
-public async Task Replay_do_landing_consulta_o_mesmo_instrumento_pelo_ticker()
+public async Task ReplayFromLanding_ReproducesTheSameConsolidatedView()
 {
-    await pipeline.ReplayAsync("samples/inoa/equities.json");
+    await IngestSamplesAsync();
+    var viewsBefore = await ConsolidatedViewsAsync(client);
 
-    var byTicker = await query.GetByAliasAsync("TICKER", "ENBR3F");
-    var byId = await query.GetByIdAsync(byTicker.InstrumentId);
+    var reprojector = ReprojectCommand.Create(MasterConfiguration());
+    foreach (var (batchId, _) in LandedBatches)
+        await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
 
-    Assert.Equal(byTicker.Version, byId.Version);
-    Assert.Equal("BRENBRACNOR2", byId.Isin);
+    Assert.Equal(viewsBefore, await ConsolidatedViewsAsync(client));
 }
 ```
 
-O projeto hoje tem `UnitTest1.Scaffold_compiles`, só para a fronteira compilar.
+Os testes usam o PostgreSQL do Testcontainers, então o Docker precisa estar rodando. Quem conta linhas do banco inteiro usa `PostgresFixture.CreateIsolatedDatabaseAsync` para não enxergar o que outras classes da coleção gravaram.
