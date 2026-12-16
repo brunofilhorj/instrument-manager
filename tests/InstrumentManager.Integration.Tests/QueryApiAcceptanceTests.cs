@@ -37,12 +37,12 @@ public sealed class QueryApiAcceptanceTests(PostgresFixture postgres) : IAsyncLi
         Assert.Equal(instrumentId.ToString(), instrument.GetProperty("instrumentId").GetString());
         Assert.Equal("CDB", instrument.GetProperty("kind").GetString());
         Assert.Equal(1, instrument.GetProperty("version").GetInt64());
-        var fields = instrument.GetProperty("fields");
-        Assert.Equal("CDB", fields.GetProperty("fixedIncome.type").GetString());
-        Assert.Equal("CDI", fields.GetProperty("fixedIncome.indexer").GetString());
-        Assert.Equal("2026-10-28", fields.GetProperty("fixedIncome.issueDate").GetString());
-        Assert.Equal("2027-01-29", fields.GetProperty("fixedIncome.maturityDate").GetString());
-        Assert.Equal(1000m, fields.GetProperty("fixedIncome.nominalValue").GetDecimal());
+        var fixedIncome = instrument.GetProperty("fields").GetProperty("fixedIncome");
+        Assert.Equal("CDB", fixedIncome.GetProperty("type").GetString());
+        Assert.Equal("CDI", fixedIncome.GetProperty("indexer").GetString());
+        Assert.Equal("2026-10-28", fixedIncome.GetProperty("issueDate").GetString());
+        Assert.Equal("2027-01-29", fixedIncome.GetProperty("maturityDate").GetString());
+        Assert.Equal(1000m, fixedIncome.GetProperty("nominalValue").GetDecimal());
     }
 
     [Fact]

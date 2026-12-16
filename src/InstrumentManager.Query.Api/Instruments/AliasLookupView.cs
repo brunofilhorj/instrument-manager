@@ -11,4 +11,10 @@ public sealed record AliasLookupView(
     IReadOnlyList<InstrumentView> Instruments)
 {
     public bool IsAmbiguous => Instruments.Count > 1;
+
+    /// <summary>
+    /// Aplica o formato de <c>fields</c> pedido a cada instrumento.
+    /// </summary>
+    public AliasLookupView WithLayout(FieldLayout layout) =>
+        this with { Instruments = Instruments.Select(instrument => instrument.WithLayout(layout)).ToList() };
 }

@@ -109,6 +109,7 @@ Compõe master + facetas em uma visão única. Exemplo: GET /instruments/{id}?in
 - **Consome:** `instrument.*, facet.*`
 - **Tecnologia sugerida:** ASP.NET Core (REST/gRPC), OpenSearch, Redis
 - **Risco:** Consistência eventual. Exponha versão e asOf na resposta.
+- **Formato de `fields`:** JSON aninhado por segmento do caminho canônico é o padrão (`application/json`). O formato por caminho (`{"fixedIncome.indexer": "CDI"}`) sai com `Accept: application/vnd.instrument-manager.flat+json`. Outro `Accept` devolve `406`, e a resposta traz `Vary: Accept`. `heldFields` usa os caminhos nos dois formatos. Decidido na Fase 0, antes de existir consumidor: o padrão é o JSON que qualquer cliente espera, e o formato por caminho fica para quem cruza campo com `heldFields` e eventos. Consequência: o modelo canônico não pode ter caminho que seja valor e prefixo de outro (`a` e `a.b`).
 
 #### Distribution & Subscriptions
 

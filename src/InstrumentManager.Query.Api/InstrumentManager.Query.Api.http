@@ -9,3 +9,9 @@ GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=ISIN
 Accept: application/json
 
 ###
+
+# fields por caminho ("fixedIncome.indexer") em vez de aninhado.
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U
+Accept: application/vnd.instrument-manager.flat+json
+
+###
