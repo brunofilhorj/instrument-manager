@@ -36,5 +36,5 @@ JSON tipado e versionado por Kind. Cada campo vira um claim com caminho, por exe
 | PriceObservation | `InstrumentId`, `PriceType (Open, High, Low, Last, Close, Theoretical, PU, Quota)`, `Value`, `Currency`, `AsOf (com fuso)`, `ReceivedAt`, `SourceId`, `Basis (Market, Model)`, `RunId`, `Status (Valid, Suspect)` | Uma linha por fonte. AsOf e ReceivedAt deixam a defasagem explícita. RunId identifica a execução do modelo. |
 | SelectedPrice | `InstrumentId`, `PriceType`, `Value`, `AsOf`, `SourceId`, `Basis`, `Stale` | O preço vigente escolhido pela política de seleção. Derivado e recalculável. |
 | AnalyticsFacet | `InstrumentId`, `Name`, `Version`, `Payload`, `AsOf` | Uma linha por enriquecedor e versão. |
-| StrategyLink | `InstrumentId`, `StrategyRef (sistema, id)`, `Role (Leg, Underlying, Hedge)`, `Status`, `Since` | Só referência. O detalhe fica no sistema de estratégia. |
+| RelatedProduct | `System`, `ProductType`, `ProductId`, `State`, `Legs[] (InstrumentId, Role)`, `Attributes`, `AsOf` | Só referência e resumo. O detalhe fica no sistema de origem. Tipos registrados no Registry (ex.: `StructuredOperation`, `SecuritiesLending`). Substitui o StrategyLink. |
 | ShelfFacet | `InstrumentId`, `OnShelf (isPublic)`, `Publishable (isPublishable)`, `Approval (adminApprovalStatus)`, `SourceId` | Estado comercial, vindo do Inoa. Consumido com include=shelf. |

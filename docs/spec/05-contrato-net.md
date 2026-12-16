@@ -58,7 +58,7 @@ public interface IFacetEnricher
 }
 
 services.AddInstrumentSources(s => s
-    .AddKafka("estrategias", o => o.Topic = "strategy.events")
+    .AddKafka("operacoes-estruturadas", o => o.Topic = "im.related-products.inbound.v1")
     .AddRestPolling("fornecedor-a", o => o.Interval = TimeSpan.FromMinutes(15))
     .AddFileDrop("escritorio-b", o => o.Path = "sftp://parceiros/b")
     .AddDbPolling("legado", o => o.Query = "..."));

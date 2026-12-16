@@ -39,13 +39,14 @@ Quando for uma task de spec:
 - **Eventos e leitura separada.** Mudanças saem por outbox para o Kafka. A Query API usa modelo de leitura próprio.
 - **Preço como observações.** Uma observação por fonte e base (Market ou Model), validada, com seleção por política e detecção de divergência. O cálculo de curva fica no Pricing externo.
 - **Configuração no Registry.** Escopo por fonte (alvos e modo Active, Shadow ou Off), prioridades, tolerâncias, campos críticos, SLA e retenção são configuração versionada e auditada.
-- **Faceta com dono.** Estratégias, preço de modelo e prateleira entram por referência e por evento. O Instrument Manager nunca chama os sistemas de origem.
+- **Enriquecimento por claim ou por faceta.** Dado que descreve o instrumento e concorre com o Inoa entra como claim. Dado com dono, ciclo de vida ou série própria (preço, pricing, produtos relacionados, análises) é faceta: entra por referência e por evento, é registrado no Registry e sai com `include=`. O Instrument Manager nunca chama os sistemas de origem.
 
 ## Fontes
 
 - **Inoa:** fonte única de cadastro de todas as classes.
 - **Nelogica:** market data (preço). O mapeamento de cadastro existe, mas fica desligado por padrão.
-- **Pricing externo e sistemas de estratégia:** fontes de faceta, por Kafka ou outro transporte.
+- **Pricing externo e sistemas de produtos relacionados** (operações estruturadas, termo): fontes de faceta, por Kafka ou outro transporte, pelo contrato genérico de produto relacionado.
+- **B3, arquivos públicos de empréstimo de ativos (BTC):** produto relacionado `SecuritiesLending`. Arquivo baixado à mão para a pasta de entrada; não automatize o download (a B3 veda a coleta automatizada).
 
 ## Regras de código
 
@@ -68,7 +69,7 @@ src/
   InstrumentManager.Sdk.Enrichers  IFacetEnricher, IFacetMapper
   InstrumentManager.Streaming      (opcional) Streaming Gateway
   Services: Connectors.Host, Landing, Normalizer, Master, Quality,
-            CorporateActions, Pricing, Enrichers.Host, StrategyLinker,
+            CorporateActions, Pricing, Enrichers.Host, RelatedProducts,
             Query.Api, Distribution, Admin.Api, Admin.Web (React)
 tests/
 samples/

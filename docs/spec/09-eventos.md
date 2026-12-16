@@ -20,17 +20,22 @@
 | `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
 | `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor, quem decidiu |
-| `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, StrategyLinker, Query | Registro inicial completo |
+| `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, RelatedProducts, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
 | `instrument.state` | Master | im.instrument.state.v1 (compactado); InstrumentId | Distribution, Query | Registro completo e version |
 | `corporate-action.applied` | CorporateActions | im.corporate-actions.v1; InstrumentId | Master, Pricing, Enrichers | Tipo, data ex, razão ou valor |
-| `price.updated` | Pricing | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, AsOf, ReceivedAt, fonte, defasagem (com throttle) |
+| `price.observed` | Normalizer | im.price.observation.v1 (interno); InstrumentId | Pricing | Observação com fonte, base, modo (Active ou Shadow), AsOf e ReceivedAt |
+| `price.updated` | Pricing | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, AsOf, ReceivedAt, fonte, defasagem e marcadores de defasado, divergente, hold e derivado (com throttle) |
+| `price.suspect-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Observação e motivos |
+| `price.divergence-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Tipo, data, observações comparadas, severidade (Soft, Hard), modo |
+| `price.level-change-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Tipo, último preço bom, observações do novo patamar |
 | `price.eod` | Pricing | im.price.eod.v1; InstrumentId | Enrichers, Query | Fechamento, PU ou cota do dia |
 | `facet.analytics.updated` | Enrichers | im.facet.analytics.v1; InstrumentId | Query, Distribution | Faceta, versão, payload, AsOf |
-| `facet.strategy.updated` | StrategyLinker | im.facet.strategy.v1; InstrumentId | Query, Distribution | Resumo dos vínculos e version |
+| `facet.related-products.updated` | RelatedProducts | im.facet.related-products.v1 (compactado); InstrumentId | Query, Distribution | Produtos ativos por tipo (sistema, id, papel, estado, resumo de atributos) e version |
+| `related-product.received` | Normalizer | im.related-products.received.v1 (interno); System:ProductId | RelatedProducts | Evento ou snapshot com as pernas já resolvidas |
 | `source.registered`, `policy.changed` | Admin.Api | im.admin.v1; SourceId ou caminho | Connectors, Master | Política nova; dispara recálculo |
-| `strategy.opened`, `strategy.changed`, `strategy.closed` | Sistemas internos (entram por qualquer IInstrumentSource) | Depende do transporte; StrategyId | StrategyLinker | Veja o contrato de entrada abaixo |
+| `RelatedProductEvent`, `RelatedProductSnapshot` | Sistemas de origem (entram por qualquer IInstrumentSource) | im.related-products.inbound.v1 (Avro) ou outro transporte com mapeador; System:ProductId | RelatedProducts | Veja o contrato de entrada abaixo |
 
 ## Contratos em C#
 
@@ -51,17 +56,17 @@ public sealed record PriceUpdated(
     string InstrumentId, PriceType PriceType, decimal Value, string Currency,
     DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, int DelaySeconds);
 
-public sealed record StrategyLinkSummary(
-    string System, string StrategyId, LinkRole Role, LinkStatus Status);
-
-// Contrato de entrada recomendado para os sistemas de estratégia
-public sealed record StrategyEvent(
-    string System, string StrategyId, StrategyState State,
-    IReadOnlyList<StrategyLeg> Legs, DateTimeOffset OccurredAt);
-public sealed record StrategyLeg(IdentifierRef Instrument, LegRole Role);
+// Contrato de entrada genérico para produtos relacionados (substitui o StrategyEvent; Fase 2)
+public sealed record RelatedProductEvent(
+    string System, string ProductType, string ProductId, RelatedProductState State,
+    IReadOnlyList<RelatedProductLeg> Legs, JsonElement? Attributes, string? AttributesSection,
+    DateTimeOffset OccurredAt);
+public sealed record RelatedProductLeg(IdentifierRef Instrument, string Role);
+public sealed record RelatedProductSnapshot(
+    string System, string ProductType, IReadOnlyList<RelatedProductEvent> Open, DateTimeOffset AsOf);
 ```
 
-Os eventos de estratégia podem chegar por Kafka, fila, REST, arquivo ou banco. O mapeador do respectivo transporte os traduz para `StrategyEvent`, e o StrategyLinker só conhece esse contrato.
+Os eventos de produto relacionado (operação estruturada, BTC, termo) podem chegar por Kafka, fila, REST, arquivo ou banco. O mapeador do respectivo transporte os traduz para `RelatedProductEvent`, e o RelatedProducts só conhece esse contrato. O snapshot fecha os produtos do sistema e tipo que não aparecem nele.
 
 ## Garantias para o consumidor
 

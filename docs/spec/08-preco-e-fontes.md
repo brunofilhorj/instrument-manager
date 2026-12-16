@@ -4,18 +4,19 @@
 
 | Fonte | Papel | Escopo padrão | Observação |
 | --- | --- | --- | --- |
-| Inoa | Cadastro, identificadores, termos, classificação e prateleira | Cadastro de todas as classes: Active | Fonte única de cadastro. |
+| Inoa | Cadastro, identificadores, termos, classificação e prateleira | Cadastro de todas as classes: Active. Preço de fechamento: Shadow | Fonte única de cadastro. O `lastClosingPrice` entra como observação Shadow para validar e comparar (Fase 2); nunca vira preço vigente. |
 | Nelogica | Market data | Preço: Active. Cadastro: Off | O mapeador de cadastro existe e pode ser ligado por campo. |
 | Pricing externo | Preço de modelo (PU) e enriquecimento | Preço com base Model: Active | Publica por Kafka. Calcula curva e preço; o Instrument Manager só consome. |
 | Base de Preços (Bloomberg, B3, modelo) | Preço opcional | Preço: Shadow | Entra quando houver necessidade. |
-| Sistemas de estratégia | Vínculos com estratégias | Faceta de estratégias: Active | Strategy Linker. |
+| Sistemas da corretora (operações estruturadas, termo) | Produtos relacionados | Faceta `relatedProducts`: Active | Related Products Linker, pelo contrato genérico. |
+| B3, arquivos públicos de empréstimo de ativos | Produto relacionado `SecuritiesLending` (BTC) | Faceta `relatedProducts`: Active | Arquivo baixado à mão; a B3 veda coleta automatizada. Direitos de uso a confirmar. |
 | Fonte nova | Qualquer | Começa em Shadow | Ativada por alvo depois de comparar com as demais. |
 
 O Data Lake do negócio é consumidor: lê os tópicos `im.*` (cadastro consolidado, preço vigente e facetas) para relatórios e oportunidades de produtos. O Instrument Manager é a fonte de tudo, e o lake não escreve de volta.
 
 ## Fonte de faceta externa
 
-O Pricing externo, os sistemas de estratégia e futuros provedores (ratings, pesquisa, risco) seguem o mesmo padrão. Eles publicam por qualquer transporte, o Instrument Manager resolve o instrumento pelo identificador (referência pendente se ele ainda não existe) e atualiza a faceta. Uma faceta nova é registrada no Registry (nome, versão do schema, dono e escopo de autorização) e fica disponível em `include=faceta`. O Strategy Linker é a primeira instância do padrão.
+O Pricing externo, os sistemas de produtos relacionados e futuros provedores (ratings, pesquisa, risco) seguem o mesmo padrão. Eles publicam por qualquer transporte, o Instrument Manager resolve o instrumento pelo identificador (referência pendente se ele ainda não existe) e atualiza a faceta. Uma faceta nova é registrada no Registry (nome, versão do schema, dono e escopo de autorização) e fica disponível em `include=faceta`. O Related Products Linker e o Pricing são as primeiras instâncias do padrão (Fase 2).
 
 ```
 public interface IFacetMapper
@@ -38,7 +39,9 @@ Para dados cadastrais, a survivorship já trata conflito (Held, Pending e curado
 2. **Seleção por política.** Para cada classe e tipo de preço, uma lista ordenada de fonte e base, com idade máxima. O preço vigente é o primeiro elegível e não suspeito. A resposta traz fonte, base, AsOf e um marcador de defasagem.
 3. **Divergência entre fontes.** Observações elegíveis do mesmo instrumento, tipo e data são comparadas. Acima do limiar leve, alerta e marca o preço. Acima do limiar duro, mantém o último preço bom (`HoldLastGood`) e abre ocorrência na Quality. Um preço mantido vira defasado ao passar da idade máxima e depois indisponível, nunca fica para sempre.
 4. **Mercado contra modelo.** A diferença entre preço de mercado e de modelo não é erro. Vira métrica com limiar próprio, útil para risco.
-5. **Eventos.** `price.suspect-detected`, `price.divergence-detected` e a mudança do preço vigente em `im.price.v1`.
+5. **Mudança de patamar.** Um valor absurdo isolado (10,00 → 1000,00) só fica suspeito. Se a fonte prioritária mantém o novo patamar de forma consistente, abre ocorrência para a curadoria aceitar o patamar ou manter o preço atual.
+6. **Fechamento derivado.** Enquanto a fonte de mercado só manda o último preço, o Close do dia é o último Last válido no corte de cada dia de pregão, marcado como derivado.
+7. **Eventos.** A mudança do preço vigente sai em `price.updated` no `im.price.v1` e o fechamento em `price.eod`. `price.suspect-detected`, `price.divergence-detected` e `price.level-change-detected` vão para o `im.dq.v1`, porque o consumidor é a Quality e o `im.price.v1` tem volume alto (Fase 2).
 
 ## Escopo e ajuste por fonte
 

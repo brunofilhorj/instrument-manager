@@ -6,6 +6,8 @@ Papel definido: market data. O mapeamento de cadastro abaixo existe, mas fica de
 
 Na Fase 1, o cadastro da Nelogica fica em **Shadow** no ambiente local e em dev, para validar o modo Shadow com uma fonte pobre em campos, e continua Off em stag e prod. Campo que ela não traz conta como falta de cobertura, não como divergência. Os fixtures são sintéticos, montados a partir do schema de `samples/nelogica/`, até haver payload real (ver `.kiro/specs/fase-1-confianca/design.md`, decisão 24).
 
+Na Fase 2, o preço da Nelogica entra em **Active** em todos os ambientes: o `lastPrice` vira observação Last, com throttle por instrumento, e o Close do dia é derivado do último Last válido. A entrada é por arquivo e por Kafka, com fixtures sintéticos até o wrapper confirmar transporte e volume. O cadastro pode ser ligado campo a campo (ex.: `issuer.cnpj`) por Registry, com Shadow antes (ver `.kiro/specs/fase-2-enriquecimento/design.md`, decisões 7 e 10).
+
 | Campo | Destino | Criticality | Tratamento |
 | --- | --- | --- | --- |
 | `id` | Identificador `VENDOR:nelogica` | — | Chave do crosswalk. Primeira tentativa de match. |
