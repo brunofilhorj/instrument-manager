@@ -215,3 +215,35 @@ O conflito de campo continua detectado pelo Master, que roda a survivorship, e o
 *Descartado:* O Quality reexecutar a survivorship sobre o `instrument.candidate` para detectar conflitos.
 
 *Trade-off:* Uma só implementação da regra de decisão. O Quality fica mais simples, mas depende dos eventos dos dois produtores.
+
+## Fases 2 e 3 como enriquecimento
+
+O Instrument Manager é o cadastro geral de ativos. Enriquecer é acrescentar o que vem de fora por dois caminhos: claims, quando o dado descreve o instrumento e concorre com o Inoa (ex.: CNPJ vindo da Nelogica), e faceta, quando tem dono, ciclo de vida ou série própria (preço, pricing, produtos relacionados, análises). As fases 2 e 3 entregam a plataforma de faceta e os enriquecedores; derivativos e eventos corporativos, que são cadastro, vão para a última fase.
+
+*Descartado:* Uma Fase 2 que misturasse expansão do cadastro (derivativos, eventos corporativos) com enriquecimento.
+
+*Trade-off:* O valor para quem consulta (ativo com preço e produtos relacionados numa chamada) chega antes. Os derivativos esperam, e um desdobramento sem evento corporativo depende da curadoria de preço.
+
+## Inoa como segunda fonte de preço, em Shadow
+
+Na Fase 2 o `lastClosingPrice` do Inoa entra como observação de fechamento em Shadow. Ele é validado e comparado com o fechamento da Nelogica, mas nunca vira o preço vigente.
+
+*Descartado:* Uma fonte sintética só nos testes, ou antecipar o Pricing externo da Fase 3.
+
+*Trade-off:* Validação e divergência rodam com dado real em runtime sem risco para o preço vigente. A divergência dura com `HoldLastGood` só acontece entre fontes Active, então na Fase 2 ela é exercitada com o Inoa em Active só no teste.
+
+## Mudança de patamar de preço pela curadoria
+
+Um preço fora do limiar contra o último bom fica suspeito e nunca vira vigente. Se a fonte prioritária mantém o novo patamar de forma consistente, abre ocorrência para a curadoria aceitar ou manter.
+
+*Descartado:* Aceitar o novo patamar sozinho depois de N observações, ou esperar os eventos corporativos para explicar o salto.
+
+*Trade-off:* Valor absurdo isolado nunca passa e salto legítimo (desdobramento, notícia) tem dono. O custo é trabalho da curadoria até os eventos corporativos entrarem.
+
+## Produtos relacionados por contrato genérico
+
+O Strategy Linker vira Related Products Linker. Um contrato só (`RelatedProductEvent` e `RelatedProductSnapshot`) serve operações estruturadas, BTC, termo e outros tipos registrados no Registry, com o schema dos atributos por tipo. A primeira fonte real é o BTC, dos arquivos públicos diários da B3, colocados à mão na pasta de entrada.
+
+*Descartado:* Um linker e um contrato por tipo de produto; integrar já com o sistema de operações estruturadas; baixar os arquivos da B3 por robô (a B3 veda a coleta automatizada).
+
+*Trade-off:* Tipo novo é configuração e mapeador, sem host novo. O resumo de atributos é genérico (JSON validado pelo schema do tipo), então consultas específicas por atributo ficam para quando houver necessidade. O uso e a redistribuição dos dados da B3 precisam ser confirmados antes de produção.

@@ -12,7 +12,7 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | --- | --- | --- |
 | Barramento de eventos | Amazon MSK (Kafka) | Tópicos `im.*`. Serverless ou provisionado, conforme o volume. |
 | Schema Registry | Confluent Schema Registry | Junto do MSK. Contratos em Avro com compatibilidade backward por subject. Roda igual no compose local. |
-| Banco relacional | Aurora PostgreSQL | Master, Quality, CorporateActions, StrategyLinker e Admin. Outbox na mesma transação. |
+| Banco relacional | Aurora PostgreSQL | Master, Quality, CorporateActions, RelatedProducts e Admin. Outbox na mesma transação. |
 | Preços | Aurora PostgreSQL com partições por tempo | A extensão TimescaleDB não está disponível no RDS/Aurora. Como o preço pode ter atraso, o particionamento resolve. |
 | Cache | Amazon ElastiCache (Redis ou Valkey) | Último preço, hash cadastral e backplane do SignalR. |
 | Busca | Amazon OpenSearch Service | Read model da Query API. |

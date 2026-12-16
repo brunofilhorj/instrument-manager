@@ -88,15 +88,15 @@ Enriquecedores plugáveis: liquidez, volatilidade, rating, classificação setor
 - **Tecnologia sugerida:** Jobs e streams independentes com contrato de faceta
 - **Risco:** Dependência circular entre enriquecedores. Use um DAG explícito.
 
-#### Strategy Linker
+#### Related Products Linker
 
-Mantém o vínculo entre instrumento e estratégias ativas da companhia (ex.: opções estruturadas). Guarda referência, status e papel (perna, subjacente, hedge), nunca a estratégia em si. Quem consome o ativo vê “tem estratégia ativa” e segue o link.
+Mantém o vínculo entre o instrumento e os produtos ligados a ele: operações estruturadas da corretora, empréstimo de ativos (BTC), termo e outros tipos registrados no Registry. Guarda referência, tipo, papel (perna, subjacente, hedge), estado e um resumo de atributos, nunca o produto inteiro. Quem consulta o ativo com `include=relatedProducts` vê o que está ativo e segue o link. Substitui o Strategy Linker: estratégia virou um tipo de produto (Fase 2).
 
-- **Dados próprios:** Links instrumento–estratégia
-- **Publica:** `facet.strategy.updated`
-- **Consome:** `strategy.opened, strategy.changed, strategy.closed (sistemas internos), por qualquer transporte via o mesmo contrato de fonte`
-- **Tecnologia sugerida:** Fonte plugável (mesmo contrato dos Connectors) + PostgreSQL; reconciliação periódica
-- **Risco:** Acoplamento reverso. O Instrument Manager escuta os sistemas de estratégia e nunca os chama.
+- **Dados próprios:** Produtos relacionados e suas pernas
+- **Publica:** `facet.related-products.updated`
+- **Consome:** `RelatedProductEvent` e `RelatedProductSnapshot` (contrato de entrada genérico), por qualquer transporte via o mesmo contrato de fonte
+- **Tecnologia sugerida:** Fonte plugável (mesmo contrato dos Connectors) + PostgreSQL; reconciliação por snapshot do sistema de origem
+- **Risco:** Acoplamento reverso. O Instrument Manager escuta os sistemas de origem e nunca os chama.
 
 ### Consumo
 

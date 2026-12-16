@@ -7,12 +7,12 @@
 3. O Normalizer aplica o mapeamento, resolve a identidade no crosswalk e emite `instrument.candidate`.
 4. O Data Quality valida e detecta conflito entre fontes. Casos de risco vão para curadoria.
 5. O Master aplica a survivorship por campo, grava a nova versão e emite `instrument.updated` pelo outbox.
-6. Pricing, Enrichers e Strategy Linker reagem ao evento e atualizam suas facetas, cada um no seu ritmo.
+6. Pricing, Enrichers e Related Products Linker reagem ao evento e atualizam suas facetas, cada um no seu ritmo.
 7. A Query API atualiza o read model e a Distribution publica a mudança aos consumidores.
 
 ## Exemplo: opção estruturada
 
-Um desenho de opções estruturadas é aberto no sistema de estratégias e publica `strategy.opened` com as pernas. O Strategy Linker vincula cada opção e o subjacente à estratégia. Quem consultar qualquer um desses instrumentos recebe `strategies: [{id, papel, status}]` na visão enriquecida. Quando a estratégia fecha, o vínculo muda para encerrado e o evento chega aos assinantes.
+Uma operação estruturada é aberta no sistema da corretora e publica um `RelatedProductEvent` com as pernas. O Related Products Linker vincula cada perna e o subjacente ao produto. Quem consultar qualquer um desses instrumentos com `include=relatedProducts` recebe `StructuredOperation: [{productId, role, state}]`. Quando a operação fecha, o vínculo muda para encerrado e o evento chega aos assinantes. O BTC da B3 usa o mesmo caminho, a partir dos arquivos públicos diários.
 
 ## Roadmap sugerido
 
@@ -28,9 +28,13 @@ Quality e curadoria, retenção de mudanças, Registry e Admin com escopo config
 
 **Status:** especificada em `.kiro/specs/fase-1-confianca` (Kafka com Avro e Confluent Schema Registry, Admin.Web mínima, Cognito).
 
-## Fase 2 — preço, derivativos e fontes externas
+As fases 2 e 3 são de enriquecimento: acrescentam ao cadastro o que vem de fora dele, por claims (campo do instrumento) ou por faceta (dado com dono e regra próprios, servido com `include=`).
 
-Pricing & Market Data com a Nelogica, seleção e divergência de preço, opções e futuros, eventos corporativos, Strategy Linker e faceta de prateleira.
+## Fase 2 — enriquecimento: cadastro, market data e produtos relacionados
+
+Plataforma de enriquecimento (registro de faceta, escopo por faceta, referência pendente, `include=` com autorização), enriquecimento cadastral campo a campo por uma segunda fonte, market data com controle de preço (Nelogica em Active, Inoa em Shadow; validação, seleção, divergência, mudança de patamar e fechamento) e produtos relacionados com interface genérica, com o BTC da B3 como primeira fonte real e operações estruturadas pelo contrato.
+
+**Status:** especificada em `.kiro/specs/fase-2-enriquecimento`.
 
 ## Fase 3 — enriquecimento externo e renda fixa ampliada
 
@@ -39,3 +43,11 @@ Pricing externo via Kafka (preço de modelo), debêntures, títulos públicos e 
 ## Fase 4 — Data Lake
 
 O Data Lake do negócio como consumidor: os tópicos `events` e `state` (já entregues na Fase 1) e um snapshot diário em Parquet no S3 gravado pelo Distribution, com layout e colunas combinados com o time do Lake.
+
+## Fase 5 — derivativos e eventos corporativos
+
+Expansão do cadastro: opções e futuros do Inoa (produto, subjacente como referência pendente, ticker com vigência até o vencimento), eventos corporativos com calendário de eventos e vencimentos, e o ajuste da série de preço por evento. Saiu da Fase 2 por ser cadastro, não enriquecimento.
+
+## Fora do roadmap por ora
+
+Faceta de prateleira (`isPublic`, `isPublishable`, `adminApprovalStatus` do Inoa). O desenho continua no `07-fonte-inoa.md` e no ADR "Prateleira como faceta".
