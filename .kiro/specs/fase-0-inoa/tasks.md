@@ -564,7 +564,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-39 — Entrada por diretório e compose local
+- [x] T-39 — Entrada por diretório e compose local
 
 **Objetivo:** Subir a Fase 0 inteira localmente e alimentá-la com os samples.
 
