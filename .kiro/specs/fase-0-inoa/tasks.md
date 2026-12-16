@@ -430,7 +430,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-30 — Endpoints GET por id e por alias
+- [x] T-30 — Endpoints GET por id e por alias
 
 **Objetivo:** Consulta pública da Fase 0.
 

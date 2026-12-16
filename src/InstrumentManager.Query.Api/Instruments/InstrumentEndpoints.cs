@@ -1,0 +1,61 @@
+using InstrumentManager.Domain;
+
+namespace InstrumentManager.Query.Api.Instruments;
+
+/// <summary>
+/// Consulta pública da Fase 0: por <c>instrument_id</c> e por alias, com <c>asOf</c> opcional.
+/// </summary>
+public static class InstrumentEndpoints
+{
+    public static IEndpointRouteBuilder MapInstrumentEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var instruments = endpoints.MapGroup("/instruments");
+        instruments.MapGet("/by-alias", GetByAliasAsync).WithName("GetInstrumentsByAlias");
+        instruments.MapGet("/{instrumentId:guid}", GetByIdAsync).WithName("GetInstrumentById");
+        return endpoints;
+    }
+
+    private static async Task<IResult> GetByIdAsync(
+        Guid instrumentId,
+        DateOnly? asOf,
+        InstrumentReadStore store,
+        CancellationToken cancellationToken)
+    {
+        var instrument = await store.FindByIdAsync(instrumentId, asOf, cancellationToken);
+        return instrument is null ? Results.NotFound() : Results.Ok(instrument);
+    }
+
+    private static async Task<IResult> GetByAliasAsync(
+        string? idType,
+        string? idValue,
+        DateOnly? asOf,
+        InstrumentReadStore store,
+        CancellationToken cancellationToken)
+    {
+        var type = ParseIdType(idType);
+        var value = string.IsNullOrWhiteSpace(idValue) ? null : AliasValue.Normalize(idValue);
+        if (type is null || value is null)
+            return Results.ValidationProblem(ValidationErrors(type, value));
+
+        var instruments = await store.FindByAliasAsync(type.Value, value, asOf, cancellationToken);
+        return instruments.Count == 0
+            ? Results.NotFound()
+            : Results.Ok(new AliasLookupView(type.Value.ToString(), value, asOf, instruments));
+    }
+
+    // Só aceita o nome do tipo. Enum.TryParse aceitaria "5" e o trataria como ISIN.
+    private static IdentifierType? ParseIdType(string? idType) =>
+        Enum.GetValues<IdentifierType>()
+            .Select(type => (IdentifierType?)type)
+            .FirstOrDefault(type => string.Equals(type.ToString(), idType?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static Dictionary<string, string[]> ValidationErrors(IdentifierType? type, string? value)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (type is null)
+            errors["idType"] = [$"Use um destes tipos: {string.Join(", ", Enum.GetNames<IdentifierType>())}."];
+        if (value is null)
+            errors["idValue"] = ["Informe o valor do identificador."];
+        return errors;
+    }
+}
