@@ -485,7 +485,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-34 — Suíte completa e README local
+- [x] T-34 — Suíte completa e README local
 
 **Objetivo:** Build/test documentados.
 

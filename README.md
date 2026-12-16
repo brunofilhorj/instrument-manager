@@ -33,10 +33,70 @@ src/
 tests/
 ```
 
-## Desenvolvimento
+## Desenvolvimento local
+
+Pré-requisitos: SDK do .NET 10 e Docker. Os testes de integração sobem o PostgreSQL com Testcontainers, então o Docker precisa estar rodando.
+
+```bash
+dotnet build InstrumentManager.slnx
+```
+
+Suíte completa, unitários e integração:
 
 ```bash
 dotnet test InstrumentManager.slnx
 ```
+
+Só os unitários, sem Docker:
+
+```bash
+dotnet test tests/InstrumentManager.Domain.Tests
+dotnet test tests/InstrumentManager.Sources.Tests
+dotnet test tests/InstrumentManager.Contracts.Tests
+```
+
+O teste que cobre os critérios de saída da Fase 0 com os samples reais é o `PhaseZeroExitCriteriaTests`:
+
+```bash
+dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedName~PhaseZeroExitCriteriaTests
+```
+
+### Subir os hosts
+
+Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos podem apontar para o mesmo banco. Suba na ordem abaixo, porque o schema do Master depende das tabelas de identidade do Normalizer.
+
+```bash
+docker run -d --name im-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=instrument_manager -p 5432:5432 postgres:16-alpine
+```
+
+```bash
+export IM_DB="Host=localhost;Port=5432;Database=instrument_manager;Username=postgres;Password=postgres"
+```
+
+```bash
+ConnectionStrings__Landing="$IM_DB" dotnet run --project src/InstrumentManager.Landing
+```
+
+```bash
+ConnectionStrings__Normalizer="$IM_DB" dotnet run --project src/InstrumentManager.Normalizer
+```
+
+```bash
+ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master
+```
+
+```bash
+ConnectionStrings__Query="$IM_DB" dotnet run --project src/InstrumentManager.Query.Api --launch-profile http
+```
+
+A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta.
+
+Para recalcular o consolidado a partir de um lote do Landing:
+
+```bash
+ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master -- reproject --batch <batchId>
+```
+
+Na Fase 0 o `instrument.candidate` passa por uma fila em memória, então o Normalizer e o Master em processos separados ainda não se falam (ADR "Candidate em fila em memória na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md)). O caminho ponta a ponta roda nos testes de integração.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.
