@@ -18,11 +18,13 @@ Um desenho de opções estruturadas é aberto no sistema de estratégias e publi
 
 ## Fase 0 — esqueleto
 
-Ações, units, BDRs, FIIs, ETFs e CDB. Conector do Inoa, Landing, Normalizer, Master com decisão por campo, Query API e escopo configurável por fonte.
+Ações, units, BDRs, FIIs, ETFs e CDB. Conector do Inoa, Landing, Normalizer, Master com decisão por campo e Query API. O escopo da fonte é uma guarda fixa no código: o que está fora das classes da fase é ignorado com motivo e o bruto fica no Landing (ver `07-fonte-inoa.md`, Decisões da Fase 0).
+
+**Status:** entregue (`.kiro/specs/fase-0-inoa`). Seguem em aberto, à espera de samples, a dupla ENBR3/ENBR3F com dado real, os testes de mapper de unit, BDR e FII com fixture real e o segundo CDB (T-35 a T-37).
 
 ## Fase 1 — confiança e distribuição
 
-Quality e curadoria, retenção de mudanças, Registry e Admin com modo Shadow, eventos e snapshots, e o Data Lake do negócio como consumidor.
+Quality e curadoria, retenção de mudanças, Registry e Admin com escopo configurável por fonte (alvos e modo Active, Shadow ou Off, substituindo a guarda fixa da Fase 0), eventos e snapshots, e o Data Lake do negócio como consumidor.
 
 ## Fase 2 — preço, derivativos e fontes externas
 
