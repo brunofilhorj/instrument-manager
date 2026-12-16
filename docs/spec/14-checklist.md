@@ -2,19 +2,19 @@
 
 ## Dados
 
-- [ ] Modelo canônico do núcleo definido por classe de ativo (renda variável, renda fixa, fundos; opções como derivativo de renda variável)
+- [ ] Modelo canônico do núcleo definido por classe de ativo (renda variável, renda fixa, fundos; opções como derivativo de renda variável). *Fase 0: ações, units, BDRs, FIIs, ETFs e CDB.*
 
-- [ ] ID interno e crosswalk de identificadores
+- [x] ID interno e crosswalk de identificadores. *Fase 0: UUID v7 e `Instrument_Aliases`.*
 
-- [ ] Proveniência guardada por campo
+- [x] Proveniência guardada por campo. *Fase 0: claim com fonte, `ObservedAt` e `RecordedAt`.*
 
-- [ ] Política de survivorship por campo documentada
+- [x] Política de survivorship por campo documentada. *`04-survivorship.md` e a semente de `FieldPolicy`.*
 
 ## Integração
 
-- [ ] Interface de plugin para fontes com contrato de teste
+- [ ] Interface de plugin para fontes com contrato de teste. *Fase 0: `IInstrumentSource` e `IInstrumentMapper` existem; falta o teste de contrato comum.*
 
-- [ ] Backfill e replay a partir do Raw Landing
+- [x] Backfill e replay a partir do Raw Landing. *Fase 0: reprocessamento idempotente e CLI de reprojeção.*
 
 - [ ] Contratos de evento com schema registry e compatibilidade backward
 
@@ -34,7 +34,7 @@
 
 ## Operação
 
-- [ ] Idempotência em todos os consumidores
+- [ ] Idempotência em todos os consumidores. *Fase 0: Landing, Normalizer e Master.*
 
 - [ ] Dead-letter queue e reprocessamento
 
