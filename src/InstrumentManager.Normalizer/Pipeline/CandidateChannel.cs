@@ -4,7 +4,8 @@ using InstrumentManager.Contracts;
 namespace InstrumentManager.Normalizer.Pipeline;
 
 /// <summary>
-/// Fila em memória de <c>instrument.candidate</c>. O Master, na Fase 0, lê daqui no mesmo processo.
+/// Fila em memória de <c>instrument.candidate</c>, para testes que leem o candidate no mesmo processo.
+/// Ligada com <c>Normalizer:CandidateTransport = Memory</c>.
 /// </summary>
 public sealed class CandidateChannel : ICandidatePublisher
 {

@@ -90,11 +90,12 @@ public sealed class CandidateProcessor(
             ? resolved.InstrumentId.ToString()
             : null;
 
+        var subject = Subject(claimSet);
         return new EventEnvelope<InstrumentCandidate>(
-            Guid.CreateVersion7().ToString(),
+            CandidateEventId.For(batch.BatchId, subject),
             EventTypes.InstrumentCandidate,
             1,
-            Subject(claimSet),
+            subject,
             time.GetUtcNow(),
             batch.BatchId,
             null,

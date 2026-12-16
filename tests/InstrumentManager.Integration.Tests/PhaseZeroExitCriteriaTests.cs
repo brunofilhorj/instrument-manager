@@ -141,6 +141,7 @@ public sealed class PhaseZeroExitCriteriaTests(PostgresFixture postgres) : IAsyn
         {
             ["ConnectionStrings:Normalizer"] = _connectionString,
             ["Normalizer:StoragePath"] = _storagePath,
+            ["Normalizer:CandidateTransport"] = "Memory",
         });
         builder.Logging.AddProvider(_logs);
         builder.Services.AddNormalizer(builder.Configuration);

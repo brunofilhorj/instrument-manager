@@ -542,7 +542,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 10 — Execução local ponta a ponta
 
-- [ ] T-38 — Candidate inbox no PostgreSQL
+- [x] T-38 — Candidate inbox no PostgreSQL
 
 **Objetivo:** Ligar Normalizer e Master entre processos sem broker.
 
@@ -553,7 +553,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 2. `event_id` determinístico: UUID v5 (ou hash) de `batch_id` + subject. O replay do mesmo lote gera o mesmo id.
 3. `ICandidatePublisher` no Normalizer grava na inbox (`ON CONFLICT (event_id) DO NOTHING`). A `CandidateChannel` continua como opção dos testes em memória.
 4. Coluna `batch_id` no `claim` (migração nova do Master), preenchida com o `correlation_id` do candidate. Liga cada claim ao lote do Landing e dispensa a inbox como trilha de auditoria.
-5. Limpeza: um job no Master apaga os itens com `processed_at` mais antigo que `CandidateInbox:RetentionDays`. Padrão no código: 7 dias. Valor `0` desliga a limpeza.
+5. Limpeza: um job no Master apaga os itens com `processed_at` mais antigo que `Master:CandidateInbox:RetentionDays`. Padrão no código: 7 dias. Valor `0` desliga a limpeza.
 6. O Master lê os itens com `processed_at` nulo, em ordem de `enqueued_at`, aplica com o `CandidateApplier` e marca `processed_at`. Usar `FOR UPDATE SKIP LOCKED` para permitir mais de uma réplica.
 7. Candidate sem `InstrumentId` (pendência de fonte de preço) é marcado como processado sem aplicar: a pendência já fica em `pending_references`.
 8. Falha ao aplicar: não marca o item, registra o erro e tenta de novo no ciclo seguinte. Não bloqueia os demais.
