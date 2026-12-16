@@ -142,6 +142,14 @@ ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Ma
 
 O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL (padrão) ou pelo tópico `im.instrument.candidate.v1` do Kafka, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md), e decisão 2 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md)). O transporte é `Normalizer:CandidateTransport` no Normalizer e `Master:CandidateTransport` no Master, os dois `Inbox` ou `Kafka` e iguais no mesmo ambiente; o compose usa `Kafka`. Pelo Kafka, o Master consome no grupo `im.master.candidate`, ignora `EventId` já aplicado e, depois das retentativas, desvia a mensagem que falha para `im.instrument.candidate.v1.dlq`. A conexão fica em `Normalizer:Kafka` e `Master:Kafka` (`BootstrapServers` e `SchemaRegistryUrl`). Com `Master:Kafka:Enabled`, a outbox do Master também publica no Kafka, em Avro. O Master marca cada item aplicado e apaga os já aplicados depois de `Master:CandidateInbox:RetentionDays` dias (padrão 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
 
+Mensagem que o consumidor não consegue processar, depois das retentativas, vai para `<tópico>.dlq` e não trava as seguintes. Corrigida a causa, o comando republica no tópico original o que ainda não voltou, com chave e cabeçalhos originais (rodar de novo não duplica):
+
+```bash
+docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.instrument.candidate.v1
+```
+
+Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
+
 Para o Landing ler payloads de um diretório, configure `Landing__InputDirectory`. Sem essa chave ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

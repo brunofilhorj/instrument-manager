@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using Confluent.SchemaRegistry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace InstrumentManager.Messaging;
@@ -17,6 +18,9 @@ public static class MessagingServiceCollectionExtensions
         services.TryAddSingleton(kafka);
         services.TryAddSingleton(_ => BuildProducer(kafka));
         services.TryAddSingleton<DeadLetterPublisher>();
+        services.TryAddSingleton<DeadLetterReplayer>();
+        services.TryAddSingleton<DeadLetterBacklog>();
+        services.TryAddSingleton(TimeProvider.System);
         AddSerialization(services, kafka);
         services.TryAddSingleton(typeof(IEventProducer<>), typeof(KafkaEventProducer<>));
         return services;
@@ -27,7 +31,9 @@ public static class MessagingServiceCollectionExtensions
         KafkaConsumerOptions options)
         where THandler : class, IEventHandler<TData>
     {
+        services.AddSingleton(options);
         services.TryAddSingleton<IEventHandler<TData>, THandler>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DeadLetterMonitor>());
         services.AddHostedService(provider => new KafkaConsumerHost<TData>(
             provider.GetRequiredService<KafkaOptions>(),
             options,

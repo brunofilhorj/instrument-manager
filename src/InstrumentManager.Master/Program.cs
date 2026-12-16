@@ -1,14 +1,14 @@
 using InstrumentManager.Master;
 
-if (args.Length > 0 && string.Equals(args[0], "reproject", StringComparison.Ordinal))
+if (args is ["reproject", ..])
 {
-    var configuration = new ConfigurationBuilder()
-        .SetBasePath(AppContext.BaseDirectory)
-        .AddJsonFile("appsettings.json", optional: true)
-        .AddJsonFile("appsettings.Development.json", optional: true)
-        .AddEnvironmentVariables()
-        .Build();
-    Environment.ExitCode = await ReprojectCommand.ExecuteAsync(args[1..], configuration, CancellationToken.None);
+    Environment.ExitCode = await ReprojectCommand.ExecuteAsync(args[1..], CommandConfiguration(), CancellationToken.None);
+    return;
+}
+
+if (args is ["dlq", ..])
+{
+    Environment.ExitCode = await DeadLetterCommand.ExecuteAsync(args[1..], CommandConfiguration(), CancellationToken.None);
     return;
 }
 
@@ -17,3 +17,11 @@ builder.Services.AddMaster(builder.Configuration);
 
 var host = builder.Build();
 host.Run();
+
+static IConfiguration CommandConfiguration() =>
+    new ConfigurationBuilder()
+        .SetBasePath(AppContext.BaseDirectory)
+        .AddJsonFile("appsettings.json", optional: true)
+        .AddJsonFile("appsettings.Development.json", optional: true)
+        .AddEnvironmentVariables()
+        .Build();

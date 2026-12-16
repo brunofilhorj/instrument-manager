@@ -18,9 +18,11 @@ Não ponha regra de negócio aqui nem no handler além de orquestrar: a regra fi
 | `IEventSerializer<T>` | Envelope ↔ bytes. Com `KafkaOptions.SchemaRegistryUrl`, `AvroEventSerializer<T>` (formato no fio do Confluent); sem ela, `JsonEventSerializer<T>`. |
 | `TopicSchemaRegistration` | Registra o schema do tópico no subject `<tópico>-value` com compatibilidade `BACKWARD`, no primeiro uso. |
 | `KafkaConsumerHost<T>` | Consome um tópico, chama o handler e confirma o offset só depois do processamento (ao menos uma vez). |
+| `DeadLetterReplayer` | Republica no tópico original o que está na `.dlq` e ainda não voltou, sem os cabeçalhos `dlq-*`. O grupo `im.dlq-replay` marca até onde já foi. |
+| `DeadLetterBacklog` / `DeadLetterMonitor` | Mede o que espera replay em cada DLQ e publica `im.dlq.pending` e `im.dlq.oldest_age` (segundos), por tópico. |
 | `DeadLetterPublisher` | Desvia para `<tópico>.dlq` com chave, valor e cabeçalhos originais, mais `dlq-reason`, `dlq-topic`, `dlq-partition` e `dlq-offset`. |
 
-Falha do handler é retentada com backoff exponencial e jitter (`KafkaConsumerOptions.MaxRetryAttempts` e `RetryDelay`). Esgotadas as tentativas, a mensagem vai para a DLQ e o offset é confirmado, para que uma mensagem envenenada não trave a partição. Mensagem que nem desserializa vai direto para a DLQ.
+Falha do handler é retentada com backoff exponencial e jitter (`KafkaConsumerOptions.MaxRetryAttempts` e `RetryDelay`). Esgotadas as tentativas, a mensagem vai para a DLQ e o offset é confirmado, para que uma mensagem envenenada não trave a partição. Mensagem que nem desserializa vai direto para a DLQ. Erro não fatal do broker (tópico ainda não criado, por exemplo) não derruba o consumidor.
 
 ```csharp
 builder.Services

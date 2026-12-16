@@ -117,7 +117,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-07 — Reprocessamento da DLQ
+- [x] T-07 — Reprocessamento da DLQ
 
 **Objetivo:** Mensagem envenenada não trava o fluxo e pode ser reprocessada.
 

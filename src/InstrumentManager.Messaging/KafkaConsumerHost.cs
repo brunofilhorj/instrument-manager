@@ -25,7 +25,7 @@ public sealed class KafkaConsumerHost<TData>(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var consumer = BuildConsumer();
+        using var consumer = KafkaConsumers.Create(kafka, options.GroupId);
         consumer.Subscribe(options.Topic);
         try
         {
@@ -115,15 +115,6 @@ public sealed class KafkaConsumerHost<TData>(
             result.Offset.Value);
         await deadLetters.PublishAsync(result, $"{exception.GetType().Name}: {exception.Message}", cancellationToken);
     }
-
-    private IConsumer<string, byte[]> BuildConsumer() =>
-        new ConsumerBuilder<string, byte[]>(new ConsumerConfig
-        {
-            BootstrapServers = kafka.BootstrapServers,
-            GroupId = options.GroupId,
-            AutoOffsetReset = AutoOffsetReset.Earliest,
-            EnableAutoCommit = false,
-        }).Build();
 
     private static ResiliencePipeline BuildRetry(KafkaConsumerOptions options) =>
         new ResiliencePipelineBuilder()

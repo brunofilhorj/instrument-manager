@@ -11,6 +11,9 @@ public static class MessageHeaders
     public const string SchemaVersion = "SchemaVersion";
     public const string CorrelationId = "CorrelationId";
 
+    /// <summary>Prefixo dos cabeçalhos que a DLQ acrescenta; o replay os tira para devolver a mensagem como era.</summary>
+    public const string DeadLetterPrefix = "dlq-";
+
     public const string DeadLetterReason = "dlq-reason";
     public const string DeadLetterTopic = "dlq-topic";
     public const string DeadLetterPartition = "dlq-partition";
