@@ -65,6 +65,18 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê os payloads do Inoa que aparecem em `./data/inbox`.
 
+Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
+
+| Serviço | Endereço na máquina |
+| --- | --- |
+| Query API | `http://localhost:5181` |
+| PostgreSQL | `localhost:5433` |
+| Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
+| Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
+| Coletor OTLP | `localhost:4317` (gRPC) e `localhost:4318` (HTTP) |
+
+Fora a Query API, as portas ficam só na interface local da máquina.
+
 A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que o Git ignora. Crie uma vez, com um valor aleatório:
 
 ```bash

@@ -21,7 +21,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Kafka e contratos Avro
 
-- [ ] T-01 — Kafka, Schema Registry e coletor OTLP no compose
+- [x] T-01 — Kafka, Schema Registry e coletor OTLP no compose
 
 **Objetivo:** Infra local da Fase 1 de pé, sem mudar os hosts.
 
