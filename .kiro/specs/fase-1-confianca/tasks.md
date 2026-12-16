@@ -101,7 +101,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — Candidate pelo Kafka
+- [x] T-06 — Candidate pelo Kafka
 
 **Objetivo:** Normalizer e Master trocam o candidate por tópico, com a inbox ainda disponível.
 

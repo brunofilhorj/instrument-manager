@@ -31,7 +31,10 @@ public sealed class KafkaConsumerHost<TData>(
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var result = consumer.Consume(stoppingToken);
+                var result = TryConsume(consumer, stoppingToken);
+                if (result is null)
+                    continue;
+
                 await ProcessAsync(result, stoppingToken);
                 consumer.Commit(result);
             }
@@ -43,6 +46,22 @@ public sealed class KafkaConsumerHost<TData>(
         finally
         {
             consumer.Close();
+        }
+    }
+
+    /// <summary>
+    /// Erro não fatal do broker (tópico ainda não criado, líder trocando) não derruba o consumidor: ele tenta de novo.
+    /// </summary>
+    private ConsumeResult<string, byte[]>? TryConsume(IConsumer<string, byte[]> consumer, CancellationToken stoppingToken)
+    {
+        try
+        {
+            return consumer.Consume(stoppingToken);
+        }
+        catch (ConsumeException exception) when (!exception.Error.IsFatal)
+        {
+            logger.LogWarning("Consumer of {Topic} got {Error}; retrying.", options.Topic, exception.Error.Reason);
+            return null;
         }
     }
 

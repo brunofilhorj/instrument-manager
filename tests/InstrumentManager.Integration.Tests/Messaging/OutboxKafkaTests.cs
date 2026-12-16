@@ -1,5 +1,6 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Messaging;
+using InstrumentManager.Normalizer.Pipeline;
 using Npgsql;
 
 namespace InstrumentManager.Integration.Tests.Messaging;
@@ -19,15 +20,11 @@ public sealed class OutboxKafkaTests(PostgresFixture postgres, KafkaFixture kafk
     public async Task InitializeAsync()
     {
         _connectionString = await postgres.CreateIsolatedDatabaseAsync();
-        _hosts = new PipelineHosts(_connectionString, kafka.Options);
+        _hosts = new PipelineHosts(_connectionString, kafka.Options, CandidateTransport.Inbox);
         await _hosts.InitializeAsync();
     }
 
-    public Task DisposeAsync()
-    {
-        _hosts.Dispose();
-        return Task.CompletedTask;
-    }
+    public async Task DisposeAsync() => await _hosts.DisposeAsync();
 
     [Fact]
     public async Task Cdb_batch_publishes_instrument_created_readable_with_the_registered_schema()

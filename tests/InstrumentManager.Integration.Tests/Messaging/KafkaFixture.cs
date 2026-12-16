@@ -3,6 +3,7 @@ using Confluent.Kafka.Admin;
 using Confluent.SchemaRegistry;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using InstrumentManager.Contracts;
 using InstrumentManager.Messaging;
 using Testcontainers.Kafka;
 
@@ -15,6 +16,10 @@ namespace InstrumentManager.Integration.Tests.Messaging;
 public sealed class KafkaFixture : IAsyncLifetime
 {
     private const int SchemaRegistryPort = 8081;
+
+    /// <summary>Os tópicos que o <c>kafka-init</c> do compose cria, cada um com a sua <c>.dlq</c>.</summary>
+    private static readonly string[] ProductionTopics =
+        [Topics.InstrumentCandidate, Topics.InstrumentEvents, Topics.InstrumentState, Topics.Dq];
 
     private readonly KafkaContainer _kafka = new KafkaBuilder("confluentinc/cp-kafka:7.5.12").Build();
     private IContainer? _schemaRegistry;
@@ -31,6 +36,7 @@ public sealed class KafkaFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _kafka.StartAsync();
+        await CreateTopicsAsync(ProductionTopics.SelectMany(topic => new[] { topic, DeadLetterTopic.For(topic) }));
         _schemaRegistry = BuildSchemaRegistry();
         await _schemaRegistry.StartAsync();
     }
@@ -61,13 +67,15 @@ public sealed class KafkaFixture : IAsyncLifetime
     public async Task<string> CreateTopicWithDeadLetterAsync(string prefix)
     {
         var topic = $"{prefix}.{Guid.CreateVersion7():n}";
-        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = Options.BootstrapServers }).Build();
-        await admin.CreateTopicsAsync(
-        [
-            new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 },
-            new TopicSpecification { Name = DeadLetterTopic.For(topic), NumPartitions = 1, ReplicationFactor = 1 },
-        ]);
+        await CreateTopicsAsync([topic, DeadLetterTopic.For(topic)]);
         return topic;
+    }
+
+    private async Task CreateTopicsAsync(IEnumerable<string> topics)
+    {
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _kafka.GetBootstrapAddress() }).Build();
+        await admin.CreateTopicsAsync(
+            topics.Select(topic => new TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }));
     }
 
     /// <summary>

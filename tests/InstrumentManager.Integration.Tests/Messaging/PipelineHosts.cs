@@ -1,3 +1,4 @@
+using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master;
@@ -14,32 +15,42 @@ using Npgsql;
 namespace InstrumentManager.Integration.Tests.Messaging;
 
 /// <summary>
-/// Normalizer e Master em hosts separados, com a outbox do Master no Kafka. Os workers não sobem:
-/// o teste drena cada etapa e vê o resultado de uma por vez.
+/// Normalizer e Master em hosts separados, com a outbox do Master no Kafka e o candidate pelo transporte escolhido.
+/// Só o consumidor Kafka do candidate sobe como serviço; o resto o teste drena etapa por etapa.
 /// </summary>
-internal sealed class PipelineHosts : IDisposable
+internal sealed class PipelineHosts : IAsyncDisposable
 {
     private static readonly DateTimeOffset RecordedAt = new(2026, 12, 16, 15, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     private readonly string _connectionString;
+    private readonly KafkaOptions _kafka;
+    private readonly CandidateTransport _transport;
     private readonly string _storagePath = Path.Combine(Path.GetTempPath(), "im-pipeline-" + Guid.NewGuid().ToString("n"));
 
-    public PipelineHosts(string connectionString, KafkaOptions kafka)
+    public PipelineHosts(string connectionString, KafkaOptions kafka, CandidateTransport transport)
     {
         _connectionString = connectionString;
+        _kafka = kafka;
+        _transport = transport;
         Normalizer = BuildNormalizer();
-        Master = BuildMaster(kafka);
+        Master = BuildMaster();
     }
 
     public IHost Normalizer { get; }
 
     public IHost Master { get; }
 
+    private IHostedService? CandidateConsumer =>
+        Master.Services.GetServices<IHostedService>().OfType<KafkaConsumerHost<InstrumentCandidate>>().SingleOrDefault();
+
     public async Task InitializeAsync()
     {
         await LandingSchema.ApplyAsync(_connectionString);
         await StartAsync<NormalizerDatabaseInitializer>(Normalizer);
         await StartAsync<MasterDatabaseInitializer>(Master);
+        if (CandidateConsumer is { } consumer)
+            await consumer.StartAsync(CancellationToken.None);
     }
 
     public async Task LandAsync(string batchId, string sourceId, string fileName)
@@ -52,21 +63,33 @@ internal sealed class PipelineHosts : IDisposable
             CancellationToken.None);
     }
 
-    /// <summary>Landing → Normalizer → candidate_inbox → Master → outbox → Kafka.</summary>
+    /// <summary>
+    /// Landing → Normalizer → candidate (inbox ou Kafka) → Master → outbox → Kafka.
+    /// </summary>
     public async Task RunAsync()
     {
         await Normalizer.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None);
-        await Master.Services.GetRequiredService<CandidateInbox>().DrainAsync(CancellationToken.None);
+        await ApplyCandidatesAsync();
         await Master.Services.GetRequiredService<OutboxDispatcher>().DrainAsync(CancellationToken.None);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        if (CandidateConsumer is { } consumer)
+            await consumer.StopAsync(CancellationToken.None);
         Normalizer.Dispose();
         Master.Dispose();
         if (Directory.Exists(_storagePath))
             Directory.Delete(_storagePath, recursive: true);
     }
+
+    private Task ApplyCandidatesAsync() => _transport == CandidateTransport.Kafka
+        ? ConsumerGroupLag.WaitUntilCaughtUpAsync(
+            _kafka.BootstrapServers,
+            MasterServiceCollectionExtensions.CandidateConsumerGroup,
+            Topics.InstrumentCandidate,
+            Timeout)
+        : Master.Services.GetRequiredService<CandidateInbox>().DrainAsync(CancellationToken.None);
 
     private IHost BuildNormalizer()
     {
@@ -74,21 +97,24 @@ internal sealed class PipelineHosts : IDisposable
         {
             ["ConnectionStrings:Normalizer"] = _connectionString,
             ["Normalizer:StoragePath"] = _storagePath,
-            ["Normalizer:CandidateTransport"] = nameof(CandidateTransport.Inbox),
+            ["Normalizer:CandidateTransport"] = _transport.ToString(),
+            ["Normalizer:Kafka:BootstrapServers"] = _kafka.BootstrapServers,
+            ["Normalizer:Kafka:SchemaRegistryUrl"] = _kafka.SchemaRegistryUrl,
         });
         builder.Services.AddNormalizer(builder.Configuration);
         return builder.Build();
     }
 
-    private IHost BuildMaster(KafkaOptions kafka)
+    private IHost BuildMaster()
     {
         var builder = CreateBuilder(new()
         {
             ["ConnectionStrings:Master"] = _connectionString,
             ["Master:StoragePath"] = _storagePath,
+            ["Master:CandidateTransport"] = _transport.ToString(),
             ["Master:Kafka:Enabled"] = "true",
-            ["Master:Kafka:BootstrapServers"] = kafka.BootstrapServers,
-            ["Master:Kafka:SchemaRegistryUrl"] = kafka.SchemaRegistryUrl,
+            ["Master:Kafka:BootstrapServers"] = _kafka.BootstrapServers,
+            ["Master:Kafka:SchemaRegistryUrl"] = _kafka.SchemaRegistryUrl,
         });
         builder.Services.AddMaster(builder.Configuration);
         return builder.Build();
