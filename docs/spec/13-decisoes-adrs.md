@@ -151,3 +151,27 @@ Prioridade, frescor e confiança definidos no Source Registry, com override audi
 *Descartado:* “Última fonte a escrever vence”.
 
 *Trade-off:* Exige curadoria inicial, mas dá resultado explicável.
+
+## Candidate em fila em memória na Fase 0
+
+O Normalizer publica `instrument.candidate` numa fila em memória e o Master consome de outra, com o mesmo contrato do tópico. Trocar a fila pelo Kafka não muda o envelope nem os hosts.
+
+*Descartado:* Exigir o Kafka já na Fase 0 para ligar Normalizer e Master.
+
+*Trade-off:* O ambiente de dev sobe sem broker, mas as duas filas não se falam quando os hosts rodam em processos separados. Até o transporte entrar, o caminho ponta a ponta é validado nos testes de integração e o `reproject` refaz o consolidado a partir do Landing.
+
+## Reprocessamento a partir do Landing com a data do lote
+
+O `reproject` relê o payload imutável do Landing, mapeia de novo e reaplica a survivorship. O "hoje" do mapeador é a data em que o lote foi gravado, e nenhum claim nasce fora do payload.
+
+*Descartado:* Reprocessar com a data corrente, ou a partir dos claims já gravados.
+
+*Trade-off:* Regras que dependem da data (emissão no futuro) dão o mesmo resultado no replay e o comando é idempotente. Mapear um campo novo exige reprocessar os lotes antigos.
+
+## Score de match binário na Fase 0
+
+A cascata de identidade só faz match exato. O candidate sai com score 1 quando resolveu o instrumento e 0 quando ficou pendente.
+
+*Descartado:* Score fracionário por similaridade já na Fase 0.
+
+*Trade-off:* Sem match aproximado não há falso positivo, mas um identificador com erro de digitação vira pendência ou instrumento novo em vez de sugestão para a curadoria.

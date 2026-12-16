@@ -58,17 +58,17 @@ Payload real de um CDB bancário (CDBR260086U): 103,5% do CDI, emitido em 28/10/
 
 | Campos | Destino | Tratamento |
 | --- | --- | --- |
-| `cetipCode`, `codeInClearing`, `symbol` | Identificador `CETIP` | Os três são iguais. Sem ISIN nem securityID, o código CETIP é a chave. |
-| `type`, `bondTypeName`, `asset`, `ipnCategory` | Kind FixedIncome, subtipo CDB | Os quatro concordam (CDB, CDB, CDB, BankCd), então a regra de Kind confere. |
+| `cetipCode`, `codeInClearing`, `symbol` | Identificador `CETIP_CODE` | Os três são iguais. Sem ISIN nem securityID, o código CETIP é a chave. |
+| `type`, `bondTypeName`, `asset`, `ipnCategory` | Kind CDB, extensão fixedIncome | Os quatro concordam (CDB, CDB, CDB, BankCd), então a regra de Kind confere. |
 | `indexName`, `interestRateAsIndexPercentage`, `interestRate` | indexer CDI, indexPercent 103,5, fixedRate ausente | 103,5 é percentual do CDI. O interestDetail (103.5% CDI) é só conferência, não fonte. |
 | `accrualType`, `accrualDayCount` | Juros compostos em dias úteis | Base padrão 252 para dias úteis, configurável por tipo e por instrumento. Dias corridos exigem base explícita (360 ou 365). |
 | `issueDate`, `maturityDate`, `nominalValue` | Emissão, vencimento e valor nominal (1000) | Critical e ImmutableAfterIssue. |
 | `isTradable`, `earlyTerminationCondition` | Não negociável; sem resgate antecipado (No) | Mapear como estão. |
 | `interestPeriodicity`, `amortizationPeriodicity`, `hasCoupons`, `isCallable` | Desconhecido | Unset e nulo significam desconhecido, nunca ausência. A regra por tipo (CDB paga no vencimento) vira um claim de uma fonte rule:type-default, com a menor prioridade e rastreável. |
 | `issuerTaxPayerCode`, `issuerCode`, `issuerName` | Emissor: CNPJ 05000005000138, RIOBM | O CNPJ chega sem o zero à esquerda em issuerTaxPayerCode (13 dígitos). Completar para 14 antes de validar; assim os dígitos conferem. O issuerCode traz o CNPJ completo. |
-| `issuerCountryIsoCode` | País do emissor | Aqui vem BR e no ETF vinha BRA. Normalizar para um padrão. |
+| `issuerCountryIsoCode` | País do emissor | Aqui vem BR e no ETF vinha BRA. Normalizado para ISO 3166 alfa-2: BRA vira BR. |
 | `isBankIssued`, `isNaturalPersonIncomeTaxExempt`, `isLegalEntityIncomeTaxExempt`, `isNaturalPersonIofExempt`, `isLegalEntityIofExempt` | `taxExemptions` (quatro flags) | Todas falsas: sem isenção. Guardar as flags em vez de um regime único. |
-| `isConfirmed` | confirmed | Significado a confirmar. Se falso indicar registro não confirmado, deve segurar a publicação. |
+| `isConfirmed` | `fixedIncome.isConfirmed` | Significado a confirmar. Na Fase 0 é mapeado como está e não segura a publicação. Se falso indicar registro não confirmado, passa a segurar. |
 | `market` | — | Vem nulo nesta classe. O mapeador tolera. |
 | `exchange`, `origin` | Venue CETP; UpstreamOrigin CETIP | Origem diferente da B3 (arquivo BVBG.028) das ações e derivativos. |
 
@@ -83,7 +83,7 @@ fixedIncome.nominalValue = 1000
 fixedIncome.isTradable = false
 fixedIncome.taxExemptions = nenhuma
 issuer.cnpj = 05000005000138
-identifiers.CETIP = CDBR260086U
+identifiers.CETIP_CODE = CDBR260086U
 ```
 
 ## O que muda no desenho
@@ -92,6 +92,21 @@ identifiers.CETIP = CDBR260086U
 2. **Termos de renda fixa são imutáveis após a emissão.** Qualquer mudança em taxa, indexador, vencimento ou valor nominal vai para Held. É o atributo Mutability da política.
 3. **Fonte única para renda fixa.** Sem corroboração, a defesa são as validações: vencimento depois da emissão, valor nominal positivo, percentual dentro de uma faixa configurável, CNPJ válido, indexador conhecido (desconhecido vai para quarentena).
 4. **A taxa é estruturada.** indexer, indexPercent e fixedRate cobrem pré-fixado, percentual do CDI, CDI mais spread e IPCA mais taxa.
+
+## Decisões da Fase 0
+
+O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapper` e o `CandidateProcessor`.
+
+1. **Escopo.** Entram Equity, Unit, BDR, FII, ETF e CDB. Derivativo (instrumentCategory Option ou Future, ou cfiCode começando com O ou F) e as demais classes, como o fundo de balcão de `funds.json`, são ignorados com motivo. O Normalizer registra o motivo no log do lote e não publica candidate; o bruto fica no Landing para quando a classe entrar.
+2. **Kind não resolvido.** Quando o `KindResolver` não chega a um Kind, o item é descartado e o motivo vai para o log como aviso. O conflito de qualidade para a curadoria ainda não é aberto.
+3. **Unit e BDR.** A classe sai primeiro do `specification` (ON; PN, PNA e PNB; UNIT; BDR). Sem ele, do sufixo do ticker, sem o F do fracionário: 11 é Unit, 32 a 36 e 39 são BDR, 3 é ON e 4 é PN.
+4. **Emissão no futuro.** O claim de data de emissão não é emitido e o campo fica desconhecido. Assim o valor duvidoso não chega ao Master.
+5. **Indexador.** Só PRE, CDI, IPCA e SELIC viram claim. Indexador desconhecido fica sem claim; a quarentena por indexador desconhecido ainda não existe.
+6. **Accrual.** `fixedIncome.accrual` guarda capitalização (Compound ou Simple) e contagem (BusinessDays ou CalendarDays). Dias úteis gravam base 252. Dias corridos ficam sem base até ela vir explícita.
+7. **Isenções.** `fixedIncome.taxExemptions` guarda quatro flags (`pfIncome`, `pjIncome`, `pfIof`, `pjIof`). Se o payload traz ao menos uma, as ausentes valem falso. Se não traz nenhuma, não há claim.
+8. **Emissor de fundo listado.** No ETF e no FII o CNPJ e o nome vão para `fund.cnpj` e `fund.name`, porque o emissor é o próprio fundo. Em ações e CDB vão para `issuer.cnpj` e `issuer.name`.
+9. **Ticker de balcão.** O IDKAETF11 chega com exchange CETP e vira TICKER com venue CETP.
+10. **Reprocessamento.** O comando `reproject` relê o lote do Landing e usa a data do lote como o "hoje" do mapeador. A regra de emissão no futuro dá o mesmo resultado no replay, e rodar de novo não cria campo consolidado nem evento.
 
 ## Para confirmar
 

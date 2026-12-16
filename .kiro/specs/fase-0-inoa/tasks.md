@@ -472,7 +472,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-33 — Atualizar docs/spec com decisões da Fase 0
+- [x] T-33 — Atualizar docs/spec com decisões da Fase 0
 
 **Objetivo:** Fechar aberturas e registrar descobertas.
 
