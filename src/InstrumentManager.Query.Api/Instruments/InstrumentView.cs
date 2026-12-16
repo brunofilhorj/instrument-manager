@@ -12,7 +12,7 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// <param name="AsOf">Data de mercado da visão. Nula na visão vigente.</param>
 /// <param name="IsPending">Instrumento novo com conflito crítico, ainda não publicado.</param>
 /// <param name="HeldFields">Caminhos com valor segurado por divergência ou falha de validação.</param>
-/// <param name="Fields">Campos consolidados por caminho, válidos na data pedida.</param>
+/// <param name="Fields">Campos consolidados válidos na data pedida. O Read Store devolve por caminho; o formato final sai de <see cref="WithLayout"/>.</param>
 /// <param name="Aliases">Identificadores externos válidos na data pedida.</param>
 public sealed record InstrumentView(
     Guid InstrumentId,
@@ -23,4 +23,11 @@ public sealed record InstrumentView(
     bool IsPending,
     IReadOnlyList<string> HeldFields,
     IReadOnlyDictionary<string, JsonElement> Fields,
-    IReadOnlyList<AliasView> Aliases);
+    IReadOnlyList<AliasView> Aliases)
+{
+    /// <summary>
+    /// Aplica o formato de <c>fields</c> pedido. Espera os campos por caminho, como o Read Store devolve.
+    /// </summary>
+    public InstrumentView WithLayout(FieldLayout layout) =>
+        layout == FieldLayout.Nested ? this with { Fields = FieldLayouts.Nest(Fields) } : this;
+}

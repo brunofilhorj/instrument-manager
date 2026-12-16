@@ -18,8 +18,8 @@ Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrum
 
 | Rota | Parâmetros | Resposta |
 | --- | --- | --- |
-| `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`) | `200` com o instrumento, `404` se não existe ou não existia em `asOf` |
-| `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` opcional | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado |
+| `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`) | `200` com o instrumento, `404` se não existe ou não existia em `asOf`, `406` para `Accept` não servido |
+| `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` opcional | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado, `406` para `Accept` não servido |
 
 `idValue` é normalizado (sem espaços, caixa alta). O ISIN identifica o papel: por ele, ENBR3 e ENBR3F voltam juntos com `isAmbiguous: true`.
 
@@ -32,7 +32,7 @@ Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrum
   "asOf": null,
   "isPending": false,
   "heldFields": ["fixedIncome.indexPercent"],
-  "fields": { "fixedIncome.indexPercent": 110, "fixedIncome.indexer": "CDI" },
+  "fields": { "fixedIncome": { "indexer": "CDI", "indexPercent": 110 } },
   "aliases": [{ "idType": "CETIP_CODE", "idValue": "CDBR260086U", "sourceSystem": "inoa" }]
 }
 ```
@@ -41,3 +41,15 @@ Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrum
 - `isPending` marca instrumento novo com conflito crítico, ainda não publicado (`version` 0).
 - `heldFields` lista os caminhos cujo valor está segurado por divergência.
 - Com `asOf`, `fields` e `aliases` trazem o que valia no mercado naquela data (`ValidFrom/To`). Sem `asOf`, a visão vigente.
+
+### Formato de `fields`
+
+O header `Accept` escolhe o formato. A resposta sempre traz `Vary: Accept`.
+
+| `Accept` | `fields` |
+| --- | --- |
+| ausente, `application/json`, `application/*` ou `*/*` | JSON aninhado por segmento do caminho (padrão), como no exemplo acima |
+| `application/vnd.instrument-manager.flat+json` | Uma chave por caminho canônico: `{ "fixedIncome.indexer": "CDI", "fixedIncome.indexPercent": 110 }` |
+| qualquer outro | `406 Not Acceptable` |
+
+Com mais de um tipo aceito vence o de maior `q`; no empate, o primeiro da lista. `heldFields` traz os caminhos nos dois formatos: é referência ao campo, não valor. Um valor objeto é folha e não se mistura com caminhos mais longos; o modelo canônico não tem caminho que seja valor e prefixo de outro (`InoaClaimPathTests` segura isso nos mapeadores).

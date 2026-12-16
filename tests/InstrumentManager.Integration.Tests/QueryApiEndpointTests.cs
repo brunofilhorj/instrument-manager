@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using InstrumentManager.Domain;
+using InstrumentManager.Query.Api.Instruments;
 
 namespace InstrumentManager.Integration.Tests;
 
@@ -29,7 +30,7 @@ public sealed class QueryApiEndpointTests(PostgresFixture postgres)
         Assert.False(instrument.GetProperty("isPending").GetBoolean());
         Assert.Empty(instrument.GetProperty("heldFields").EnumerateArray());
         Assert.Equal("Api SA", instrument.GetProperty("fields").GetProperty("name").GetString());
-        Assert.Equal(100m, instrument.GetProperty("fields").GetProperty("equity.lotSize").GetDecimal());
+        Assert.Equal(100m, instrument.GetProperty("fields").GetProperty("equity").GetProperty("lotSize").GetDecimal());
         var alias = Assert.Single(instrument.GetProperty("aliases").EnumerateArray());
         Assert.Equal("TICKER", alias.GetProperty("idType").GetString());
         Assert.Equal("API3", alias.GetProperty("idValue").GetString());
@@ -108,6 +109,76 @@ public sealed class QueryApiEndpointTests(PostgresFixture postgres)
         using var response = await api.CreateClient().GetAsync("/instruments/by-alias?idType=TICKER&idValue=NOPE3");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetById_WhenAcceptIsFlat_ReturnsFieldsByPath()
+    {
+        var instrumentId = await Master.NewInstrumentAsync(InstrumentKind.Equity, "APIF3", (IdentifierType.TICKER, "APIF3"));
+        await Master.ApplyAsync(instrumentId, ObservedAt, ("name", "Flat SA"), ("equity.lotSize", 100m));
+        using var api = new QueryApiFactory(postgres.ConnectionString);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/instruments/{instrumentId}");
+        request.Headers.Accept.ParseAdd(FieldLayouts.FlatMediaType);
+
+        using var response = await api.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(FieldLayouts.FlatMediaType, response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("Accept", response.Headers.Vary);
+        using var body = await JsonAsync(response);
+        var fields = body.RootElement.GetProperty("fields");
+        Assert.Equal(100m, fields.GetProperty("equity.lotSize").GetDecimal());
+        Assert.False(fields.TryGetProperty("equity", out _));
+    }
+
+    [Fact]
+    public async Task GetById_WhenAcceptIsJson_ReturnsNestedFieldsAndVaryHeader()
+    {
+        var instrumentId = await Master.NewInstrumentAsync(InstrumentKind.Equity, "APIN3", (IdentifierType.TICKER, "APIN3"));
+        await Master.ApplyAsync(instrumentId, ObservedAt, ("equity.lotSize", 100m));
+        using var api = new QueryApiFactory(postgres.ConnectionString);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/instruments/{instrumentId}");
+        request.Headers.Accept.ParseAdd("application/json");
+
+        using var response = await api.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("Accept", response.Headers.Vary);
+        using var body = await JsonAsync(response);
+        Assert.Equal(100m, body.RootElement.GetProperty("fields").GetProperty("equity").GetProperty("lotSize").GetDecimal());
+    }
+
+    [Fact]
+    public async Task GetByAlias_WhenAcceptIsFlat_ReturnsFieldsByPathForEveryInstrument()
+    {
+        var instrumentId = await Master.NewInstrumentAsync(InstrumentKind.Equity, "APIL3", (IdentifierType.TICKER, "APIL3"));
+        await Master.ApplyAsync(instrumentId, ObservedAt, ("equity.lotSize", 100m));
+        using var api = new QueryApiFactory(postgres.ConnectionString);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/instruments/by-alias?idType=TICKER&idValue=APIL3");
+        request.Headers.Accept.ParseAdd(FieldLayouts.FlatMediaType);
+
+        using var response = await api.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = await JsonAsync(response);
+        var instrument = Assert.Single(body.RootElement.GetProperty("instruments").EnumerateArray());
+        Assert.Equal(100m, instrument.GetProperty("fields").GetProperty("equity.lotSize").GetDecimal());
+    }
+
+    [Theory]
+    [InlineData("/instruments/{0}")]
+    [InlineData("/instruments/by-alias?idType=TICKER&idValue=APIA3")]
+    public async Task Get_WhenAcceptIsNotServed_ReturnsNotAcceptable(string url)
+    {
+        await Master.EnsureSchemaAsync();
+        using var api = new QueryApiFactory(postgres.ConnectionString);
+        using var request = new HttpRequestMessage(HttpMethod.Get, string.Format(url, Guid.CreateVersion7()));
+        request.Headers.Accept.ParseAdd("text/csv");
+
+        using var response = await api.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotAcceptable, response.StatusCode);
     }
 
     private static async Task<JsonDocument> JsonAsync(HttpResponseMessage response) =>
