@@ -61,7 +61,37 @@ O teste que cobre os critérios de saída da Fase 0 com os samples reais é o `P
 dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedName~PhaseZeroExitCriteriaTests
 ```
 
-### Subir os hosts
+### Subir tudo com docker compose
+
+O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê os payloads do Inoa que aparecem em `./data/inbox`.
+
+A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que o Git ignora. Crie uma vez, com um valor aleatório:
+
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+```
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+mkdir -p data/inbox && cp samples/inoa/cdb-cdbr260086u.json data/inbox/
+```
+
+Em poucos segundos o CDB está na Query API:
+
+```bash
+curl "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U"
+```
+
+O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume. Um arquivo só é lido de novo se o conteúdo mudar. Para zerar o banco e os payloads gravados:
+
+```bash
+docker compose down -v
+```
+
+### Subir os hosts com dotnet run
 
 Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. As migrações são idempotentes e o Master aplica também os schemas de identidade e do Normalizer, então a ordem de subida não importa.
 
@@ -99,6 +129,6 @@ ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Ma
 
 O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md)). O Master marca cada item aplicado e apaga os já aplicados depois de `Master:CandidateInbox:RetentionDays` dias (padrão 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
 
-O Landing ainda não lê payloads de um diretório quando sobe sozinho; isso entra na T-39. Até lá, o caminho a partir do payload bruto roda nos testes de integração (`PhaseZeroExitCriteriaTests` e `CandidateInboxTests`).
+Para o Landing ler payloads de um diretório, configure `Landing__InputDirectory`. Sem essa chave ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

@@ -1,0 +1,10 @@
+.git
+.kiro
+.cursor
+docs
+data
+**/bin
+**/obj
+**/data
+**/TestResults
+**/.DS_Store

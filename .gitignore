@@ -24,6 +24,9 @@ TestResults/
 appsettings.*.local.json
 *.pfx
 
+# Dados locais dos hosts e do docker compose (payloads e diretório de entrada)
+data/
+
 # Node (Admin.Web futuro)
 node_modules/
 dist/

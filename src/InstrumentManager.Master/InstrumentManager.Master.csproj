@@ -4,6 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- O host referencia outro host (Landing ou Normalizer) e herdaria o appsettings dele no publish.
+         Sem erro, o appsettings do próprio projeto prevalece. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
     <UserSecretsId>dotnet-InstrumentManager.Master-7c2a1b8e-4d5f-4a6b-9e0c-1f2a3b4c5d6e</UserSecretsId>
   </PropertyGroup>
 
