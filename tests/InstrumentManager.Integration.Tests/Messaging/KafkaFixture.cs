@@ -1,22 +1,62 @@
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Confluent.SchemaRegistry;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using InstrumentManager.Messaging;
 using Testcontainers.Kafka;
 
 namespace InstrumentManager.Integration.Tests.Messaging;
 
 /// <summary>
-/// Um broker Kafka por coleção. Cada teste cria os próprios tópicos (com a <c>.dlq</c>) para não enxergar os dos outros.
+/// Um broker Kafka e um Confluent Schema Registry por coleção. Cada teste cria os próprios tópicos
+/// (com a <c>.dlq</c>) para não enxergar os dos outros.
 /// </summary>
 public sealed class KafkaFixture : IAsyncLifetime
 {
-    private readonly KafkaContainer _container = new KafkaBuilder("confluentinc/cp-kafka:7.5.12").Build();
+    private const int SchemaRegistryPort = 8081;
 
-    public KafkaOptions Options => new() { BootstrapServers = _container.GetBootstrapAddress() };
+    private readonly KafkaContainer _kafka = new KafkaBuilder("confluentinc/cp-kafka:7.5.12").Build();
+    private IContainer? _schemaRegistry;
 
-    public Task InitializeAsync() => _container.StartAsync();
+    public KafkaOptions Options => new()
+    {
+        BootstrapServers = _kafka.GetBootstrapAddress(),
+        SchemaRegistryUrl = SchemaRegistryUrl,
+    };
 
-    public Task DisposeAsync() => _container.DisposeAsync().AsTask();
+    public string SchemaRegistryUrl =>
+        $"http://{_schemaRegistry!.Hostname}:{_schemaRegistry.GetMappedPublicPort(SchemaRegistryPort)}";
+
+    public async Task InitializeAsync()
+    {
+        await _kafka.StartAsync();
+        _schemaRegistry = BuildSchemaRegistry();
+        await _schemaRegistry.StartAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (_schemaRegistry is not null)
+            await _schemaRegistry.DisposeAsync();
+        await _kafka.DisposeAsync();
+    }
+
+    public ISchemaRegistryClient CreateSchemaRegistryClient() =>
+        new CachedSchemaRegistryClient(new SchemaRegistryConfig { Url = SchemaRegistryUrl });
+
+    /// <summary>
+    /// O registry fala com o broker pelo listener interno (porta 9093), pelo IP do contêiner do Kafka.
+    /// </summary>
+    private IContainer BuildSchemaRegistry() =>
+        new ContainerBuilder("confluentinc/cp-schema-registry:7.7.1")
+            .WithEnvironment("SCHEMA_REGISTRY_HOST_NAME", "schema-registry")
+            .WithEnvironment("SCHEMA_REGISTRY_LISTENERS", $"http://0.0.0.0:{SchemaRegistryPort}")
+            .WithEnvironment("SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS", $"PLAINTEXT://{_kafka.IpAddress}:9093")
+            .WithPortBinding(SchemaRegistryPort, assignRandomHostPort: true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
+                request => request.ForPort(SchemaRegistryPort).ForPath("/subjects")))
+            .Build();
 
     public async Task<string> CreateTopicWithDeadLetterAsync(string prefix)
     {

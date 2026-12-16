@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using Confluent.SchemaRegistry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace InstrumentManager.Messaging;
 
 /// <summary>
-/// Registro do Kafka num host: um produtor compartilhado, serialização JSON por padrão,
+/// Registro do Kafka num host: um produtor compartilhado, serialização Avro com Schema Registry (ou JSON sem ele),
 /// produtores tipados e consumidores como <see cref="Microsoft.Extensions.Hosting.BackgroundService"/>.
 /// </summary>
 public static class MessagingServiceCollectionExtensions
@@ -16,7 +17,7 @@ public static class MessagingServiceCollectionExtensions
         services.TryAddSingleton(kafka);
         services.TryAddSingleton(_ => BuildProducer(kafka));
         services.TryAddSingleton<DeadLetterPublisher>();
-        services.TryAddSingleton(typeof(IEventSerializer<>), typeof(JsonEventSerializer<>));
+        AddSerialization(services, kafka);
         services.TryAddSingleton(typeof(IEventProducer<>), typeof(KafkaEventProducer<>));
         return services;
     }
@@ -47,4 +48,17 @@ public static class MessagingServiceCollectionExtensions
             Acks = Acks.All,
             EnableIdempotence = true,
         }).Build();
+
+    private static void AddSerialization(IServiceCollection services, KafkaOptions kafka)
+    {
+        if (kafka.SchemaRegistryUrl is null)
+        {
+            services.TryAddSingleton(typeof(IEventSerializer<>), typeof(JsonEventSerializer<>));
+            return;
+        }
+
+        services.TryAddSingleton<ISchemaRegistryClient>(
+            _ => new CachedSchemaRegistryClient(new SchemaRegistryConfig { Url = kafka.SchemaRegistryUrl }));
+        services.TryAddSingleton(typeof(IEventSerializer<>), typeof(AvroEventSerializer<>));
+    }
 }

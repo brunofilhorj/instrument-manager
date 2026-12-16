@@ -1,0 +1,115 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using Confluent.SchemaRegistry;
+using InstrumentManager.Contracts;
+using InstrumentManager.Messaging;
+
+namespace InstrumentManager.Integration.Tests.Messaging;
+
+[Collection(KafkaCollection.Name)]
+public sealed class AvroEventSerializerTests(KafkaFixture kafka)
+{
+    private const byte ConfluentMagicByte = 0;
+    private static readonly DateTimeOffset ObservedAt = new(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Candidate_from_the_cdb_sample_round_trips_with_the_schema_registered_in_the_registry()
+    {
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var envelope = Envelope(EventTypes.InstrumentCandidate, CdbCandidate());
+
+        var back = await RoundTripAsync(registry, envelope, Topics.InstrumentCandidate);
+
+        Assert.Equal(JsonSerializer.Serialize(envelope), JsonSerializer.Serialize(back));
+    }
+
+    [Fact]
+    public async Task Every_event_of_the_instrument_topic_round_trips_through_one_subject()
+    {
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var register = CdbRegister();
+        object[] envelopes =
+        [
+            Envelope(EventTypes.InstrumentCreated, new InstrumentCreated("instr-cdb", 1, register)),
+            Envelope(EventTypes.InstrumentUpdated, new InstrumentUpdated("instr-cdb", 2, ObservedAt,
+                [new FieldChange("fixedIncome.indexPercentage", null, register.GetProperty("interestRateAsIndexPercentage"), ResolutionOutcome.Resolved, "inoa")])),
+            Envelope(EventTypes.InstrumentStatusChanged, new InstrumentStatusChanged("instr-cdb", "Active", "Matured", new DateOnly(2028, 1, 3))),
+        ];
+
+        foreach (var envelope in envelopes)
+            Assert.Equal(JsonSerializer.Serialize(envelope), JsonSerializer.Serialize(await RoundTripAsync(registry, envelope, Topics.InstrumentEvents)));
+
+        Assert.Single(await registry.GetSubjectVersionsAsync(TopicSchemaRegistration.SubjectFor(Topics.InstrumentEvents)));
+    }
+
+    [Fact]
+    public async Task Every_event_of_the_dq_topic_round_trips_through_one_subject()
+    {
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var register = CdbRegister();
+        object[] envelopes =
+        [
+            Envelope(EventTypes.DqConflictDetected, new DqConflictDetected("instr-cdb", "fixedIncome.indexPercentage",
+                [new DisputedClaim("claim-1", "inoa", register.GetProperty("interestRateAsIndexPercentage"))], "Divergência.")),
+            Envelope(EventTypes.DqResolved, new DqResolved("instr-cdb", "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator")),
+        ];
+
+        foreach (var envelope in envelopes)
+            Assert.Equal(JsonSerializer.Serialize(envelope), JsonSerializer.Serialize(await RoundTripAsync(registry, envelope, Topics.Dq)));
+    }
+
+    [Fact]
+    public async Task Payload_uses_the_confluent_wire_format_and_the_subject_is_backward_compatible()
+    {
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var serializer = new AvroEventSerializer<InstrumentCandidate>(registry);
+
+        var payload = await serializer.SerializeAsync(Envelope(EventTypes.InstrumentCandidate, CdbCandidate()), Topics.InstrumentCandidate);
+
+        var subject = TopicSchemaRegistration.SubjectFor(Topics.InstrumentCandidate);
+        var registered = await registry.GetLatestSchemaAsync(subject);
+        Assert.Equal(ConfluentMagicByte, payload[0]);
+        Assert.Equal(registered.Id, BinaryPrimitives.ReadInt32BigEndian(payload.AsSpan(1, 4)));
+        Assert.Equal(Compatibility.Backward, await registry.GetCompatibilityAsync(subject));
+    }
+
+    private static async Task<object?> RoundTripAsync(ISchemaRegistryClient registry, object envelope, string topic)
+    {
+        var dataType = envelope.GetType().GetGenericArguments().Single();
+        var roundTrip = typeof(AvroEventSerializerTests).GetMethod(nameof(RoundTripTypedAsync))!.MakeGenericMethod(dataType);
+        var task = (Task)roundTrip.Invoke(null, [registry, envelope, topic])!;
+        await task;
+        return task.GetType().GetProperty(nameof(Task<object>.Result))!.GetValue(task);
+    }
+
+    public static async Task<EventEnvelope<TData>> RoundTripTypedAsync<TData>(
+        ISchemaRegistryClient registry,
+        EventEnvelope<TData> envelope,
+        string topic)
+    {
+        var writer = new AvroEventSerializer<TData>(registry);
+        var payload = await writer.SerializeAsync(envelope, topic);
+        return await new AvroEventSerializer<TData>(registry).DeserializeAsync(payload, topic);
+    }
+
+    private static InstrumentCandidate CdbCandidate()
+    {
+        var claimSet = InoaSamples.Map("cdb-cdbr260086u.json", ObservedAt);
+        return new InstrumentCandidate(
+            null,
+            "inoa",
+            ObservedAt,
+            1.0,
+            claimSet.Claims.Select(claim => new CandidateClaim(claim.Path, claim.Value, claim.ValidFrom, claim.Confidence)).ToArray(),
+            claimSet.Identifiers.Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, "inoa")).ToArray());
+    }
+
+    private static JsonElement CdbRegister()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(InoaSamples.PathOf("cdb-cdbr260086u.json")));
+        return document.RootElement.Clone();
+    }
+
+    private static EventEnvelope<T> Envelope<T>(string type, T data) =>
+        new("evt-" + Guid.CreateVersion7().ToString("n"), type, 1, "instr-cdb", ObservedAt, "batch-cdb", null, data);
+}

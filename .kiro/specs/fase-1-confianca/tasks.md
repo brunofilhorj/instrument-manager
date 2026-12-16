@@ -54,7 +54,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-03 — Schemas Avro e Confluent Schema Registry
+- [x] T-03 — Schemas Avro e Confluent Schema Registry
 
 **Objetivo:** Contratos públicos em Avro, registrados.
 

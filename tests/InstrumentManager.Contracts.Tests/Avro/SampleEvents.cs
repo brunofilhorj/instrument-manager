@@ -1,0 +1,78 @@
+using System.Text.Json;
+
+namespace InstrumentManager.Contracts.Tests.Avro;
+
+/// <summary>
+/// Um envelope de cada evento com schema Avro, montado com valores do sample do CDB (<c>samples/inoa/cdb-cdbr260086u.json</c>).
+/// </summary>
+internal static class SampleEvents
+{
+    private const string InstrumentId = "019b0000-0000-7000-8000-000000000001";
+    private static readonly DateTimeOffset OccurredAt = new(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+
+    public static IEnumerable<object[]> All() =>
+    [
+        [Envelope(EventTypes.InstrumentCandidate, Candidate())],
+        [Envelope(EventTypes.InstrumentCreated, new InstrumentCreated(InstrumentId, 1, Cdb.Clone()))],
+        [Envelope(EventTypes.InstrumentUpdated, Updated())],
+        [Envelope(EventTypes.InstrumentStatusChanged, new InstrumentStatusChanged(InstrumentId, "Active", "Matured", new DateOnly(2028, 1, 3)))],
+        [Envelope(EventTypes.DqConflictDetected, Conflict())],
+        [Envelope(EventTypes.DqResolved, new DqResolved(InstrumentId, "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator"))],
+    ];
+
+    public static JsonElement Cdb { get; } = LoadCdb();
+
+    private static object Envelope<T>(string type, T data) =>
+        new EventEnvelope<T>("evt-" + type, type, 1, InstrumentId, OccurredAt, "batch-cdb", null, data);
+
+    private static InstrumentCandidate Candidate() =>
+        new(
+            null,
+            "inoa",
+            OccurredAt,
+            1.0,
+            [
+                new CandidateClaim("fixedIncome.index", Cdb.GetProperty("indexName").Clone(), null, null),
+                new CandidateClaim("fixedIncome.indexPercentage", Cdb.GetProperty("interestRateAsIndexPercentage").Clone(), OccurredAt, 0.9),
+                new CandidateClaim("fixedIncome.nominalValue", Cdb.GetProperty("nominalValue").Clone(), null, null),
+            ],
+            [new CandidateIdentifier("CETIP_CODE", Cdb.GetProperty("codeInClearing").GetString()!, "inoa")]);
+
+    private static InstrumentUpdated Updated() =>
+        new(
+            InstrumentId,
+            2,
+            OccurredAt.AddSeconds(1),
+            [
+                new FieldChange("fixedIncome.indexPercentage", Json("103"), Cdb.GetProperty("interestRateAsIndexPercentage").Clone(), ResolutionOutcome.Resolved, "inoa"),
+                new FieldChange("fixedIncome.rate", null, null, ResolutionOutcome.Held, "inoa"),
+            ]);
+
+    private static DqConflictDetected Conflict() =>
+        new(
+            InstrumentId,
+            "fixedIncome.indexPercentage",
+            [
+                new DisputedClaim("claim-1", "inoa", Cdb.GetProperty("interestRateAsIndexPercentage").Clone()),
+                new DisputedClaim("claim-2", "manual", Json("104")),
+            ],
+            "Divergência acima da tolerância.");
+
+    private static JsonElement Json(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    private static JsonElement LoadCdb()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var path = Path.Combine(directory.FullName, "samples", "inoa", "cdb-cdbr260086u.json");
+            if (File.Exists(path))
+                return Json(File.ReadAllText(path));
+        }
+
+        throw new FileNotFoundException("Sample do CDB não encontrado.");
+    }
+}
