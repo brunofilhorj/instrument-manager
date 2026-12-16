@@ -15,7 +15,7 @@ internal static class InoaSamples
         return Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.UtcDateTime)));
     }
 
-    private static string PathOf(string fileName)
+    public static string PathOf(string fileName)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

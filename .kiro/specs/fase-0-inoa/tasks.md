@@ -459,7 +459,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 8 — Fechamento
 
-- [ ] T-32 — Critérios de saída ponta a ponta
+- [x] T-32 — Critérios de saída ponta a ponta
 
 **Objetivo:** Validar AGENTS.md Fase 0 com fixtures.
 

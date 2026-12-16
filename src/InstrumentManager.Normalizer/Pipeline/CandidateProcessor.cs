@@ -12,13 +12,15 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// <summary>
 /// Lê o raw gravado, mapeia o Inoa, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
+/// Item que o mapeador descarta não vira candidate, mas o motivo fica no log do lote.
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
     InoaMapper mapper,
     IdentityResolver identity,
     ICandidatePublisher publisher,
-    TimeProvider time)
+    TimeProvider time,
+    ILogger<CandidateProcessor> logger)
 {
     public async Task<IReadOnlyList<EventEnvelope<InstrumentCandidate>>> HandleAsync(
         StoredBatch batch,
@@ -43,7 +45,10 @@ public sealed class CandidateProcessor(
         foreach (var result in mapper.MapResults(raw))
         {
             if (result.ClaimSet is null)
+            {
+                LogSkipped(batch, result);
                 continue;
+            }
 
             var decision = await identity.ResolveAsync(ToRequest(result.ClaimSet), source, cancellationToken);
             if (decision is IdentityDecision.Quarantined)
@@ -55,6 +60,14 @@ public sealed class CandidateProcessor(
         }
 
         return published;
+    }
+
+    private void LogSkipped(StoredBatch batch, InoaMapResult result)
+    {
+        if (result.OutOfScope)
+            logger.LogInformation("Batch {BatchId}: item ignored as out of scope. Reason: {Reason}", batch.BatchId, result.Reason);
+        else
+            logger.LogWarning("Batch {BatchId}: item could not be mapped. Reason: {Reason}", batch.BatchId, result.Reason);
     }
 
     private async Task<byte[]> ReadAsync(StoredBatch batch, CancellationToken cancellationToken)

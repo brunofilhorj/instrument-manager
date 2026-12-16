@@ -59,6 +59,13 @@ internal sealed class MasterTestBed(string connectionString)
             NameOf(sample),
             sample.Identifiers.Select(identifier => (identifier.Type, identifier.Value)).ToArray());
 
+    /// <summary>Aplica um candidate como o Normalizer publicou, com o relógio no instante observado.</summary>
+    public async Task<CandidateApplyResult> ApplyAsync(EventEnvelope<InstrumentCandidate> candidate)
+    {
+        await EnsureSchemaAsync();
+        return await Applier(candidate.Data.ObservedAt).ApplyAsync(candidate, CancellationToken.None);
+    }
+
     public Task<CandidateApplyResult> ApplyAsync(Guid instrumentId, InstrumentClaimSet sample) =>
         ApplyAsync(
             instrumentId,
