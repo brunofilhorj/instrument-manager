@@ -11,6 +11,7 @@ public static class AdminSchema
     private static readonly (int Version, string Name, string Sql)[] Migrations =
     [
         (AdminMigrationV001.Version, AdminMigrationV001.Name, AdminMigrationV001.Up),
+        (AdminMigrationV002.Version, AdminMigrationV002.Name, AdminMigrationV002.Up),
     ];
 
     public static async Task ApplyAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)

@@ -200,7 +200,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Admin.Api: endpoints, vigência e eventos
+- [x] T-12 — Admin.Api: endpoints, vigência e eventos
 
 **Objetivo:** Registry operável por API e notificando os hosts.
 

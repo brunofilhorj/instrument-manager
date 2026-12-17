@@ -47,3 +47,12 @@ Decidido na implementação do Admin.Api (`.kiro/specs/fase-1-confianca`, T-11):
 - **Uma Active por item**, garantida por índice único parcial. Ativar trava o item e passa a Active anterior para Superseded na mesma transação.
 - **Conteúdo validado pelo Domain.** Uma versão só é gravada se o JSON desserializar no tipo do Domain (que valida as próprias invariantes), para que os hosts nunca recebam configuração que não conseguem carregar.
 - **Carga inicial.** Na subida, cada item que ainda não existe ganha a versão 1 Active com os padrões do código (`RegistryDefaults`), autor `system:registry-defaults`, sem aprovador. Item existente não é recarregado, mesmo que o padrão do código mude.
+
+Decidido na API e nos eventos do Registry (T-12):
+
+- **Rotas.** `/registry/items` lista os itens com o número da Active; o item é endereçado por tipo e chave (`/registry/items/{kind}/{key}/versions`, `/active`, `/audit`), e a versão pelo id (`/registry/versions/{id}`, `/submit`, `/approve`, `/reject`). Propor é `POST` em `/registry/items/{kind}/{key}/versions`. Até a autenticação (T-27), autor e revisor vêm no corpo. Erros saem em `ProblemDetails` com o código estável em `code`: entrada inválida 400, versão inexistente 404, quatro olhos 403, transição fora de hora 409.
+- **Um evento por ativação, na mesma transação.** Toda versão que vira Active (na aprovação, pelo job de vigência ou na carga inicial) grava o evento na `admin_outbox` junto com a mudança. Perfil de fonte emite `source.registered`; `FieldPolicySet`, `CurationSla` e `RetentionPolicy` emitem `policy.changed`. O payload traz a configuração completa e o número da versão, para o consumidor não precisar chamar a API. Rejeição não emite nada.
+- **Chave no `im.admin.v1`.** `SourceId` para perfil de fonte e o caminho `<Kind>/<Key>` para política (por exemplo, `FieldPolicySet/default`). Com o tópico compactado, ele guarda a versão vigente de cada item, inclusive a da carga inicial.
+- **EventId** é o UUID v5 do id da versão: cada versão ativa uma vez só, então o id não se repete.
+- **Outbox própria** na tabela `admin_outbox` (mesma forma da `outbox` do Master, com prefixo porque no compose os hosts usam o mesmo banco). Com `Admin:Kafka:Enabled` falso, os eventos vão para o log.
+- **Job de vigência.** A cada 30 segundos, ativa as versões Approved cujo `effective_from` já passou, em ordem de vigência. A ativação trava a versão, então duas instâncias não ativam a mesma versão duas vezes.

@@ -1,7 +1,8 @@
 using InstrumentManager.Admin.Api;
+using InstrumentManager.Admin.Api.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddAdminApi();
+builder.Services.AddAdminApi(builder.Configuration);
 
 var app = builder.Build();
 
@@ -11,6 +12,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 app.UseHttpsRedirection();
+app.MapRegistryEndpoints();
 
 app.Run();
 

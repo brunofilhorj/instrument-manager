@@ -19,6 +19,8 @@ internal static class SampleEvents
         [Envelope(EventTypes.InstrumentState, State())],
         [Envelope(EventTypes.DqConflictDetected, Conflict())],
         [Envelope(EventTypes.DqResolved, new DqResolved(InstrumentId, "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator"))],
+        [Envelope(EventTypes.SourceRegistered, new SourceRegistered("inoa", 2, Json("""{"sourceId":"inoa","canCreateInstruments":true}""")))],
+        [Envelope(EventTypes.PolicyChanged, new PolicyChanged("RetentionPolicy", "default", 2, Json("""{"candidateInboxDays":7}""")))],
     ];
 
     public static JsonElement Cdb { get; } = LoadCdb();

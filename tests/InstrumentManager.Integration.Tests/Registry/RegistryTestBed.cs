@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Admin.Api.Persistence;
 using InstrumentManager.Admin.Api.Registry;
 using InstrumentManager.Domain;
@@ -55,6 +56,45 @@ internal sealed class RegistryTestBed : IAsyncDisposable
             effectiveFrom);
     }
 
+    /// <summary>Perfil de uma fonte que ainda não está no Registry, Shadow nas classes da fase.</summary>
+    public static RegistryProposal NewSourceProfile(string sourceId, string author)
+    {
+        var profile = new SourceProfile(
+            sourceId,
+            canCreateInstruments: false,
+            targets: [new SourceTarget(RegistryDefaults.PhaseKinds, pathPrefixes: [], SourceMode.Shadow)]);
+        return new RegistryProposal(
+            RegistryItemKind.SourceProfile, sourceId, RegistryContentJson.Serialize(profile), author, "Fonte nova em Shadow.");
+    }
+
+    /// <summary>Retenção com a <c>candidate_inbox</c> em 14 dias: uma mudança de política.</summary>
+    public static RegistryProposal RetentionChange(string author) =>
+        new(
+            RegistryItemKind.RetentionPolicy,
+            RegistryKeys.Default,
+            RegistryContentJson.Serialize(new RetentionPolicy(sources: [], candidateInboxDays: 14, outboxDays: RegistryDefaults.RetentionPolicy.OutboxDays)),
+            author,
+            "Inbox guardada por duas semanas.");
+
+    /// <summary>Linhas da <c>admin_outbox</c> em ordem de gravação.</summary>
+    public async Task<IReadOnlyList<AdminOutboxRow>> OutboxAsync()
+    {
+        await using var connection = await DataSource.OpenConnectionAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT event_id, type, subject, payload::text, published_at IS NOT NULL FROM admin_outbox ORDER BY occurred_at, event_id",
+            connection);
+        var rows = new List<AdminOutboxRow>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            using var payload = JsonDocument.Parse(reader.GetString(3));
+            rows.Add(new AdminOutboxRow(
+                reader.GetString(0), reader.GetString(1), reader.GetString(2), payload.RootElement.Clone(), reader.GetBoolean(4)));
+        }
+
+        return rows;
+    }
+
     /// <summary>Propõe e envia para aprovação, devolvendo a versão pendente.</summary>
     public async Task<RegistryVersion> PendingAsync(RegistryProposal proposal)
     {
@@ -73,6 +113,8 @@ internal sealed class RegistryTestBed : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => DataSource.DisposeAsync();
+
+    internal sealed record AdminOutboxRow(string EventId, string Type, string Subject, JsonElement Payload, bool IsPublished);
 
     internal sealed class AdjustableTime(DateTimeOffset now) : TimeProvider
     {

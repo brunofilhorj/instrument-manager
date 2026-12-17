@@ -53,6 +53,41 @@ internal static class RegistryVersionSql
         return await ReadSingleAsync(command, cancellationToken);
     }
 
+    /// <summary>Versões do item, da mais antiga para a mais nova.</summary>
+    public static async Task<IReadOnlyList<RegistryVersion>> ListByItemAsync(
+        NpgsqlConnection connection,
+        Guid itemId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"{SelectVersion} WHERE v.item_id = @itemId ORDER BY v.version", connection);
+        command.Parameters.AddWithValue("itemId", itemId);
+        return await ReadAllAsync(command, cancellationToken);
+    }
+
+    /// <summary>Ids das versões aprovadas cuja vigência já chegou, na ordem da vigência.</summary>
+    public static async Task<IReadOnlyList<Guid>> ListDueIdsAsync(
+        NpgsqlConnection connection,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT version_id
+            FROM registry_version
+            WHERE status = 'Approved' AND effective_from <= @now
+            ORDER BY effective_from, version_id
+            """,
+            connection);
+        command.Parameters.AddWithValue("now", now);
+
+        var due = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            due.Add(reader.GetGuid(0));
+
+        return due;
+    }
+
     public static async Task<int> NextNumberAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -176,10 +211,21 @@ internal static class RegistryVersionSql
     private static async Task<RegistryVersion?> ReadSingleAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-            return null;
+        return await reader.ReadAsync(cancellationToken) ? ReadVersion(reader) : null;
+    }
 
-        return new RegistryVersion(
+    private static async Task<IReadOnlyList<RegistryVersion>> ReadAllAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        var versions = new List<RegistryVersion>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            versions.Add(ReadVersion(reader));
+
+        return versions;
+    }
+
+    private static RegistryVersion ReadVersion(NpgsqlDataReader reader) =>
+        new(
             reader.GetGuid(0),
             reader.GetGuid(1),
             Enum.Parse<RegistryItemKind>(reader.GetString(2)),
@@ -193,5 +239,4 @@ internal static class RegistryVersionSql
             reader.IsDBNull(10) ? null : reader.GetString(10),
             reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
             reader.GetFieldValue<DateTimeOffset>(12));
-    }
 }

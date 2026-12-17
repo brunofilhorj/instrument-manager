@@ -16,5 +16,9 @@ Não grave claim nem decida survivorship aqui. Os hosts não leem estas tabelas:
 - `RegistryStore`: propor, enviar para aprovação, aprovar, rejeitar e ativar, cada operação numa transação com a linha de auditoria.
 - `RegistryWorkflow`: regras puras das transições, do quatro olhos e da vigência.
 - `RegistrySeed`: carga inicial com os padrões do código como versão 1 Active.
+- `RegistryEndpoints`: a API do Registry em `/registry` (itens, versões, Active, auditoria, propor, enviar, aprovar, rejeitar). O fluxo completo está em `InstrumentManager.Admin.Api.http`.
+- `RegistryActivationEvent`: o `source.registered` ou `policy.changed` de cada versão ativada, gravado na `admin_outbox` na mesma transação.
+- `DueVersionActivator` e `ActivationWorker`: ativam as versões aprovadas quando o `effective_from` chega.
+- `OutboxDispatcher` e `OutboxWorker`: publicam a `admin_outbox` no `im.admin.v1` (ou no log, com o Kafka desligado).
 
-A connection string é `ConnectionStrings:Admin`. Os endpoints, o job de vigência e os eventos `policy.changed` e `source.registered` entram na T-12.
+A connection string é `ConnectionStrings:Admin`. O Kafka é configurado em `Admin:Kafka` (`Enabled`, `BootstrapServers`, `SchemaRegistryUrl`).

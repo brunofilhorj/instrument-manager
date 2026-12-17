@@ -5,7 +5,8 @@ namespace InstrumentManager.Admin.Api.Persistence;
 
 /// <summary>
 /// Persistência versionada do Registry. Cada operação roda numa transação que trava a versão, aplica a
-/// regra de <see cref="RegistryWorkflow"/>, grava a mudança e a linha de auditoria juntas. Falha esperada
+/// regra de <see cref="RegistryWorkflow"/>, grava a mudança e a linha de auditoria juntas. Toda ativação grava
+/// também, na mesma transação, o evento da <see cref="RegistryActivationEvent"/> na <c>admin_outbox</c>. Falha esperada
 /// (transição inválida, quatro olhos, vigência futura) volta como <see cref="RegistryResult"/> e não grava nada.
 /// </summary>
 public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider clock)
@@ -15,7 +16,10 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
     private static readonly Func<RegistryVersion, DateTimeOffset, RegistryError?> NotBeforeEffective = (version, now) =>
         RegistryWorkflow.IsEffective(version.EffectiveFrom, now) ? null : RegistryError.NotYetEffective(version.EffectiveFrom!.Value);
 
-    /// <summary>Cria a versão 1 Active de cada item que ainda não existe. Item existente fica como está.</summary>
+    /// <summary>
+    /// Cria a versão 1 Active de cada item que ainda não existe, com o evento dela, para o tópico compactado começar
+    /// com a configuração inicial. Item existente fica como está.
+    /// </summary>
     public async Task SeedAsync(IReadOnlyList<RegistrySeedItem> items, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -92,6 +96,31 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
         return await RegistryAuditSql.ListAsync(connection, itemId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RegistryItem>> ListItemsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await RegistryItemSql.ListAsync(connection, cancellationToken);
+    }
+
+    public async Task<RegistryItem?> FindItemAsync(RegistryItemKind kind, string key, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await RegistryItemSql.FindAsync(connection, kind, key, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RegistryVersion>> ListVersionsAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await RegistryVersionSql.ListByItemAsync(connection, itemId, cancellationToken);
+    }
+
+    /// <summary>Versões aprovadas com vigência futura que já chegou: as que o job de ativação deve ativar.</summary>
+    public async Task<IReadOnlyList<Guid>> ListDueAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await RegistryVersionSql.ListDueIdsAsync(connection, clock.GetUtcNow(), cancellationToken);
+    }
+
     private static Func<RegistryVersion, DateTimeOffset, RegistryError?> FourEyes(string reviewer) =>
         (version, _) => RegistryWorkflow.CheckFourEyes(version.Author, reviewer);
 
@@ -142,6 +171,7 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
 
         await RegistryVersionSql.InsertAsync(connection, transaction, active, activatedAt: now, cancellationToken);
         await AuditCreatedAsync(connection, transaction, active, RegistryAuditAction.Seeded, cancellationToken);
+        await OutboxSql.InsertAsync(connection, transaction, RegistryActivationEvent.For(active, now), cancellationToken);
     }
 
     /// <summary>
@@ -189,6 +219,7 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
     }
 
     // O item é travado antes de mexer na Active, para que duas ativações do mesmo item não corram juntas.
+    // O evento entra na mesma transação: versão Active sem evento (ou o contrário) não acontece.
     private static async Task<RegistryVersion> ActivateLockedAsync(TransitionStep step, string actor, CancellationToken cancellationToken)
     {
         var (connection, transaction, approved, now) = step;
@@ -201,6 +232,7 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
         await RegistryVersionSql.MarkActiveAsync(connection, transaction, approved.VersionId, now, cancellationToken);
         var active = approved with { Status = RegistryVersionStatus.Active };
         await AuditAsync(step, active, RegistryAuditAction.Activated, actor, reason: null, cancellationToken);
+        await OutboxSql.InsertAsync(connection, transaction, RegistryActivationEvent.For(active, now), cancellationToken);
         return active;
     }
 

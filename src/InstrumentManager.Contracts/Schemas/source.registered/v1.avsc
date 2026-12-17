@@ -1,0 +1,69 @@
+{
+  "type": "record",
+  "name": "SourceRegisteredEvent",
+  "namespace": "im.admin",
+  "doc": "Versão nova do perfil de uma fonte ativada no Registry.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string"
+    },
+    {
+      "name": "type",
+      "type": "string"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "subject",
+      "type": "string"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-micros"
+      }
+    },
+    {
+      "name": "correlationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "causationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "SourceRegistered",
+        "fields": [
+          {
+            "name": "sourceId",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "int"
+          },
+          {
+            "name": "profile",
+            "type": "string",
+            "doc": "Perfil da fonte em JSON."
+          }
+        ]
+      }
+    }
+  ]
+}

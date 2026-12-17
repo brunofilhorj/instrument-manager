@@ -11,4 +11,6 @@ public static class EventTypes
     public const string InstrumentState = "instrument.state";
     public const string DqConflictDetected = "dq.conflict-detected";
     public const string DqResolved = "dq.resolved";
+    public const string SourceRegistered = "source.registered";
+    public const string PolicyChanged = "policy.changed";
 }
