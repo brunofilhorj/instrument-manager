@@ -150,7 +150,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-09 — Comando `publish-state`
+- [x] T-09 — Comando `publish-state`
 
 **Objetivo:** Republicar o estado atual sem criar versão.
 
