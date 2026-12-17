@@ -8,6 +8,7 @@
     <Project Path="src/InstrumentManager.Messaging/InstrumentManager.Messaging.csproj" />
     <Project Path="src/InstrumentManager.Normalizer/InstrumentManager.Normalizer.csproj" />
     <Project Path="src/InstrumentManager.Query.Api/InstrumentManager.Query.Api.csproj" />
+    <Project Path="src/InstrumentManager.Registry.Client/InstrumentManager.Registry.Client.csproj" />
     <Project Path="src/InstrumentManager.Sources/InstrumentManager.Sources.csproj" />
   </Folder>
   <Folder Name="/tests/">

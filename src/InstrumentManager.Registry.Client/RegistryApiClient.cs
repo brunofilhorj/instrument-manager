@@ -1,0 +1,30 @@
+using System.Net;
+using System.Net.Http.Json;
+
+namespace InstrumentManager.Registry.Client;
+
+/// <summary>
+/// Lê a versão Active de um item no Admin.Api (<c>GET /registry/items/{kind}/{key}/active</c>).
+/// Assume o <see cref="HttpClient"/> recebido, com o endereço base e o timeout já configurados.
+/// Falha de rede, timeout e erro do servidor sobem como exceção; quem chama decide o fallback.
+/// </summary>
+public sealed class RegistryApiClient(HttpClient http) : IDisposable
+{
+    /// <summary>A versão Active, ou <c>null</c> se o item não existe no Registry.</summary>
+    public async Task<RegistryActiveVersion?> GetActiveAsync(RegistryItemKey key, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        using var response = await http.GetAsync(ActivePath(key), cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<RegistryActiveVersion>(RegistryContent.Options, cancellationToken);
+    }
+
+    public void Dispose() => http.Dispose();
+
+    // Caminho relativo: um prefixo no endereço base (com barra no fim) é preservado.
+    private static string ActivePath(RegistryItemKey key) =>
+        $"registry/items/{Uri.EscapeDataString(key.Kind)}/{Uri.EscapeDataString(key.Key)}/active";
+}

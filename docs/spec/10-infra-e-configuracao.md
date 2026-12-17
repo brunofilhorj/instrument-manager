@@ -56,3 +56,15 @@ Decidido na API e nos eventos do Registry (T-12):
 - **EventId** é o UUID v5 do id da versão: cada versão ativa uma vez só, então o id não se repete.
 - **Outbox própria** na tabela `admin_outbox` (mesma forma da `outbox` do Master, com prefixo porque no compose os hosts usam o mesmo banco). Com `Admin:Kafka:Enabled` falso, os eventos vão para o log.
 - **Job de vigência.** A cada 30 segundos, ativa as versões Approved cujo `effective_from` já passou, em ordem de vigência. A ativação trava a versão, então duas instâncias não ativam a mesma versão duas vezes.
+
+### Cliente do Registry (Fase 1)
+
+Decidido na implementação do `InstrumentManager.Registry.Client` (T-13):
+
+- **Carga na subida, antes do host seguir.** Cada item é lido em cascata: Registry (`/registry/items/{kind}/{key}/active`, com timeout de 5 segundos por chamada) → última versão carregada → padrão do código. Conteúdo que o Domain recusa conta como indisponível e passa ao degrau seguinte.
+- **Última carregada em disco local.** Toda versão vinda do Registry, pela API ou por evento, é gravada num JSON por item (`<Kind>.<Key>.json`) no diretório configurado do host, por escrita em arquivo temporário e troca. Falha de disco é aviso no log, não derruba o host.
+- **Reload pelo conteúdo do evento.** O `source.registered` e o `policy.changed` já trazem a configuração completa e o número da versão; o cliente aplica o conteúdo sem chamar a API. Versão menor que a em uso é ignorada (e a mesma versão só troca a origem de cópia local para Registry), o que também deduplica reentregas. Evento com conteúdo inválido falha no handler e vai para a DLQ; o valor em uso fica.
+- **Um grupo de consumo por instância.** Cada instância consome o `im.admin.v1` com um grupo próprio (`<prefixo>.<uuid>`), criado a cada subida: todas recebem todas as mudanças, e o grupo novo lê o tópico compactado desde o início, descartando pela versão o que já está em uso.
+- **Retentativa enquanto no fallback.** Item na cópia local ou no padrão do código volta a consultar o Registry a cada minuto (configurável), para não depender da próxima mudança publicada.
+- **Métrica da origem.** `im.registry.config_origin` (valor 1, atributos `kind`, `key` e `origin`), base do alerta de padrão do código em uso.
+

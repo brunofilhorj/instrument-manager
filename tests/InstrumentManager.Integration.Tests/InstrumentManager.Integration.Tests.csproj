@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\src\InstrumentManager.Query.Api\InstrumentManager.Query.Api.csproj" />
     <ProjectReference Include="..\..\src\InstrumentManager.Messaging\InstrumentManager.Messaging.csproj" />
     <ProjectReference Include="..\..\src\InstrumentManager.Admin.Api\InstrumentManager.Admin.Api.csproj" />
+    <ProjectReference Include="..\..\src\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
   </ItemGroup>
 
 </Project>

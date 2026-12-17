@@ -216,7 +216,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-13 — Registry.Client
+- [x] T-13 — Registry.Client
 
 **Objetivo:** Hosts leem a configuração ativa com fallback seguro.
 
