@@ -280,7 +280,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-17 — Shadow no Master
+- [x] T-17 — Shadow no Master
 
 **Objetivo:** Comparar uma fonte sem afetar o cadastro.
 

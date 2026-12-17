@@ -17,11 +17,19 @@ public sealed class MasterWriteSchemaTests(PostgresFixture postgres)
         Assert.True(await TableExistsAsync(connection, "instrument"));
         Assert.True(await TableExistsAsync(connection, "security"));
         Assert.True(await TableExistsAsync(connection, "claim"));
+        Assert.True(await TableExistsAsync(connection, "shadow_divergence"));
         Assert.True(await TableExistsAsync(connection, "resolved_field"));
         Assert.True(await TableExistsAsync(connection, "outbox"));
 
         var instrumentId = await InsertInstrumentAsync(connection);
         var claimId = await InsertClaimAsync(connection, instrumentId);
+        await using (var mode = new NpgsqlCommand(
+            "SELECT mode FROM claim WHERE claim_id = @claim_id",
+            connection))
+        {
+            mode.Parameters.AddWithValue("claim_id", claimId);
+            Assert.Equal("Active", await mode.ExecuteScalarAsync());
+        }
 
         var update = await Assert.ThrowsAsync<PostgresException>(() =>
             ExecuteAsync(connection, "UPDATE claim SET path = 'name' WHERE claim_id = @claim_id", claimId));

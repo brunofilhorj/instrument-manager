@@ -28,6 +28,7 @@ public static class MasterSchema
             (MasterMigrationV004.Version, MasterMigrationV004.Name, MasterMigrationV004.Up),
             (MasterMigrationV005.Version, MasterMigrationV005.Name, MasterMigrationV005.Up),
             (MasterMigrationV006.Version, MasterMigrationV006.Name, MasterMigrationV006.Up),
+            (MasterMigrationV007.Version, MasterMigrationV007.Name, MasterMigrationV007.Up),
         ];
 
         foreach (var migration in migrations)

@@ -2,7 +2,7 @@
 
 Eventos, DTOs e schemas compartilhados. O envelope é o mesmo em todos os tópicos. O consumidor externo referencia só este projeto.
 
-A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md): `RawReceived`, `RawStored`, `InstrumentCandidate`, `InstrumentCreated`, `InstrumentUpdated`, `InstrumentStatusChanged`, `DqConflictDetected` e `DqResolved`. A Fase 1 acrescenta `InstrumentState`, o registro completo do instrumento (campos por caminho, aliases, `version`, `isPending` e `heldFields`). O Admin.Api publica no `im.admin.v1` o `SourceRegistered` (perfil de fonte ativado) e o `PolicyChanged` (política de campo, SLA de curadoria ou retenção ativada), com a configuração completa em JSON. Os nomes de fato ficam em `EventTypes` e os tópicos em `Topics`.
+A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md): `RawReceived`, `RawStored`, `InstrumentCandidate`, `InstrumentCreated`, `InstrumentUpdated`, `InstrumentStatusChanged`, `DqConflictDetected` e `DqResolved`. A Fase 1 acrescenta `InstrumentState`, o registro completo do instrumento (campos por caminho, aliases, `version`, `isPending` e `heldFields`), e `DqShadowDivergenceDetected`, que compara o resultado Active com o resultado incluindo Shadow sem alterar o cadastro. O evento Shadow leva `InstrumentId`, `Path`, `SourceId`, os valores Active e Shadow e o outcome resultante, no tópico `im.dq.v1`. O Admin.Api publica no `im.admin.v1` o `SourceRegistered` (perfil de fonte ativado) e o `PolicyChanged` (política de campo, SLA de curadoria ou retenção ativada), com a configuração completa em JSON. Os nomes de fato ficam em `EventTypes` e os tópicos em `Topics`.
 
 ## Quando usar
 

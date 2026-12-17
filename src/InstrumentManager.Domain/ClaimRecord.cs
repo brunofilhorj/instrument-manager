@@ -1,4 +1,5 @@
 using System.Text.Json;
+using InstrumentManager.Domain.Registry;
 
 namespace InstrumentManager.Domain;
 
@@ -14,7 +15,8 @@ public sealed record ClaimRecord(
     DateOnly? ValidFrom = null,
     DateOnly? ValidTo = null,
     bool Revoked = false,
-    string? UpstreamOrigin = null)
+    string? UpstreamOrigin = null,
+    SourceMode Mode = SourceMode.Active)
 {
     public Guid ClaimId
     {
