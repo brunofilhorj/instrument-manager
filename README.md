@@ -15,6 +15,7 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Contracts](src/InstrumentManager.Contracts/README.md) | Eventos e DTOs. É o que um consumidor referencia. |
 | [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
 | [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
+| [InstrumentManager.Messaging](src/InstrumentManager.Messaging/README.md) | Produtor e consumidor Kafka, retentativa e DLQ, compartilhados pelos hosts. |
 | [InstrumentManager.Landing](src/InstrumentManager.Landing/README.md) | Payload bruto imutável, para auditoria e replay. |
 | [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
@@ -64,6 +65,18 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 ### Subir tudo com docker compose
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê os payloads do Inoa que aparecem em `./data/inbox`.
+
+Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
+
+| Serviço | Endereço na máquina |
+| --- | --- |
+| Query API | `http://localhost:5181` |
+| PostgreSQL | `localhost:5433` |
+| Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
+| Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
+| Coletor OTLP | `localhost:4317` (gRPC) e `localhost:4318` (HTTP) |
+
+Fora a Query API, as portas ficam só na interface local da máquina.
 
 A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que o Git ignora. Crie uma vez, com um valor aleatório:
 
@@ -127,7 +140,15 @@ Para recalcular o consolidado a partir de um lote do Landing:
 ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master -- reproject --batch <batchId>
 ```
 
-O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md)). O Master marca cada item aplicado e apaga os já aplicados depois de `Master:CandidateInbox:RetentionDays` dias (padrão 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
+O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL (padrão) ou pelo tópico `im.instrument.candidate.v1` do Kafka, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md), e decisão 2 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md)). O transporte é `Normalizer:CandidateTransport` no Normalizer e `Master:CandidateTransport` no Master, os dois `Inbox` ou `Kafka` e iguais no mesmo ambiente; o compose usa `Kafka`. Pelo Kafka, o Master consome no grupo `im.master.candidate`, ignora `EventId` já aplicado e, depois das retentativas, desvia a mensagem que falha para `im.instrument.candidate.v1.dlq`. A conexão fica em `Normalizer:Kafka` e `Master:Kafka` (`BootstrapServers` e `SchemaRegistryUrl`). Com `Master:Kafka:Enabled`, a outbox do Master também publica no Kafka, em Avro. O Master marca cada item aplicado e apaga os já aplicados depois de `Master:CandidateInbox:RetentionDays` dias (padrão 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
+
+Mensagem que o consumidor não consegue processar, depois das retentativas, vai para `<tópico>.dlq` e não trava as seguintes. Corrigida a causa, o comando republica no tópico original o que ainda não voltou, com chave e cabeçalhos originais (rodar de novo não duplica):
+
+```bash
+docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.instrument.candidate.v1
+```
+
+Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
 
 Para o Landing ler payloads de um diretório, configure `Landing__InputDirectory`. Sem essa chave ele só grava o que for publicado na inbox de `raw.received`.
 

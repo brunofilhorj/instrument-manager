@@ -1,0 +1,93 @@
+{
+  "type": "record",
+  "name": "DqConflictDetectedEvent",
+  "namespace": "im.dq",
+  "doc": "Conflito de campo que pede curadoria.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string"
+    },
+    {
+      "name": "type",
+      "type": "string"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "subject",
+      "type": "string"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-micros"
+      }
+    },
+    {
+      "name": "correlationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "causationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "DqConflictDetected",
+        "fields": [
+          {
+            "name": "instrumentId",
+            "type": "string"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          },
+          {
+            "name": "claims",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "DisputedClaim",
+                "fields": [
+                  {
+                    "name": "claimId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "sourceId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "value",
+                    "type": "string",
+                    "doc": "JSON do valor."
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "reason",
+            "type": "string"
+          }
+        ]
+      }
+    }
+  ]
+}

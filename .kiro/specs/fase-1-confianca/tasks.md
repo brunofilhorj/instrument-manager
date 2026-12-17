@@ -21,7 +21,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Kafka e contratos Avro
 
-- [ ] T-01 — Kafka, Schema Registry e coletor OTLP no compose
+- [x] T-01 — Kafka, Schema Registry e coletor OTLP no compose
 
 **Objetivo:** Infra local da Fase 1 de pé, sem mudar os hosts.
 
@@ -37,7 +37,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Projeto Messaging: produtor, consumidor e DLQ
+- [x] T-02 — Projeto Messaging: produtor, consumidor e DLQ
 
 **Objetivo:** Infra Kafka reutilizável pelos hosts.
 
@@ -54,7 +54,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-03 — Schemas Avro e Confluent Schema Registry
+- [x] T-03 — Schemas Avro e Confluent Schema Registry
 
 **Objetivo:** Contratos públicos em Avro, registrados.
 
@@ -70,7 +70,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Teste de compatibilidade backward dos schemas
+- [x] T-04 — Teste de compatibilidade backward dos schemas
 
 **Objetivo:** Quebra de contrato falha antes do deploy.
 
@@ -85,7 +85,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-05 — Outbox publica no Kafka
+- [x] T-05 — Outbox publica no Kafka
 
 **Objetivo:** Eventos do Master chegam ao Kafka de verdade.
 
@@ -101,7 +101,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — Candidate pelo Kafka
+- [x] T-06 — Candidate pelo Kafka
 
 **Objetivo:** Normalizer e Master trocam o candidate por tópico, com a inbox ainda disponível.
 
@@ -117,7 +117,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-07 — Reprocessamento da DLQ
+- [x] T-07 — Reprocessamento da DLQ
 
 **Objetivo:** Mensagem envenenada não trava o fluxo e pode ser reprocessada.
 

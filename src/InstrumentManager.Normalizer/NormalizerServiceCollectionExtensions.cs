@@ -1,4 +1,5 @@
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Messaging;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Sources.Inoa;
@@ -28,16 +29,30 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IdentityResolver>();
         services.AddSingleton<CandidateChannel>();
-        if (TransportOf(configuration) == CandidateTransport.Memory)
-            services.AddSingleton<ICandidatePublisher>(provider => provider.GetRequiredService<CandidateChannel>());
-        else
-            services.AddSingleton<ICandidatePublisher, CandidateInboxPublisher>();
+        AddCandidatePublisher(services, configuration);
         services.AddSingleton<NormalizerInbox>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
         services.AddHostedService<NormalizerDatabaseInitializer>();
         services.AddHostedService<NormalizerWorker>();
         return services;
+    }
+
+    private static void AddCandidatePublisher(IServiceCollection services, IConfiguration configuration)
+    {
+        switch (TransportOf(configuration))
+        {
+            case CandidateTransport.Memory:
+                services.AddSingleton<ICandidatePublisher>(provider => provider.GetRequiredService<CandidateChannel>());
+                break;
+            case CandidateTransport.Kafka:
+                services.AddKafkaMessaging(KafkaOptions.From(configuration.GetSection("Normalizer:Kafka")));
+                services.AddSingleton<ICandidatePublisher, KafkaCandidatePublisher>();
+                break;
+            default:
+                services.AddSingleton<ICandidatePublisher, CandidateInboxPublisher>();
+                break;
+        }
     }
 
     private static CandidateTransport TransportOf(IConfiguration configuration)
@@ -50,6 +65,6 @@ public static class NormalizerServiceCollectionExtensions
                && Enum.IsDefined(transport)
             ? transport
             : throw new InvalidOperationException(
-                $"Normalizer:CandidateTransport '{configured}' inválido. Use Inbox ou Memory.");
+                $"Normalizer:CandidateTransport '{configured}' inválido. Use Inbox, Kafka ou Memory.");
     }
 }

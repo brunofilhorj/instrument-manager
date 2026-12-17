@@ -2,7 +2,7 @@
 
 Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox.
 
-Consome `instrument.candidate`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
+Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
 ## Quando usar
 

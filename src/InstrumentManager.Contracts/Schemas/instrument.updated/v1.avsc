@@ -1,0 +1,125 @@
+{
+  "type": "record",
+  "name": "InstrumentUpdatedEvent",
+  "namespace": "im.instrument",
+  "doc": "Campos consolidados que mudaram numa versão.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string"
+    },
+    {
+      "name": "type",
+      "type": "string"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "subject",
+      "type": "string"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-micros"
+      }
+    },
+    {
+      "name": "correlationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "causationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "InstrumentUpdated",
+        "fields": [
+          {
+            "name": "instrumentId",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "long"
+          },
+          {
+            "name": "recordedAt",
+            "type": {
+              "type": "long",
+              "logicalType": "timestamp-micros"
+            }
+          },
+          {
+            "name": "changes",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "FieldChange",
+                "fields": [
+                  {
+                    "name": "path",
+                    "type": "string"
+                  },
+                  {
+                    "name": "old",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "JSON do valor anterior."
+                  },
+                  {
+                    "name": "new",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "JSON do valor novo."
+                  },
+                  {
+                    "name": "outcome",
+                    "type": {
+                      "type": "enum",
+                      "name": "ResolutionOutcome",
+                      "symbols": [
+                        "Corroborated",
+                        "Resolved",
+                        "Overruled",
+                        "Pending",
+                        "Held",
+                        "Stale",
+                        "Manual"
+                      ]
+                    }
+                  },
+                  {
+                    "name": "winningSourceId",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -7,7 +7,7 @@
 3. **Chave de partição** é o InstrumentId, o que garante ordem por instrumento. Não há ordem global; consumidores usam `version` para ignorar eventos antigos.
 4. **Dois tópicos para o instrumento:** `im.instrument.events.v1` (mudanças, retenção de 14 dias) e `im.instrument.state.v1` (registro completo, compactado por chave) para snapshot e consumidores que entram depois.
 5. **Entrega ao menos uma vez** via outbox. Consumidores deduplicam por EventId.
-6. **Versionamento:** Schema Registry com compatibilidade backward. Campo novo é opcional. Quebra de contrato cria o tópico v2, com publicação dupla por um prazo combinado.
+6. **Versionamento:** Schema Registry com compatibilidade backward. Campo novo é opcional. Quebra de contrato cria o tópico v2, com publicação dupla por um prazo combinado. Os schemas Avro ficam em `Contracts/Schemas/<evento>/v<n>.avsc`; o subject é `<tópico>-value` e, num tópico com vários eventos, o schema registrado é a união dos records deles.
 7. **Mensagens pequenas.** Payload bruto acima de 1 MB usa claim check: o Connector grava em staging e envia a URI.
 
 ## Catálogo

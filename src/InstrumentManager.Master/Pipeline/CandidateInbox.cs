@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace InstrumentManager.Master.Pipeline;
 
@@ -8,6 +9,7 @@ namespace InstrumentManager.Master.Pipeline;
 /// Consome <c>instrument.candidate</c> da tabela <c>candidate_inbox</c>, gravada pelo Normalizer em outro processo.
 /// Cada item aplicado é marcado com <c>processed_at</c>; um item que falha fica para o ciclo seguinte
 /// sem travar os demais. <c>SKIP LOCKED</c> deixa mais de uma réplica do Master drenar ao mesmo tempo.
+/// Com o candidate pelo Kafka, a mesma tabela guarda o que já foi aplicado, para deduplicar por <c>EventId</c>.
 /// </summary>
 public sealed class CandidateInbox(
     NpgsqlDataSource dataSource,
@@ -33,6 +35,38 @@ public sealed class CandidateInbox(
         await MarkProcessedAsync(connection, transaction, processed, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new CandidateInboxDrain(processed.Count, pending.Count - processed.Count);
+    }
+
+    public async Task<bool> IsProcessedAsync(string eventId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM candidate_inbox WHERE event_id = @event_id AND processed_at IS NOT NULL)",
+            connection);
+        command.Parameters.AddWithValue("event_id", eventId);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
+    /// Registra como aplicado um candidate que chegou por outro transporte. A retenção da inbox apaga o registro depois.
+    /// </summary>
+    public async Task RecordProcessedAsync(EventEnvelope<InstrumentCandidate> candidate, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO candidate_inbox (event_id, correlation_id, subject, envelope, enqueued_at, processed_at)
+            VALUES (@event_id, @correlation_id, @subject, @envelope, @now, @now)
+            ON CONFLICT (event_id) DO UPDATE SET processed_at = EXCLUDED.processed_at
+            WHERE candidate_inbox.processed_at IS NULL
+            """,
+            connection);
+        command.Parameters.AddWithValue("event_id", candidate.EventId);
+        command.Parameters.AddWithValue("correlation_id", (object?)candidate.CorrelationId ?? DBNull.Value);
+        command.Parameters.AddWithValue("subject", candidate.Subject);
+        command.Parameters.Add(new NpgsqlParameter("envelope", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(candidate) });
+        command.Parameters.AddWithValue("now", time.GetUtcNow());
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private async Task<bool> TryApplyAsync(PendingCandidate item, CancellationToken cancellationToken)

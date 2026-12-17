@@ -30,6 +30,8 @@ public sealed record FieldChange(
     ResolutionOutcome Outcome, string WinningSourceId);
 ```
 
+No Kafka os eventos vão em Avro. Os schemas ficam em [`Schemas/<evento>/v<n>.avsc`](Schemas/), embutidos no assembly: cada um é o record do evento, com os campos do envelope e o record de dados em `data`. `JsonElement` vai como string com o JSON do valor, então o contrato em C# não muda. `EventSchemas` diz o schema de cada evento e de cada tópico (a união dos records quando o tópico carrega vários eventos), e `AvroEnvelope` converte o envelope para o record Avro e de volta.
+
 A chave de partição é o `InstrumentId`. `im.instrument.events.v1` leva a mudança. `im.instrument.state.v1` leva o registro completo, compactado por chave. Entrega ao menos uma vez: o consumidor deduplica por `EventId`.
 
 ```csharp
@@ -38,3 +40,13 @@ var updated = new EventEnvelope<InstrumentUpdated>(
     occurredAt, correlationId: batchId, causationId: null,
     new InstrumentUpdated(instrumentId, version, recordedAt, changes));
 ```
+
+## Evolução dos schemas
+
+Um schema publicado não muda. Mudança de contrato é um arquivo novo, `v<n+1>.avsc`, ao lado dos anteriores, e o `SchemaVersion` do envelope acompanha.
+
+- **Campo novo é opcional com default:** união com `null` e `"default": null`. Assim o leitor novo lê o que a versão anterior escreveu (compatibilidade backward).
+- **Não remova nem renomeie campo, não troque tipo e não acrescente campo obrigatório.** Isso é quebra.
+- **Quebra cria o tópico v2** (`im.<domínio>.v2`), com publicação dupla pelo prazo combinado, como diz o [`09-eventos.md`](../../docs/spec/09-eventos.md).
+
+O `SchemaCompatibilityTests` (em `tests/InstrumentManager.Contracts.Tests`) lê todas as versões de cada evento e falha se uma versão nova não lê o que uma anterior escreveu. O Schema Registry repete a verificação (`BACKWARD` por subject) no registro, mas o teste pega a quebra antes do deploy.

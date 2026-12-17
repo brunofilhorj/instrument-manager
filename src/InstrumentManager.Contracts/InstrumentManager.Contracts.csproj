@@ -8,6 +8,11 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Policy\field-policy.v1.json" LogicalName="InstrumentManager.Contracts.Policy.field-policy.v1.json" />
+    <EmbeddedResource Include="Schemas\**\*.avsc" LogicalName="Schemas/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Apache.Avro" Version="1.12.2" />
   </ItemGroup>
 
 </Project>
