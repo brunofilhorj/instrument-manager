@@ -167,7 +167,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Registry
 
-- [ ] T-10 — Tipos do Registry e decisão de escopo no Domain
+- [x] T-10 — Tipos do Registry e decisão de escopo no Domain
 
 **Objetivo:** Modelo puro da configuração.
 

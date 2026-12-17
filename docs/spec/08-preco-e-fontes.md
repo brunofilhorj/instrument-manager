@@ -55,4 +55,6 @@ Para dados cadastrais, a survivorship já trata conflito (Held, Pending e curado
 | Landing | Retenção e amostragem por fonte. |
 | Operação | Desligar uma fonte ou um alvo de imediato, com auditoria. Simular uma política nova sobre o histórico antes de ativar. |
 
+Precedência dos alvos (`ScopeDecider`): vale o alvo mais específico que cobre o claim. Primeiro o prefixo de caminho mais longo (casado por segmento: `issuer` cobre `issuer.cnpj`, não `issuerName`; sem prefixo vale o registro inteiro), depois o alvo que cita a classe sobre o que vale para todas. Empate fica com o modo mais restritivo (Off, depois Shadow). Sem alvo que cubra, Off.
+
 O Normalizer descarta o que está fora do escopo (contado em métrica), mas o dado bruto fica no Landing, então ligar um alvo depois vale também para o histórico. Uma fonte nova começa em Shadow, é comparada com as demais e passa a Active por alvo. Exemplo: a Nelogica tem o cadastro em Off. Se o Inoa vier sem o CNPJ do emissor, liga-se só esse campo em Shadow, compara-se e ativa-se.
