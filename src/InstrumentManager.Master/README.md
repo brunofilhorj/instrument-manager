@@ -38,6 +38,14 @@ if (result.Next is not null && result.Outcome is not ResolutionOutcome.Held and 
 
 `ValidFrom`/`ValidTo` dizem quando o valor vale no mercado. `RecordedAt` diz quando o sistema soube. `Held` e `Pending` não entram no evento de atualização do valor publicado.
 
+## Configuração do Registry
+
+A política de campo (`FieldPolicySet`) e a retenção (`RetentionPolicy`) vêm do Registry pelo `InstrumentManager.Registry.Client` (decisão 11 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)). A seção é `Master:Registry`: `BaseAddress` (o Admin.Api) e `LocalCopyDirectory` (cópia da última versão carregada); opcionais `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix`. Sem `BaseAddress`, o Registry fica desligado e valem os padrões do código, os mesmos da Fase 0: a semente `field-policy.v1.json` e a inbox de 7 dias. Com o Kafka em uso no host (`Master:Kafka:Enabled` ou `Master:CandidateTransport=Kafka`), as versões novas chegam pelo `im.admin.v1`; sem ele, o host fica com o que carregou na subida.
+
+O `CandidateApplier` lê a política uma vez por candidate, e a limpeza da `candidate_inbox` lê `RetentionPolicy.CandidateInboxDays` a cada rodada (zero guarda tudo). O `reproject` faz a mesma cascata numa carga só e informa a origem e a versão da política usada.
+
+Uma versão nova da política de campo recalcula o cadastro a partir dos claims gravados (`FieldPolicyRecalculationWorker`, acordado pelo gancho do Registry.Client): só as classes e caminhos que a versão mudou, em lotes retomáveis pela tabela `field_policy_recalculation`, e só campo com resultado diferente publica evento. O desenho está em [`docs/spec/10-infra-e-configuracao.md`](../../docs/spec/10-infra-e-configuracao.md) (Recálculo por mudança de política).
+
 ## Modelo de leitura
 
 Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando o candidato grava claim ou muda campo. Um alias novo sem claim novo aparece na próxima aplicação.

@@ -1,0 +1,56 @@
+@InstrumentManager.Admin.Api_HostAddress = http://localhost:5191
+
+# Fluxo propor → enviar → aprovar de uma mudança de modo: os FIIs do Inoa passam a Shadow.
+# Quem aprova precisa ser outra pessoa (quatro olhos). Até a T-27, autor e revisor vão no corpo.
+
+### Itens do Registry e a versão Active de cada um
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items
+Accept: application/json
+
+### Perfil vigente do Inoa
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/SourceProfile/inoa/active
+Accept: application/json
+
+### 1. Propor (Draft). Sem effectiveFrom, ativa na aprovação.
+# @name propose
+POST {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/SourceProfile/inoa/versions
+Content-Type: application/json
+
+{
+  "author": "alice",
+  "reason": "Observar FIIs do Inoa antes de valer.",
+  "content": {
+    "sourceId": "inoa",
+    "canCreateInstruments": true,
+    "targets": [
+      { "kinds": ["Equity", "Unit", "BDR", "ETF", "CDB"], "pathPrefixes": [], "mode": "Active" },
+      { "kinds": ["FII"], "pathPrefixes": [], "mode": "Shadow" }
+    ]
+  }
+}
+
+### 2. Enviar para aprovação (PendingApproval)
+POST {{InstrumentManager.Admin.Api_HostAddress}}/registry/versions/{{propose.response.body.versionId}}/submit
+Content-Type: application/json
+
+{ "actor": "alice" }
+
+### 3. Aprovar por outra pessoa (Active; emite source.registered no im.admin.v1)
+POST {{InstrumentManager.Admin.Api_HostAddress}}/registry/versions/{{propose.response.body.versionId}}/approve
+Content-Type: application/json
+
+{ "reviewer": "bob", "reason": "Revisado com a curadoria." }
+
+### Alternativa ao passo 3: rejeitar, com motivo
+POST {{InstrumentManager.Admin.Api_HostAddress}}/registry/versions/{{propose.response.body.versionId}}/reject
+Content-Type: application/json
+
+{ "reviewer": "bob", "reason": "Esperar o fechamento do mês." }
+
+### Versões e trilha de auditoria do item
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/SourceProfile/inoa/versions
+Accept: application/json
+
+###
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/SourceProfile/inoa/audit
+Accept: application/json

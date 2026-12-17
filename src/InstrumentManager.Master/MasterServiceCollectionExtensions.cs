@@ -1,9 +1,11 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Messaging;
+using InstrumentManager.Registry.Client;
 using Npgsql;
 
 namespace InstrumentManager.Master;
@@ -11,6 +13,9 @@ namespace InstrumentManager.Master;
 public static class MasterServiceCollectionExtensions
 {
     public const string CandidateConsumerGroup = "im.master.candidate";
+
+    /// <summary>Seção do Registry no Master. Sem <c>BaseAddress</c>, valem os padrões do código, como na Fase 0.</summary>
+    public const string RegistrySection = "Master:Registry";
 
     public static IServiceCollection AddMaster(this IServiceCollection services, IConfiguration configuration)
     {
@@ -22,14 +27,13 @@ public static class MasterServiceCollectionExtensions
             throw new InvalidOperationException("Connection string 'Master' ausente.");
 
         services.AddSingleton(TimeProvider.System);
+        AddRegistry(services, configuration);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<ISurvivorshipEngine, SurvivorshipEngine>();
-        services.AddSingleton(_ => SeededFieldPolicy.Load());
         services.AddSingleton<InstrumentReadProjector>();
         services.AddSingleton<InstrumentStateReader>();
         services.AddSingleton<CandidateApplier>();
         services.AddSingleton<CandidateInbox>();
-        services.AddSingleton(CandidateInboxRetention.From(configuration));
         services.AddSingleton<CandidateInboxCleaner>();
         AddOutboxPublisher(services, configuration);
         services.AddSingleton<OutboxDispatcher>();
@@ -37,8 +41,53 @@ public static class MasterServiceCollectionExtensions
         AddCandidateTransport(services, configuration);
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<CandidateInboxRetentionWorker>();
+        AddFieldPolicyRecalculation(services);
         return services;
     }
+
+    /// <summary>
+    /// Recálculo por mudança da política de campo (decisão 14): o Registry.Client avisa pelo
+    /// <see cref="IRegistryConfigObserver{T}"/>, sem um segundo consumidor do <c>im.admin.v1</c>.
+    /// Com o Registry desligado não há versão, e o worker não tem o que fazer.
+    /// </summary>
+    private static void AddFieldPolicyRecalculation(IServiceCollection services)
+    {
+        services.AddSingleton<FieldPolicyChangeSignal>();
+        services.AddSingleton<IRegistryConfigObserver<FieldPolicySet>>(
+            provider => provider.GetRequiredService<FieldPolicyChangeSignal>());
+        services.AddSingleton<FieldPolicyRecalculationStore>();
+        services.AddSingleton<FieldPolicyRecalculator>();
+        services.AddHostedService<FieldPolicyRecalculationWorker>();
+    }
+
+    /// <summary>
+    /// Política de campo e retenção vêm do Registry (decisão 11 do design da Fase 1). Registrado antes dos outros
+    /// serviços de fundo: a carga da subida termina antes de o Master aplicar o primeiro candidate.
+    /// Com o Kafka em uso no host, as versões novas chegam pelo <c>im.admin.v1</c>.
+    /// </summary>
+    private static void AddRegistry(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
+        if (options is null)
+        {
+            services
+                .AddRegistryCodeDefault(RegistryItems.FieldPolicySet)
+                .AddRegistryCodeDefault(RegistryItems.RetentionPolicy);
+            return;
+        }
+
+        services
+            .AddRegistryClient(options, UsesKafka(configuration) ? MasterKafka(configuration) : null)
+            .AddRegistryConfig(RegistryItems.FieldPolicySet)
+            .AddRegistryConfig(RegistryItems.RetentionPolicy);
+    }
+
+    private static bool UsesKafka(IConfiguration configuration) =>
+        CandidateTransportOf(configuration) == MasterCandidateTransport.Kafka
+        || configuration.GetValue<bool>("Master:Kafka:Enabled");
+
+    private static KafkaOptions MasterKafka(IConfiguration configuration) =>
+        KafkaOptions.From(configuration.GetSection("Master:Kafka"));
 
     /// <summary>
     /// O Master lê o candidate da <c>candidate_inbox</c> (padrão) ou do Kafka, conforme <c>Master:CandidateTransport</c>.
@@ -51,7 +100,7 @@ public static class MasterServiceCollectionExtensions
             return;
         }
 
-        services.AddKafkaMessaging(KafkaOptions.From(configuration.GetSection("Master:Kafka")));
+        services.AddKafkaMessaging(MasterKafka(configuration));
         services.AddKafkaConsumer<InstrumentCandidate, KafkaCandidateHandler>(new KafkaConsumerOptions
         {
             Topic = Topics.InstrumentCandidate,
@@ -83,7 +132,7 @@ public static class MasterServiceCollectionExtensions
             return;
         }
 
-        services.AddKafkaMessaging(KafkaOptions.From(configuration.GetSection("Master:Kafka")));
+        services.AddKafkaMessaging(MasterKafka(configuration));
         services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
     }
 }

@@ -36,7 +36,10 @@ public sealed class ReprojectCommandTests(PostgresFixture postgres) : IDisposabl
             new RawBatch(batchId, "inoa", InoaFormats.Json, stored.Hash, stored.ObjectUri, stored.Size, recordedAt),
             CancellationToken.None);
 
-        var reprojector = ReprojectCommand.Create(Configuration());
+        var configuration = Configuration();
+        var reprojector = ReprojectCommand.Create(
+            configuration,
+            await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None));
         var first = await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
         var instrumentId = Assert.Single(first.InstrumentIds);
         var resolved = await CountAsync(instrumentId, "resolved_field", "instrument_id");

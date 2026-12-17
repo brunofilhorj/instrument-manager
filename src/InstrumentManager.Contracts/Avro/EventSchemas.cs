@@ -18,6 +18,8 @@ public static class EventSchemas
         [EventTypes.InstrumentState] = typeof(InstrumentState),
         [EventTypes.DqConflictDetected] = typeof(DqConflictDetected),
         [EventTypes.DqResolved] = typeof(DqResolved),
+        [EventTypes.SourceRegistered] = typeof(SourceRegistered),
+        [EventTypes.PolicyChanged] = typeof(PolicyChanged),
     };
 
     private static readonly IReadOnlyDictionary<string, string[]> EventsByTopic = new Dictionary<string, string[]>
@@ -27,6 +29,7 @@ public static class EventSchemas
             [EventTypes.InstrumentCreated, EventTypes.InstrumentUpdated, EventTypes.InstrumentStatusChanged],
         [Topics.InstrumentState] = [EventTypes.InstrumentState],
         [Topics.Dq] = [EventTypes.DqConflictDetected, EventTypes.DqResolved],
+        [Topics.Admin] = [EventTypes.SourceRegistered, EventTypes.PolicyChanged],
     };
 
     private static readonly Lazy<IReadOnlyList<EventSchema>> All = new(

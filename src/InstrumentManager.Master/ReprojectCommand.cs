@@ -1,9 +1,12 @@
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Registry.Client;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace InstrumentManager.Master;
@@ -30,7 +33,8 @@ public static class ReprojectCommand
         --instrument   Instrumento já correlacionado. Os lotes saem do correlation_id da outbox.
         --help         Mostra este texto.
 
-        Configuração: ConnectionStrings:Master e Master:StoragePath.
+        Configuração: ConnectionStrings:Master, Master:StoragePath e, opcional, Master:Registry
+        (a política de campo vem do Registry; sem ele, vale a semente do código).
         """;
 
     public static async Task<int> ExecuteAsync(
@@ -79,7 +83,9 @@ public static class ReprojectCommand
             return 1;
         }
 
-        var reprojector = Create(configuration);
+        var policy = await LoadFieldPolicyAsync(configuration, cancellationToken);
+        Console.WriteLine($"Política de campo: {policy.Origin}, versão {policy.Version?.ToString() ?? "-"}.");
+        var reprojector = Create(configuration, policy);
         var result = batchId is null
             ? await reprojector.ReplayInstrumentAsync(instrumentId!.Value, cancellationToken)
             : await reprojector.ReplayBatchAsync(batchId, instrumentId, cancellationToken);
@@ -89,8 +95,11 @@ public static class ReprojectCommand
         return 0;
     }
 
-    public static Reprojector Create(IConfiguration configuration)
+    /// <summary>Reprojetor com a política de campo informada (a do Registry, ou o padrão do código nos testes).</summary>
+    public static Reprojector Create(IConfiguration configuration, IRegistryConfig<FieldPolicySet> policy)
     {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(policy);
         var connectionString = configuration.GetConnectionString("Master");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Master' ausente.");
@@ -109,10 +118,32 @@ public static class ReprojectCommand
             new CandidateApplier(
                 dataSource,
                 new SurvivorshipEngine(),
-                SeededFieldPolicy.Load(),
+                policy,
                 new InstrumentReadProjector(),
                 new InstrumentStateReader(),
                 time),
             time);
+    }
+
+    /// <summary>
+    /// Mesma cascata do host (Registry → cópia local → padrão do código), numa carga só: o comando não fica
+    /// esperando mudanças. Sem <c>Master:Registry</c>, vale a semente do código.
+    /// </summary>
+    public static async Task<IRegistryConfig<FieldPolicySet>> LoadFieldPolicyAsync(
+        IConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var options = RegistryClientOptions.From(configuration.GetSection(MasterServiceCollectionExtensions.RegistrySection));
+        if (options is null)
+            return new CodeDefaultRegistryConfig<FieldPolicySet>(RegistryItems.FieldPolicySet);
+
+        var policy = new RegistryConfig<FieldPolicySet>(
+            RegistryItems.FieldPolicySet,
+            RegistryApiClient.For(options),
+            new RegistryLocalCopy(options.LocalCopyDirectory, NullLogger<RegistryLocalCopy>.Instance),
+            NullLogger<RegistryConfig<FieldPolicySet>>.Instance);
+        await policy.LoadAsync(cancellationToken);
+        return policy;
     }
 }

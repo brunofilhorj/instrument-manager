@@ -36,3 +36,54 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | Throttle de preço | Registry | Por tipo de instrumento. |
 
 Regras: configuração versionada, com auditoria e aprovação, e vigência futura opcional. Uma mudança de política emite `policy.changed` e dispara recálculo em lote. Os padrões seguros no código valem se o Registry estiver indisponível.
+
+### Persistência do Registry (Fase 1)
+
+Decidido na implementação do Admin.Api (`.kiro/specs/fase-1-confianca`, T-11):
+
+- **Itens e chaves.** Um item por tipo e chave. O `SourceProfile` usa o `SourceId` como chave, e o conteúdo precisa trazer o mesmo `sourceId`. `FieldPolicySet`, `CurationSla` e `RetentionPolicy` têm um item só, com a chave `default`.
+- **Todo tipo passa por aprovação.** O requisito exige quatro olhos para política de campo e modo de fonte; para não ter dois fluxos, todas as versões seguem `Draft → PendingApproval → Approved → Active → Superseded` (ou `Rejected`).
+- **Quatro olhos na revisão inteira.** Quem propôs não aprova nem rejeita. A comparação ignora caixa e espaços, na API e na constraint `ck_registry_version_four_eyes`. A rejeição exige motivo.
+- **Uma Active por item**, garantida por índice único parcial. Ativar trava o item e passa a Active anterior para Superseded na mesma transação.
+- **Conteúdo validado pelo Domain.** Uma versão só é gravada se o JSON desserializar no tipo do Domain (que valida as próprias invariantes), para que os hosts nunca recebam configuração que não conseguem carregar.
+- **Carga inicial.** Na subida, cada item que ainda não existe ganha a versão 1 Active com os padrões do código (`RegistryDefaults`), autor `system:registry-defaults`, sem aprovador. Item existente não é recarregado, mesmo que o padrão do código mude.
+
+Decidido na API e nos eventos do Registry (T-12):
+
+- **Rotas.** `/registry/items` lista os itens com o número da Active; o item é endereçado por tipo e chave (`/registry/items/{kind}/{key}/versions`, `/active`, `/audit`), e a versão pelo id (`/registry/versions/{id}`, `/submit`, `/approve`, `/reject`). Propor é `POST` em `/registry/items/{kind}/{key}/versions`. Até a autenticação (T-27), autor e revisor vêm no corpo. Erros saem em `ProblemDetails` com o código estável em `code`: entrada inválida 400, versão inexistente 404, quatro olhos 403, transição fora de hora 409.
+- **Um evento por ativação, na mesma transação.** Toda versão que vira Active (na aprovação, pelo job de vigência ou na carga inicial) grava o evento na `admin_outbox` junto com a mudança. Perfil de fonte emite `source.registered`; `FieldPolicySet`, `CurationSla` e `RetentionPolicy` emitem `policy.changed`. O payload traz a configuração completa e o número da versão, para o consumidor não precisar chamar a API. Rejeição não emite nada.
+- **Chave no `im.admin.v1`.** `SourceId` para perfil de fonte e o caminho `<Kind>/<Key>` para política (por exemplo, `FieldPolicySet/default`). Com o tópico compactado, ele guarda a versão vigente de cada item, inclusive a da carga inicial.
+- **EventId** é o UUID v5 do id da versão: cada versão ativa uma vez só, então o id não se repete.
+- **Outbox própria** na tabela `admin_outbox` (mesma forma da `outbox` do Master, com prefixo porque no compose os hosts usam o mesmo banco). Com `Admin:Kafka:Enabled` falso, os eventos vão para o log.
+- **Job de vigência.** A cada 30 segundos, ativa as versões Approved cujo `effective_from` já passou, em ordem de vigência. A ativação trava a versão, então duas instâncias não ativam a mesma versão duas vezes.
+
+### Cliente do Registry (Fase 1)
+
+Decidido na implementação do `InstrumentManager.Registry.Client` (T-13):
+
+- **Carga na subida, antes do host seguir.** Cada item é lido em cascata: Registry (`/registry/items/{kind}/{key}/active`, com timeout de 5 segundos por chamada) → última versão carregada → padrão do código. Conteúdo que o Domain recusa conta como indisponível e passa ao degrau seguinte.
+- **Última carregada em disco local.** Toda versão vinda do Registry, pela API ou por evento, é gravada num JSON por item (`<Kind>.<Key>.json`) no diretório configurado do host, por escrita em arquivo temporário e troca. Falha de disco é aviso no log, não derruba o host.
+- **Reload pelo conteúdo do evento.** O `source.registered` e o `policy.changed` já trazem a configuração completa e o número da versão; o cliente aplica o conteúdo sem chamar a API. Versão menor que a em uso é ignorada (e a mesma versão só troca a origem de cópia local para Registry), o que também deduplica reentregas. Evento com conteúdo inválido falha no handler e vai para a DLQ; o valor em uso fica.
+- **Um grupo de consumo por instância.** Cada instância consome o `im.admin.v1` com um grupo próprio (`<prefixo>.<uuid>`), criado a cada subida: todas recebem todas as mudanças, e o grupo novo lê o tópico compactado desde o início, descartando pela versão o que já está em uso.
+- **Retentativa enquanto no fallback.** Item na cópia local ou no padrão do código volta a consultar o Registry a cada minuto (configurável), para não depender da próxima mudança publicada.
+- **Métrica da origem.** `im.registry.config_origin` (valor 1, atributos `kind`, `key` e `origin`), base do alerta de padrão do código em uso.
+
+Decidido na ligação dos hosts (T-14):
+
+- **Seção por host.** `Master:Registry` e `Normalizer:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
+- **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0, dos testes e do compose enquanto o Admin.Api não sobe nele. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
+- **Reload só com Kafka no host.** O Master consome o `im.admin.v1` quando já usa o Kafka (`Master:Kafka:Enabled` ou candidate pelo Kafka), e o Normalizer quando o candidate vai pelo Kafka. Sem Kafka, o host fica com a versão da subida.
+- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox`). Normalizer: o perfil do Inoa; o perfil da Nelogica entra quando o Normalizer passar a processá-la, com o padrão definido pelo host. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
+- **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.
+
+### Recálculo por mudança de política (Fase 1)
+
+Decidido na implementação do recálculo no Master (T-15, decisão 14 do design da Fase 1):
+
+- **Gancho no Registry.Client, não um segundo consumidor.** O host registra um `IRegistryConfigObserver<T>`, avisado quando o item passa a usar outra versão (carga da subida, retentativa ou evento), já com `Current` trocado. O Master registra um para `FieldPolicySet` que só acorda o `FieldPolicyRecalculationWorker`; o `im.admin.v1` continua com um consumidor só, o do Registry.Client. Observador que falha é erro no log e não desfaz a troca.
+- **O que recalcular é puro.** `FieldPolicyDiff.Between(base, nova)` (Domain) devolve, por classe da política nova, todos os caminhos (classe nova, ordem de fontes ou `defaults` mudados) ou só os caminhos cuja política ou grupo mudou, com o grupo inteiro. Classe que saiu da política não é recalculada.
+- **Retomável e um por vez.** Tabela `field_policy_recalculation` (versão, política, base, status `Running`/`Completed`/`Superseded`, último `instrument_id`). Os instrumentos das classes afetadas que têm claim num caminho afetado são lidos em lotes de 100 pela ordem do id, e o cursor é gravado a cada lote; a subida retoma de onde parou. Só um `Running` por vez.
+- **A base é a última política aplicada por inteiro.** A versão nova herda a base do recálculo em andamento, que passa a `Superseded`; sem ele, a política do último `Completed`; sem nenhum, o padrão do código (com que o Master resolvia antes do Registry). Versão menor ou igual a uma já pedida é ignorada, para uma réplica atrasada não rebaixar o recálculo.
+- **Só a versão em uso.** O recálculo roda com a política gravada na linha e só enquanto ela é a versão em uso no host; com o Registry desligado (padrão do código, sem versão) não há recálculo.
+- **Mesma transação do candidate.** Cada instrumento é recalculado pelo `CandidateApplier` numa transação, a partir dos claims gravados, sem claim novo: só campo com resultado diferente grava `ResolvedField` e evento. Os eventos levam `causation_id` `FieldPolicySet/default@<versão>` e `correlation_id` nulo, porque o `correlation_id` da outbox é o lote do Landing que o `reproject --instrument` relê.
+

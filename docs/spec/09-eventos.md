@@ -34,7 +34,7 @@
 | `facet.analytics.updated` | Enrichers | im.facet.analytics.v1; InstrumentId | Query, Distribution | Faceta, versão, payload, AsOf |
 | `facet.related-products.updated` | RelatedProducts | im.facet.related-products.v1 (compactado); InstrumentId | Query, Distribution | Produtos ativos por tipo (sistema, id, papel, estado, resumo de atributos) e version |
 | `related-product.received` | Normalizer | im.related-products.received.v1 (interno); System:ProductId | RelatedProducts | Evento ou snapshot com as pernas já resolvidas |
-| `source.registered`, `policy.changed` | Admin.Api | im.admin.v1; SourceId ou caminho | Connectors, Master | Política nova; dispara recálculo |
+| `source.registered`, `policy.changed` | Admin.Api | im.admin.v1 (compactado); SourceId (perfil de fonte) ou `<Kind>/<Key>` (política) | Connectors, Master, hosts com Registry.Client | Configuração ativada completa e número da versão; `policy.changed` de `FieldPolicySet` dispara recálculo |
 | `RelatedProductEvent`, `RelatedProductSnapshot` | Sistemas de origem (entram por qualquer IInstrumentSource) | im.related-products.inbound.v1 (Avro) ou outro transporte com mapeador; System:ProductId | RelatedProducts | Veja o contrato de entrada abaixo |
 
 ## Contratos em C#

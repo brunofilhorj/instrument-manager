@@ -167,7 +167,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Registry
 
-- [ ] T-10 — Tipos do Registry e decisão de escopo no Domain
+- [x] T-10 — Tipos do Registry e decisão de escopo no Domain
 
 **Objetivo:** Modelo puro da configuração.
 
@@ -183,7 +183,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — Admin.Api: persistência versionada e quatro olhos
+- [x] T-11 — Admin.Api: persistência versionada e quatro olhos
 
 **Objetivo:** Guardar configuração com versão, aprovação e auditoria.
 
@@ -200,7 +200,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Admin.Api: endpoints, vigência e eventos
+- [x] T-12 — Admin.Api: endpoints, vigência e eventos
 
 **Objetivo:** Registry operável por API e notificando os hosts.
 
@@ -216,7 +216,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-13 — Registry.Client
+- [x] T-13 — Registry.Client
 
 **Objetivo:** Hosts leem a configuração ativa com fallback seguro.
 
@@ -231,7 +231,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-14 — Política e retenção vindas do Registry nos hosts
+- [x] T-14 — Política e retenção vindas do Registry nos hosts
 
 **Objetivo:** Master e Normalizer deixam a semente fixa.
 
@@ -247,7 +247,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-15 — Recálculo por mudança de política
+- [x] T-15 — Recálculo por mudança de política
 
 **Objetivo:** Mudar a política reflete no cadastro sem reingestão.
 

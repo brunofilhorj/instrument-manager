@@ -1,10 +1,12 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Persistence;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using Npgsql;
 
@@ -12,9 +14,9 @@ namespace InstrumentManager.Integration.Tests;
 
 /// <summary>
 /// Prepara instrumentos como o Normalizer deixaria (linha + aliases) e aplica candidatos pelo Master real,
-/// para que a projeção de leitura saia do mesmo caminho da produção.
+/// para que a projeção de leitura saia do mesmo caminho da produção. Sem política informada, vale a semente.
 /// </summary>
-internal sealed class MasterTestBed(string connectionString)
+internal sealed class MasterTestBed(string connectionString, IRegistryConfig<FieldPolicySet>? policy = null)
 {
     public const string Inoa = "inoa";
 
@@ -99,7 +101,7 @@ internal sealed class MasterTestBed(string connectionString)
         new(
             NpgsqlDataSource.Create(connectionString),
             new SurvivorshipEngine(),
-            SeededFieldPolicy.Load(),
+            policy ?? RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));

@@ -202,7 +202,7 @@ public sealed class CandidateInboxTests(PostgresFixture postgres) : IAsyncLifeti
         _normalizer.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None);
 
     private CandidateInboxCleaner Cleaner(int days, DateTimeOffset now) =>
-        new(NpgsqlDataSource.Create(_connectionString), new CandidateInboxRetention(days), new FixedTime(now));
+        new(NpgsqlDataSource.Create(_connectionString), RegistryConfigs.CandidateInboxRetention(days), new FixedTime(now));
 
     private async Task LandAsync(string batchId, string sourceId, string fileName)
     {
