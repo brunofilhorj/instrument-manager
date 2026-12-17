@@ -247,7 +247,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-15 — Recálculo por mudança de política
+- [x] T-15 — Recálculo por mudança de política
 
 **Objetivo:** Mudar a política reflete no cadastro sem reingestão.
 

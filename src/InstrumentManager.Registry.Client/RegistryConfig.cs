@@ -5,7 +5,8 @@ namespace InstrumentManager.Registry.Client;
 /// <summary>
 /// Configuração de um item com fallback em cascata (requisito 3.4): Registry → última carregada → padrão do código.
 /// Toda versão vinda do Registry (pela API ou por evento) é gravada na cópia local. As atualizações são serializadas;
-/// a leitura de <see cref="Current"/> não trava e sempre vê um valor inteiro.
+/// a leitura de <see cref="Current"/> não trava e sempre vê um valor inteiro. Cada troca de versão avisa os
+/// <see cref="IRegistryConfigObserver{T}"/> do host.
 /// </summary>
 public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry, IDisposable
     where T : class
@@ -14,6 +15,7 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
     private readonly RegistryApiClient _api;
     private readonly RegistryLocalCopy _localCopy;
     private readonly ILogger<RegistryConfig<T>> _logger;
+    private readonly IReadOnlyList<IRegistryConfigObserver<T>> _observers;
     private readonly SemaphoreSlim _updates = new(1, 1);
     private volatile Snapshot _snapshot;
 
@@ -21,13 +23,15 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
         RegistryItem<T> item,
         RegistryApiClient api,
         RegistryLocalCopy localCopy,
-        ILogger<RegistryConfig<T>> logger)
+        ILogger<RegistryConfig<T>> logger,
+        IEnumerable<IRegistryConfigObserver<T>>? observers = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         _item = item;
         _api = api;
         _localCopy = localCopy;
         _logger = logger;
+        _observers = observers?.ToArray() ?? [];
         // Até a carga da subida, vale o padrão do código: Current nunca fica sem valor.
         _snapshot = new Snapshot(item.CodeDefault, RegistryConfigOrigin.CodeDefault, Version: null);
     }
@@ -145,9 +149,30 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
 
     private void Adopt(Snapshot snapshot)
     {
+        var previous = _snapshot;
         _snapshot = snapshot;
         var level = snapshot.Origin == RegistryConfigOrigin.Registry ? LogLevel.Information : LogLevel.Warning;
         _logger.Log(level, "Registry item {Item} in use: version {Version} from {Origin}.", Key, snapshot.Version, snapshot.Origin);
+        if (previous.Version != snapshot.Version)
+            Notify(new RegistryConfigChange<T>(Key, snapshot.Value, snapshot.Origin, snapshot.Version));
+    }
+
+    /// <summary>
+    /// A versão já está em uso quando o aviso sai: um observador que falha não desfaz a troca nem impede os outros.
+    /// </summary>
+    private void Notify(RegistryConfigChange<T> change)
+    {
+        foreach (var observer in _observers)
+        {
+            try
+            {
+                observer.OnChanged(change);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Observer {Observer} failed on version {Version} of registry item {Item}.", observer.GetType().Name, change.Version, Key);
+            }
+        }
     }
 
     private async Task UnderUpdateLockAsync(Func<Task> update, CancellationToken cancellationToken)

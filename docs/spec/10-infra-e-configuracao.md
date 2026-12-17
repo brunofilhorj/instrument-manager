@@ -76,3 +76,14 @@ Decidido na ligação dos hosts (T-14):
 - **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox`). Normalizer: o perfil do Inoa; o perfil da Nelogica entra quando o Normalizer passar a processá-la, com o padrão definido pelo host. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
 - **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.
 
+### Recálculo por mudança de política (Fase 1)
+
+Decidido na implementação do recálculo no Master (T-15, decisão 14 do design da Fase 1):
+
+- **Gancho no Registry.Client, não um segundo consumidor.** O host registra um `IRegistryConfigObserver<T>`, avisado quando o item passa a usar outra versão (carga da subida, retentativa ou evento), já com `Current` trocado. O Master registra um para `FieldPolicySet` que só acorda o `FieldPolicyRecalculationWorker`; o `im.admin.v1` continua com um consumidor só, o do Registry.Client. Observador que falha é erro no log e não desfaz a troca.
+- **O que recalcular é puro.** `FieldPolicyDiff.Between(base, nova)` (Domain) devolve, por classe da política nova, todos os caminhos (classe nova, ordem de fontes ou `defaults` mudados) ou só os caminhos cuja política ou grupo mudou, com o grupo inteiro. Classe que saiu da política não é recalculada.
+- **Retomável e um por vez.** Tabela `field_policy_recalculation` (versão, política, base, status `Running`/`Completed`/`Superseded`, último `instrument_id`). Os instrumentos das classes afetadas que têm claim num caminho afetado são lidos em lotes de 100 pela ordem do id, e o cursor é gravado a cada lote; a subida retoma de onde parou. Só um `Running` por vez.
+- **A base é a última política aplicada por inteiro.** A versão nova herda a base do recálculo em andamento, que passa a `Superseded`; sem ele, a política do último `Completed`; sem nenhum, o padrão do código (com que o Master resolvia antes do Registry). Versão menor ou igual a uma já pedida é ignorada, para uma réplica atrasada não rebaixar o recálculo.
+- **Só a versão em uso.** O recálculo roda com a política gravada na linha e só enquanto ela é a versão em uso no host; com o Registry desligado (padrão do código, sem versão) não há recálculo.
+- **Mesma transação do candidate.** Cada instrumento é recalculado pelo `CandidateApplier` numa transação, a partir dos claims gravados, sem claim novo: só campo com resultado diferente grava `ResolvedField` e evento. Os eventos levam `causation_id` `FieldPolicySet/default@<versão>` e `correlation_id` nulo, porque o `correlation_id` da outbox é o lote do Landing que o `reproject --instrument` relê.
+

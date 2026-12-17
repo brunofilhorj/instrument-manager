@@ -1,0 +1,24 @@
+using InstrumentManager.Contracts;
+using InstrumentManager.Registry.Client;
+
+namespace InstrumentManager.Master.Pipeline;
+
+/// <summary>
+/// O que provocou os eventos gravados na outbox: vira <c>causation_id</c> e <c>correlation_id</c>.
+/// </summary>
+public sealed record OutboxCause(string CausationId, string? CorrelationId)
+{
+    /// <summary>O candidate aplicado; o <c>CorrelationId</c> dele é o lote do Landing.</summary>
+    public static OutboxCause Of(EventEnvelope<InstrumentCandidate> candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return new OutboxCause(candidate.EventId, candidate.CorrelationId);
+    }
+
+    /// <summary>
+    /// A versão da política de campo que motivou o recálculo (<c>FieldPolicySet/default@3</c>). Sem correlação:
+    /// o <c>correlation_id</c> da outbox é o lote do Landing, que o <c>reproject --instrument</c> relê.
+    /// </summary>
+    public static OutboxCause ForFieldPolicy(int version) =>
+        new($"{RegistryItems.FieldPolicySet.Key}@{version}", CorrelationId: null);
+}

@@ -12,6 +12,10 @@ public static class RegistryConfigs
     public static IRegistryConfig<FieldPolicySet> SeedFieldPolicy { get; } =
         new CodeDefaultRegistryConfig<FieldPolicySet>(RegistryItems.FieldPolicySet);
 
+    /// <summary>A semente com outra ordem de fontes, como uma versão do Registry que muda prioridades.</summary>
+    public static FieldPolicySet SeedWithSourceOrder(params string[] sourceOrder) =>
+        new(RegistryDefaults.FieldPolicySet.Document with { SourceOrder = sourceOrder });
+
     /// <summary>Retenção com o prazo da <c>candidate_inbox</c> informado e o resto guardado.</summary>
     public static IRegistryConfig<RetentionPolicy> CandidateInboxRetention(int days) =>
         new CodeDefaultRegistryConfig<RetentionPolicy>(

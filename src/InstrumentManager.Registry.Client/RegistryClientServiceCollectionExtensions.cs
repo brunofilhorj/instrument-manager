@@ -38,6 +38,7 @@ public static class RegistryClientServiceCollectionExtensions
     /// <summary>
     /// Lê o item no host. O valor fica disponível como <see cref="IRegistryConfig{T}"/> (o primeiro item de cada tipo)
     /// e com a chave do item (<c>[FromKeyedServices("inoa")]</c>), para tipos com vários itens, como o perfil de fonte.
+    /// Os <see cref="IRegistryConfigObserver{T}"/> registrados no host são avisados a cada versão nova do item.
     /// </summary>
     public static IServiceCollection AddRegistryConfig<T>(this IServiceCollection services, RegistryItem<T> item)
         where T : class
@@ -48,7 +49,8 @@ public static class RegistryClientServiceCollectionExtensions
             item,
             provider.GetRequiredService<RegistryApiClient>(),
             provider.GetRequiredService<RegistryLocalCopy>(),
-            provider.GetRequiredService<ILogger<RegistryConfig<T>>>()));
+            provider.GetRequiredService<ILogger<RegistryConfig<T>>>(),
+            provider.GetServices<IRegistryConfigObserver<T>>()));
         services.AddKeyedSingleton<IRegistryConfig<T>>(
             serviceKey, (provider, key) => provider.GetRequiredKeyedService<RegistryConfig<T>>(key));
         services.TryAddSingleton<IRegistryConfig<T>>(provider => provider.GetRequiredKeyedService<RegistryConfig<T>>(serviceKey));

@@ -1,5 +1,6 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
@@ -40,7 +41,23 @@ public static class MasterServiceCollectionExtensions
         AddCandidateTransport(services, configuration);
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<CandidateInboxRetentionWorker>();
+        AddFieldPolicyRecalculation(services);
         return services;
+    }
+
+    /// <summary>
+    /// Recálculo por mudança da política de campo (decisão 14): o Registry.Client avisa pelo
+    /// <see cref="IRegistryConfigObserver{T}"/>, sem um segundo consumidor do <c>im.admin.v1</c>.
+    /// Com o Registry desligado não há versão, e o worker não tem o que fazer.
+    /// </summary>
+    private static void AddFieldPolicyRecalculation(IServiceCollection services)
+    {
+        services.AddSingleton<FieldPolicyChangeSignal>();
+        services.AddSingleton<IRegistryConfigObserver<FieldPolicySet>>(
+            provider => provider.GetRequiredService<FieldPolicyChangeSignal>());
+        services.AddSingleton<FieldPolicyRecalculationStore>();
+        services.AddSingleton<FieldPolicyRecalculator>();
+        services.AddHostedService<FieldPolicyRecalculationWorker>();
     }
 
     /// <summary>

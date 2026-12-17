@@ -44,6 +44,8 @@ A política de campo (`FieldPolicySet`) e a retenção (`RetentionPolicy`) vêm 
 
 O `CandidateApplier` lê a política uma vez por candidate, e a limpeza da `candidate_inbox` lê `RetentionPolicy.CandidateInboxDays` a cada rodada (zero guarda tudo). O `reproject` faz a mesma cascata numa carga só e informa a origem e a versão da política usada.
 
+Uma versão nova da política de campo recalcula o cadastro a partir dos claims gravados (`FieldPolicyRecalculationWorker`, acordado pelo gancho do Registry.Client): só as classes e caminhos que a versão mudou, em lotes retomáveis pela tabela `field_policy_recalculation`, e só campo com resultado diferente publica evento. O desenho está em [`docs/spec/10-infra-e-configuracao.md`](../../docs/spec/10-infra-e-configuracao.md) (Recálculo por mudança de política).
+
 ## Modelo de leitura
 
 Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando o candidato grava claim ou muda campo. Um alias novo sem claim novo aparece na próxima aplicação.

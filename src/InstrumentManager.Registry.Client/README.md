@@ -15,6 +15,7 @@ Não para propor ou aprovar configuração: isso é o Admin.Api. Não guarde `Cu
 - **Subida:** o `RegistryClientWorker` carrega cada item antes de o host seguir, em cascata: Registry (`GET /registry/items/{kind}/{key}/active`) → última versão carregada (cópia local) → padrão do código (`RegistryDefaults`).
 - **Cópia local:** toda versão vinda do Registry, pela API ou por evento, é gravada em `<LocalCopyDirectory>/<Kind>.<Key>.json`.
 - **Reload:** com o Kafka, um consumidor do `im.admin.v1` aplica o `source.registered` ou o `policy.changed` do item, que já traz a configuração completa. Versão igual ou mais antiga que a em uso é ignorada.
+- **Aviso de versão nova:** cada `IRegistryConfigObserver<T>` registrado no host é chamado quando o item passa a usar outra versão (carga da subida, retentativa ou evento), já com `Current` trocado. É o jeito de reagir a uma mudança sem um segundo consumidor do `im.admin.v1`: o observador só sinaliza, e o trabalho demorado fica num serviço de fundo do host (o Master recalcula o cadastro assim quando muda a política de campo).
 - **Retentativa:** enquanto algum item estiver no fallback, o Registry é consultado de novo a cada `RetryInterval`.
 - **Observabilidade:** logs de cada troca (aviso quando no fallback) e a métrica `im.registry.config_origin` (meter `InstrumentManager.Registry.Client`), valor 1 com `kind`, `key` e `origin` (`Registry`, `LocalCopy`, `CodeDefault`).
 

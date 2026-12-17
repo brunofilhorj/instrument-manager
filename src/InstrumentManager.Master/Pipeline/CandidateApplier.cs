@@ -13,6 +13,7 @@ namespace InstrumentManager.Master.Pipeline;
 /// Persiste os claims do candidato, resolve cada campo e grava o outbox e a projeção de leitura na mesma transação.
 /// Cada versão publicada leva junto o <see cref="InstrumentState"/> do instrumento, lido da projeção já refeita.
 /// A política de campo vem do Registry e é lida uma vez por candidate: uma troca no meio não mistura versões.
+/// O recálculo por mudança de política passa pelo mesmo caminho, sem claim novo e com a política do recálculo.
 /// </summary>
 public sealed class CandidateApplier(
     NpgsqlDataSource dataSource,
@@ -42,23 +43,116 @@ public sealed class CandidateApplier(
 
         var policy = policies.Current;
         var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
-        var asOf = time.GetUtcNow();
+        var context = new ResolutionContext(connection, transaction, instrument, policy, OutboxCause.Of(envelope), time.GetUtcNow());
         var inserted = 0;
         foreach (var claim in candidate.Claims)
         {
-            if (await InsertClaimAsync(connection, transaction, instrumentId, envelope, claim, asOf, cancellationToken))
+            if (await InsertClaimAsync(connection, transaction, instrumentId, envelope, claim, context.AsOf, cancellationToken))
                 inserted++;
         }
 
-        var paths = PathsToResolve(policy, instrument.Kind, candidate.Claims);
+        var paths = PathsToResolve(policy, instrument.Kind, candidate.Claims.Select(claim => claim.Path));
+        return await ResolveAndPublishAsync(context, paths, inserted > 0, cancellationToken);
+    }
+
+    /// <summary>
+    /// Recalcula, a partir dos claims já gravados, os caminhos do alvo com a política informada (decisão 14 do
+    /// design da Fase 1). Nenhum claim novo: só campo com resultado diferente grava <see cref="ResolvedField"/> e evento.
+    /// </summary>
+    public async Task<CandidateApplyResult> RecalculateAsync(
+        Guid instrumentId,
+        FieldPolicyRecalculation recalculation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recalculation);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
+        var target = recalculation.TargetFor(instrument.Kind)
+            ?? throw new InvalidOperationException($"Instrumento {instrumentId} ({instrument.Kind}) fora do recálculo.");
+        var context = new ResolutionContext(
+            connection, transaction, instrument, recalculation.Policy, recalculation.Cause, time.GetUtcNow());
+        var targetPaths = target.AllPaths
+            ? await ClaimedPathsAsync(connection, transaction, instrumentId, cancellationToken)
+            : target.Paths;
+
+        var paths = PathsToResolve(recalculation.Policy, instrument.Kind, targetPaths);
+        return await ResolveAndPublishAsync(context, paths, hasNewClaims: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Resolve os caminhos, grava os campos que mudaram e publica na outbox, e confirma a transação do contexto.
+    /// Sem claim novo e sem campo mudado, não publica nada.
+    /// </summary>
+    private async Task<CandidateApplyResult> ResolveAndPublishAsync(
+        ResolutionContext context,
+        IReadOnlyList<string> paths,
+        bool hasNewClaims,
+        CancellationToken cancellationToken)
+    {
+        var (connection, transaction, instrument, _, cause, asOf) = context;
+        var instrumentId = instrument.InstrumentId;
         var claims = await LoadClaimsAsync(connection, transaction, instrumentId, paths, cancellationToken);
+        var resolution = await ResolveFieldsAsync(context, claims, cancellationToken);
+
+        if (!hasNewClaims && resolution.Changes.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
+        var decisions = resolution.Decisions;
+        var pending = decisions.Any(decision => decision.Result.Outcome == ResolutionOutcome.Pending);
+        var published = await HasCreatedAsync(connection, transaction, instrumentId, cancellationToken);
+        if (pending && !published)
+        {
+            await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
+            await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+            await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
+        string? eventType = null;
+        if (resolution.Changes.Count > 0)
+        {
+            eventType = await PublishAsync(
+                connection,
+                transaction,
+                cause,
+                instrument,
+                resolution.Changes,
+                asOf,
+                resolution.StatusFrom,
+                cancellationToken);
+        }
+
+        await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+        await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
+        if (eventType is not null)
+            await EnqueueStateAsync(connection, transaction, cause, instrumentId, asOf, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return new CandidateApplyResult(eventType is not null, eventType);
+    }
+
+    /// <summary>Roda a survivorship por grupo e grava cada campo cujo valor mudou, fechando o anterior.</summary>
+    private async Task<FieldResolution> ResolveFieldsAsync(
+        ResolutionContext context,
+        IReadOnlyDictionary<string, List<ClaimRecord>> claims,
+        CancellationToken cancellationToken)
+    {
+        var (connection, transaction, instrument, policy, _, asOf) = context;
+        var instrumentId = instrument.InstrumentId;
+        var paths = claims.Keys.ToArray();
         var current = await LoadOpenAsync(connection, transaction, instrumentId, paths, cancellationToken);
         var issuedOn = await LoadIssueDateAsync(connection, transaction, instrumentId, cancellationToken);
         var changes = new List<FieldChange>();
         var decisions = new List<FieldDecision>();
         DateOnly? statusFrom = null;
 
-        foreach (var batch in Groups(policy, instrument.Kind, claims.Keys))
+        foreach (var batch in Groups(policy, instrument.Kind, paths))
         {
             var inputs = batch
                 .Select(path => new ResolveInput(
@@ -98,44 +192,7 @@ public sealed class CandidateApplier(
             }
         }
 
-        if (inserted == 0 && changes.Count == 0)
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return new CandidateApplyResult(false, null);
-        }
-
-        var pending = decisions.Any(decision => decision.Result.Outcome == ResolutionOutcome.Pending);
-        var published = await HasCreatedAsync(connection, transaction, instrumentId, cancellationToken);
-        if (pending && !published)
-        {
-            await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
-            await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
-            await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new CandidateApplyResult(false, null);
-        }
-
-        string? eventType = null;
-        if (changes.Count > 0)
-        {
-            eventType = await PublishAsync(
-                connection,
-                transaction,
-                envelope,
-                instrument,
-                changes,
-                asOf,
-                statusFrom,
-                cancellationToken);
-        }
-
-        await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
-        await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
-        if (eventType is not null)
-            await EnqueueStateAsync(connection, transaction, envelope, instrumentId, asOf, cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
-        return new CandidateApplyResult(eventType is not null, eventType);
+        return new FieldResolution(decisions, changes, statusFrom);
     }
 
     private async Task ProjectReadModelAsync(
@@ -161,7 +218,7 @@ public sealed class CandidateApplier(
     private async Task EnqueueStateAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        EventEnvelope<InstrumentCandidate> envelope,
+        OutboxCause cause,
         Guid instrumentId,
         DateTimeOffset asOf,
         CancellationToken cancellationToken)
@@ -171,7 +228,7 @@ public sealed class CandidateApplier(
         await EnqueueAsync(
             connection,
             transaction,
-            envelope,
+            cause,
             EventTypes.InstrumentState,
             state.InstrumentId,
             asOf,
@@ -182,19 +239,38 @@ public sealed class CandidateApplier(
     private static IReadOnlyList<string> PathsToResolve(
         FieldPolicySet policy,
         InstrumentKind kind,
-        IReadOnlyList<CandidateClaim> incoming)
+        IEnumerable<string> incoming)
     {
         var paths = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var claim in incoming)
+        foreach (var incomingPath in incoming)
         {
-            if (string.IsNullOrWhiteSpace(claim.Path))
+            if (string.IsNullOrWhiteSpace(incomingPath))
                 continue;
 
-            foreach (var path in policy.GroupOf(kind, claim.Path))
+            foreach (var path in policy.GroupOf(kind, incomingPath))
                 paths.Add(path);
         }
 
         return paths.ToArray();
+    }
+
+    private static async Task<IReadOnlyList<string>> ClaimedPathsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT DISTINCT path FROM claim WHERE instrument_id = @instrument_id",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        var paths = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            paths.Add(reader.GetString(0));
+
+        return paths;
     }
 
     private static IEnumerable<IReadOnlyList<string>> Groups(
@@ -491,7 +567,7 @@ public sealed class CandidateApplier(
     private async Task<string> PublishAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        EventEnvelope<InstrumentCandidate> envelope,
+        OutboxCause cause,
         InstrumentRow instrument,
         IReadOnlyList<FieldChange> changes,
         DateTimeOffset asOf,
@@ -504,7 +580,7 @@ public sealed class CandidateApplier(
         var status = await ApplyStatusAsync(
             connection,
             transaction,
-            envelope,
+            cause,
             instrument,
             changes,
             asOf,
@@ -517,7 +593,7 @@ public sealed class CandidateApplier(
             await EnqueueAsync(
                 connection,
                 transaction,
-                envelope,
+                cause,
                 EventTypes.InstrumentCreated,
                 subject,
                 asOf,
@@ -529,7 +605,7 @@ public sealed class CandidateApplier(
         await EnqueueAsync(
             connection,
             transaction,
-            envelope,
+            cause,
             EventTypes.InstrumentUpdated,
             subject,
             asOf,
@@ -541,7 +617,7 @@ public sealed class CandidateApplier(
     private static async Task<string> ApplyStatusAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        EventEnvelope<InstrumentCandidate> envelope,
+        OutboxCause cause,
         InstrumentRow instrument,
         IReadOnlyList<FieldChange> changes,
         DateTimeOffset asOf,
@@ -570,7 +646,7 @@ public sealed class CandidateApplier(
         await EnqueueAsync(
             connection,
             transaction,
-            envelope,
+            cause,
             EventTypes.InstrumentStatusChanged,
             instrument.InstrumentId.ToString(),
             asOf,
@@ -675,7 +751,7 @@ public sealed class CandidateApplier(
     private static async Task EnqueueConflictsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        EventEnvelope<InstrumentCandidate> envelope,
+        OutboxCause cause,
         Guid instrumentId,
         IReadOnlyList<FieldDecision> decisions,
         IReadOnlyDictionary<string, List<ClaimRecord>> claims,
@@ -705,7 +781,7 @@ public sealed class CandidateApplier(
             await EnqueueAsync(
                 connection,
                 transaction,
-                envelope,
+                cause,
                 EventTypes.DqConflictDetected,
                 instrumentId.ToString(),
                 asOf,
@@ -721,7 +797,7 @@ public sealed class CandidateApplier(
     private static async Task EnqueueAsync<T>(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        EventEnvelope<InstrumentCandidate> cause,
+        OutboxCause cause,
         string type,
         string subject,
         DateTimeOffset occurredAt,
@@ -747,7 +823,7 @@ public sealed class CandidateApplier(
         {
             Value = (object?)cause.CorrelationId ?? DBNull.Value,
         });
-        command.Parameters.AddWithValue("causation_id", cause.EventId);
+        command.Parameters.AddWithValue("causation_id", cause.CausationId);
         command.Parameters.Add(Json("payload", JsonSerializer.SerializeToElement(data)));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -785,6 +861,20 @@ public sealed class CandidateApplier(
         new(name, NpgsqlDbType.Text) { Value = string.IsNullOrWhiteSpace(value) ? DBNull.Value : value };
 
     private sealed record FieldDecision(string Path, ResolutionResult Result);
+
+    private sealed record FieldResolution(
+        IReadOnlyList<FieldDecision> Decisions,
+        IReadOnlyList<FieldChange> Changes,
+        DateOnly? StatusFrom);
+
+    /// <summary>O que toda a resolução de um instrumento compartilha: a transação, a política e a causa dos eventos.</summary>
+    private sealed record ResolutionContext(
+        NpgsqlConnection Connection,
+        NpgsqlTransaction Transaction,
+        InstrumentRow Instrument,
+        FieldPolicySet Policy,
+        OutboxCause Cause,
+        DateTimeOffset AsOf);
 
     private sealed record InstrumentRow(Guid InstrumentId, InstrumentKind Kind, string Status);
 

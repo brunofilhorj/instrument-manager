@@ -100,6 +100,35 @@ public sealed class RegistryConfigFallbackTests : IDisposable
     }
 
     [Fact]
+    public async Task Observers_hear_each_new_version_once()
+    {
+        var observer = new RecordingObserver();
+        using var config = ConfigFor(StubRegistryApi.Serving(Retention(version: 2, candidateInboxDays: 10)), observer);
+        await config.LoadAsync(CancellationToken.None);
+
+        await config.ApplyAsync(Retention(version: 3, candidateInboxDays: 14), CancellationToken.None);
+        await config.ApplyAsync(Retention(version: 3, candidateInboxDays: 14), CancellationToken.None);
+        await config.ApplyAsync(Retention(version: 1, candidateInboxDays: 7), CancellationToken.None);
+
+        Assert.Equal([2, 3], observer.Changes.Select(change => change.Version));
+        Assert.Equal([10, 14], observer.Changes.Select(change => change.Value.CandidateInboxDays));
+        Assert.All(observer.Changes, change => Assert.Equal(RegistryItems.RetentionPolicy.Key, change.Key));
+    }
+
+    [Fact]
+    public async Task A_failing_observer_does_not_undo_the_new_version()
+    {
+        var observer = new RecordingObserver();
+        using var config = ConfigFor(StubRegistryApi.Down(), new FailingObserver(), observer);
+        await config.LoadAsync(CancellationToken.None);
+
+        await config.ApplyAsync(Retention(version: 4, candidateInboxDays: 21), CancellationToken.None);
+
+        Assert.Equal(4, config.Version);
+        Assert.Equal([4], observer.Changes.Select(change => change.Version));
+    }
+
+    [Fact]
     public async Task Retry_returns_to_the_registry_when_it_comes_back()
     {
         var api = StubRegistryApi.Down();
@@ -155,16 +184,32 @@ public sealed class RegistryConfigFallbackTests : IDisposable
         Assert.Same(RegistryDefaults.FieldPolicySet, policy.Current);
     }
 
-    private RegistryConfig<RetentionPolicy> ConfigFor(StubRegistryApi api) =>
+    private RegistryConfig<RetentionPolicy> ConfigFor(
+        StubRegistryApi api,
+        params IRegistryConfigObserver<RetentionPolicy>[] observers) =>
         new(
             RegistryItems.RetentionPolicy,
             api.CreateClient(),
             new RegistryLocalCopy(_localCopies.Path, NullLogger<RegistryLocalCopy>.Instance),
-            NullLogger<RegistryConfig<RetentionPolicy>>.Instance);
+            NullLogger<RegistryConfig<RetentionPolicy>>.Instance,
+            observers);
 
     private static RegistryActiveVersion Retention(int version, int candidateInboxDays) =>
         new(version, JsonSerializer.SerializeToElement(
             new RetentionPolicy(sources: [], candidateInboxDays, outboxDays: 0), RegistryContent.Options));
+
+    private sealed class RecordingObserver : IRegistryConfigObserver<RetentionPolicy>
+    {
+        public List<RegistryConfigChange<RetentionPolicy>> Changes { get; } = [];
+
+        public void OnChanged(RegistryConfigChange<RetentionPolicy> change) => Changes.Add(change);
+    }
+
+    private sealed class FailingObserver : IRegistryConfigObserver<RetentionPolicy>
+    {
+        public void OnChanged(RegistryConfigChange<RetentionPolicy> change) =>
+            throw new InvalidOperationException("Observador quebrado de propósito.");
+    }
 
     private static List<Dictionary<string, string?>> ObserveOriginMetric()
     {

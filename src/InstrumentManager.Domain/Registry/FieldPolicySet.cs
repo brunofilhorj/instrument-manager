@@ -21,6 +21,22 @@ public sealed record FieldPolicySet
     public FieldPolicy PolicyFor(InstrumentKind kind, string path) =>
         Document.PolicyFor(kind.ToString(), path);
 
+    /// <summary>A política tem classe para o kind (sem ela, <see cref="PolicyFor"/> recusa o kind).</summary>
+    public bool Covers(InstrumentKind kind) =>
+        Document.Classes.Any(assetClass => assetClass.HasKind(kind.ToString()));
+
+    /// <summary>
+    /// Caminhos com override ou grupo na classe do kind. Os demais caminhos seguem os padrões do documento.
+    /// </summary>
+    public IReadOnlyList<string> ConfiguredPaths(InstrumentKind kind) =>
+        Document.Classes
+            .Where(assetClass => assetClass.HasKind(kind.ToString()))
+            .SelectMany(assetClass => assetClass.Fields
+                .Select(field => field.Path)
+                .Concat(assetClass.Groups.SelectMany(group => group.Paths)))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
     /// <summary>
     /// Caminhos que se resolvem juntos com <paramref name="path"/> (o grupo dele, que o inclui);
     /// caminho fora de grupo se resolve sozinho.
