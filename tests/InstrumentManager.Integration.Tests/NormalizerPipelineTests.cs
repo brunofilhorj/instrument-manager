@@ -1,10 +1,14 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using InstrumentManager.Contracts;
+using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer;
 using InstrumentManager.Normalizer.Pipeline;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +70,48 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
     }
 
     [Fact]
+    public async Task Source_profile_discards_off_claims_marks_shadow_claims_and_records_metric()
+    {
+        var profile = new SourceProfile(
+            "inoa",
+            canCreateInstruments: false,
+            targets:
+            [
+                new SourceTarget([], [], SourceMode.Shadow),
+                new SourceTarget([], ["name"], SourceMode.Off),
+            ]);
+        long discardedClaims = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (instrument.Meter.Name == "InstrumentManager.Normalizer")
+                meterListener.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, measurement, _, _) =>
+        {
+            if (instrument.Name == "normalizer.scope.claims.discarded")
+                discardedClaims += measurement;
+        });
+        listener.Start();
+
+        using var host = BuildHost(profile);
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        await StoreAsync(storage, dataSource, "inoa", Equity("ZZT220", "900000000220", "vendor-zzt220"), "batch-zzt220");
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+
+        var candidate = Take(bus, "ZZT220");
+        Assert.Null(candidate.Data.InstrumentId);
+        Assert.DoesNotContain(candidate.Data.Claims, claim => claim.Path == "name");
+        Assert.All(candidate.Data.Claims, claim => Assert.Equal("Shadow", claim.Mode));
+        Assert.Equal(1, discardedClaims);
+    }
+
+    [Fact]
     public async Task Price_source_publishes_a_pending_candidate_without_instrument_id()
     {
         using var host = BuildHost();
@@ -94,7 +140,7 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             Directory.Delete(_storagePath, recursive: true);
     }
 
-    private IHost BuildHost()
+    private IHost BuildHost(SourceProfile? profile = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -103,6 +149,8 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             ["Normalizer:StoragePath"] = _storagePath,
             ["Normalizer:CandidateTransport"] = "Memory",
         });
+        if (profile is not null)
+            builder.Services.AddSingleton<IRegistryConfig<SourceProfile>>(new StaticRegistryConfig(profile));
         builder.Services.AddNormalizer(builder.Configuration);
         return builder.Build();
     }
@@ -194,5 +242,14 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         }
 
         throw new FileNotFoundException($"Amostra {fileName} não encontrada a partir de {AppContext.BaseDirectory}.");
+    }
+
+    private sealed class StaticRegistryConfig(SourceProfile current) : IRegistryConfig<SourceProfile>
+    {
+        public SourceProfile Current { get; } = current;
+
+        public RegistryConfigOrigin Origin => RegistryConfigOrigin.CodeDefault;
+
+        public int? Version => null;
     }
 }

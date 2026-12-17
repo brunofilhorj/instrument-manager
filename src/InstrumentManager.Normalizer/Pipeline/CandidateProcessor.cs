@@ -1,11 +1,14 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
-using SourceProfile = InstrumentManager.Normalizer.Identity.SourceCapabilities;
+using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
@@ -18,10 +21,15 @@ public sealed class CandidateProcessor(
     IRawStorage storage,
     InoaMapper mapper,
     IdentityResolver identity,
+    IRegistryConfig<SourceProfile> sourceProfile,
     ICandidatePublisher publisher,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
 {
+    private static readonly Meter Meter = new("InstrumentManager.Normalizer");
+    private static readonly Counter<long> ScopeClaimsDiscarded =
+        Meter.CreateCounter<long>("normalizer.scope.claims.discarded");
+
     public async Task<IReadOnlyList<EventEnvelope<InstrumentCandidate>>> HandleAsync(
         StoredBatch batch,
         CancellationToken cancellationToken)
@@ -40,7 +48,6 @@ public sealed class CandidateProcessor(
             null,
             new Dictionary<string, string>());
 
-        var source = SourceOf(batch.SourceId);
         var published = new List<EventEnvelope<InstrumentCandidate>>();
         foreach (var result in mapper.MapResults(raw))
         {
@@ -50,11 +57,23 @@ public sealed class CandidateProcessor(
                 continue;
             }
 
+            var profile = sourceProfile.Current;
+            var claims = ApplyScope(batch, result.ClaimSet, profile);
+            if (claims.Count == 0)
+            {
+                logger.LogInformation(
+                    "Batch {BatchId}: item ignored as out of scope by source profile. Kind {Kind}; all claims resolved to Off.",
+                    batch.BatchId,
+                    result.ClaimSet.Kind);
+                continue;
+            }
+
+            var source = SourceOf(batch.SourceId, profile);
             var decision = await identity.ResolveAsync(ToRequest(result.ClaimSet), source, cancellationToken);
             if (decision is IdentityDecision.Quarantined)
                 continue;
 
-            var candidate = ToEnvelope(batch, result.ClaimSet, source, decision);
+            var candidate = ToEnvelope(batch, result.ClaimSet, source, claims, decision);
             await publisher.PublishAsync(candidate, cancellationToken);
             published.Add(candidate);
         }
@@ -80,10 +99,45 @@ public sealed class CandidateProcessor(
         return payload;
     }
 
+    private IReadOnlyList<CandidateClaim> ApplyScope(
+        StoredBatch batch,
+        InstrumentClaimSet claimSet,
+        SourceProfile profile)
+    {
+        var claims = new List<CandidateClaim>(claimSet.Claims.Count);
+        foreach (var claim in claimSet.Claims)
+        {
+            var mode = ScopeDecider.Decide(profile, claimSet.Kind, claim.Path);
+            if (mode is SourceMode.Off)
+            {
+                ScopeClaimsDiscarded.Add(
+                    1,
+                    new KeyValuePair<string, object?>("source.id", batch.SourceId),
+                    new KeyValuePair<string, object?>("instrument.kind", claimSet.Kind.ToString()));
+                logger.LogInformation(
+                    "Batch {BatchId}: claim {Path} ignored because its source profile mode is Off for kind {Kind}.",
+                    batch.BatchId,
+                    claim.Path,
+                    claimSet.Kind);
+                continue;
+            }
+
+            claims.Add(new CandidateClaim(
+                claim.Path,
+                claim.Value.Clone(),
+                claim.ValidFrom,
+                claim.Confidence,
+                mode.ToString()));
+        }
+
+        return claims;
+    }
+
     private EventEnvelope<InstrumentCandidate> ToEnvelope(
         StoredBatch batch,
         InstrumentClaimSet claimSet,
-        SourceProfile source,
+        SourceCapabilities source,
+        IReadOnlyList<CandidateClaim> claims,
         IdentityDecision decision)
     {
         var instrumentId = decision is IdentityDecision.Resolved resolved
@@ -104,9 +158,7 @@ public sealed class CandidateProcessor(
                 source.SourceSystem,
                 claimSet.ObservedAt,
                 instrumentId is null ? 0d : 1d,
-                claimSet.Claims
-                    .Select(claim => new CandidateClaim(claim.Path, claim.Value.Clone(), claim.ValidFrom, claim.Confidence))
-                    .ToArray(),
+                claims,
                 claimSet.Identifiers
                     .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceSystem))
                     .ToArray()));
@@ -130,10 +182,14 @@ public sealed class CandidateProcessor(
             identifiers);
     }
 
-    private static SourceProfile SourceOf(string sourceId) =>
-        sourceId.Equals(SourceProfile.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase)
-            ? SourceProfile.Inoa
-            : new SourceProfile(sourceId, CanCreateInstruments: false, CanAddAliases: false);
+    private static SourceCapabilities SourceOf(string sourceId, SourceProfile profile)
+    {
+        if (!sourceId.Equals(profile.SourceId, StringComparison.OrdinalIgnoreCase))
+            return new SourceCapabilities(sourceId, CanCreateInstruments: false, CanAddAliases: false);
+
+        var canAddAliases = sourceId.Equals(SourceCapabilities.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase);
+        return new SourceCapabilities(profile.SourceId, profile.CanCreateInstruments, canAddAliases);
+    }
 
     private static string Subject(InstrumentClaimSet claimSet)
     {

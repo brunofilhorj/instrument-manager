@@ -264,7 +264,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 4 — Escopo por fonte e Shadow
 
-- [ ] T-16 — Normalizer aplica o perfil da fonte
+- [x] T-16 — Normalizer aplica o perfil da fonte
 
 **Objetivo:** A guarda fixa vira configuração.
 

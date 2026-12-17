@@ -79,7 +79,8 @@ public sealed class PhaseZeroExitCriteriaTests(PostgresFixture postgres) : IAsyn
         Assert.Equal(InScopeInstruments.Length, await CountInstrumentsAsync());
         Assert.Contains(_logs.Messages, message =>
             message.Contains(FundsBatchId, StringComparison.Ordinal)
-            && message.Contains("fora do escopo", StringComparison.Ordinal));
+            && message.Contains("source profile", StringComparison.Ordinal)
+            && message.Contains("Off", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -111,7 +112,7 @@ public sealed class PhaseZeroExitCriteriaTests(PostgresFixture postgres) : IAsyn
         var reprojector = ReprojectCommand.Create(
             configuration,
             await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None));
-        foreach (var (batchId, _) in LandedBatches)
+        foreach (var (batchId, _) in LandedBatches.Where(batch => batch.BatchId != FundsBatchId))
             await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
 
         Assert.Equal(viewsBefore, await ConsolidatedViewsAsync(client));

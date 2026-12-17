@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Avro;
 using Avro.Generic;
 using Avro.IO;
@@ -42,6 +43,44 @@ public sealed class AvroRoundTripTests
 
         var data = Assert.IsType<GenericRecord>(record["data"]);
         Assert.Equal(SampleEvents.Cdb.GetRawText(), data["register"]);
+    }
+
+    [Fact]
+    public void Candidate_written_before_mode_was_added_defaults_to_active()
+    {
+        var previous = JsonNode.Parse(SchemaFiles.LatestOf(EventTypes.InstrumentCandidate).Json)!.AsObject();
+        var data = previous["fields"]!.AsArray()
+            .Single(node => (string?)node!["name"] == "data")!;
+        var candidateFields = data["type"]!["fields"]!.AsArray();
+        var claims = candidateFields
+            .Single(node => (string?)node!["name"] == "claims")!;
+        var claimFields = claims["type"]!["items"]!["fields"]!.AsArray();
+        var modeIndex = claimFields.ToList().FindIndex(node => (string?)node!["name"] == "mode");
+        Assert.True(modeIndex >= 0);
+        claimFields.RemoveAt(modeIndex);
+
+        var envelope = new EventEnvelope<InstrumentCandidate>(
+            "evt-candidate",
+            EventTypes.InstrumentCandidate,
+            1,
+            "TICKER:TEST",
+            DateTimeOffset.UnixEpoch,
+            null,
+            null,
+            new InstrumentCandidate(
+                null,
+                "inoa",
+                DateTimeOffset.UnixEpoch,
+                0,
+                [new CandidateClaim("name", JsonSerializer.SerializeToElement("Example"), null, null)],
+                []));
+        var oldSchemaRecord = (GenericRecord)AvroValues.ToAvro(
+            envelope,
+            Schema.Parse(previous.ToJsonString()))!;
+
+        var back = AvroEnvelope.FromRecord<InstrumentCandidate>(oldSchemaRecord);
+
+        Assert.Equal("Active", Assert.Single(back.Data.Claims).Mode);
     }
 
     public static EventEnvelope<TData> RoundTrip<TData>(EventEnvelope<TData> envelope)

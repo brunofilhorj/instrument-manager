@@ -1,3 +1,4 @@
+using InstrumentManager.Domain;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 
@@ -10,16 +11,17 @@ public class InoaScopeTests
     private readonly InoaMapper _mapper = new(new FixedTime(ObservedAt));
 
     [Fact]
-    public void Otc_fund_is_ignored_with_a_reason_and_creates_no_instrument()
+    public void Otc_fund_is_mapped_and_left_to_the_source_profile()
     {
         var envelope = Envelope("funds.json");
 
         var result = Assert.Single(_mapper.MapResults(envelope));
 
-        Assert.True(result.OutOfScope);
-        Assert.Null(result.ClaimSet);
-        Assert.Equal("Kind Fund fora do escopo da fase.", result.Reason);
-        Assert.Empty(_mapper.Map(envelope));
+        Assert.False(result.OutOfScope);
+        Assert.NotNull(result.ClaimSet);
+        Assert.Null(result.Reason);
+        Assert.Equal(InstrumentKind.Fund, result.ClaimSet.Kind);
+        Assert.NotEmpty(_mapper.Map(envelope));
     }
 
     [Theory]
@@ -29,9 +31,9 @@ public class InoaScopeTests
     {
         var result = Assert.Single(_mapper.MapResults(Envelope(fileName)));
 
-        Assert.True(result.OutOfScope);
+        Assert.False(result.OutOfScope);
         Assert.Null(result.ClaimSet);
-        Assert.Equal("Derivativo fora do escopo da fase.", result.Reason);
+        Assert.Equal("Sem mapeamento para derivativos.", result.Reason);
     }
 
     private static RawEnvelope Envelope(string fileName) => new(

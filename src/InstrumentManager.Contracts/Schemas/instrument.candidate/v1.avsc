@@ -107,6 +107,11 @@
                       "double"
                     ],
                     "default": null
+                  },
+                  {
+                    "name": "mode",
+                    "type": "string",
+                    "default": "Active"
                   }
                 ]
               }
