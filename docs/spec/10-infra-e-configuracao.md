@@ -36,3 +36,14 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | Throttle de preço | Registry | Por tipo de instrumento. |
 
 Regras: configuração versionada, com auditoria e aprovação, e vigência futura opcional. Uma mudança de política emite `policy.changed` e dispara recálculo em lote. Os padrões seguros no código valem se o Registry estiver indisponível.
+
+### Persistência do Registry (Fase 1)
+
+Decidido na implementação do Admin.Api (`.kiro/specs/fase-1-confianca`, T-11):
+
+- **Itens e chaves.** Um item por tipo e chave. O `SourceProfile` usa o `SourceId` como chave, e o conteúdo precisa trazer o mesmo `sourceId`. `FieldPolicySet`, `CurationSla` e `RetentionPolicy` têm um item só, com a chave `default`.
+- **Todo tipo passa por aprovação.** O requisito exige quatro olhos para política de campo e modo de fonte; para não ter dois fluxos, todas as versões seguem `Draft → PendingApproval → Approved → Active → Superseded` (ou `Rejected`).
+- **Quatro olhos na revisão inteira.** Quem propôs não aprova nem rejeita. A comparação ignora caixa e espaços, na API e na constraint `ck_registry_version_four_eyes`. A rejeição exige motivo.
+- **Uma Active por item**, garantida por índice único parcial. Ativar trava o item e passa a Active anterior para Superseded na mesma transação.
+- **Conteúdo validado pelo Domain.** Uma versão só é gravada se o JSON desserializar no tipo do Domain (que valida as próprias invariantes), para que os hosts nunca recebam configuração que não conseguem carregar.
+- **Carga inicial.** Na subida, cada item que ainda não existe ganha a versão 1 Active com os padrões do código (`RegistryDefaults`), autor `system:registry-defaults`, sem aprovador. Item existente não é recarregado, mesmo que o padrão do código mude.

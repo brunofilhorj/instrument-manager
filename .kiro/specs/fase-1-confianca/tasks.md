@@ -183,7 +183,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — Admin.Api: persistência versionada e quatro olhos
+- [x] T-11 — Admin.Api: persistência versionada e quatro olhos
 
 **Objetivo:** Guardar configuração com versão, aprovação e auditoria.
 
