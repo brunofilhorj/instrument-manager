@@ -64,6 +64,7 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
             new SurvivorshipEngine(),
             SeededFieldPolicy.Load(),
             new InstrumentReadProjector(),
+            new InstrumentStateReader(),
             new FixedTime(now));
 
     private async Task<Guid> NewInstrumentAsync()

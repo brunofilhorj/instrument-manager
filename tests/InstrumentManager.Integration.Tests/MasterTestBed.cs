@@ -101,6 +101,7 @@ internal sealed class MasterTestBed(string connectionString)
             new SurvivorshipEngine(),
             SeededFieldPolicy.Load(),
             new InstrumentReadProjector(),
+            new InstrumentStateReader(),
             new FixedTime(now));
 
     private static async Task InsertAliasAsync(

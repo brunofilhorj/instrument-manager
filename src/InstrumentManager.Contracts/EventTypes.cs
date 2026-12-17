@@ -8,6 +8,7 @@ public static class EventTypes
     public const string InstrumentCreated = "instrument.created";
     public const string InstrumentUpdated = "instrument.updated";
     public const string InstrumentStatusChanged = "instrument.status-changed";
+    public const string InstrumentState = "instrument.state";
     public const string DqConflictDetected = "dq.conflict-detected";
     public const string DqResolved = "dq.resolved";
 }

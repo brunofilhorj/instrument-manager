@@ -15,6 +15,7 @@ public static class EventSchemas
         [EventTypes.InstrumentCreated] = typeof(InstrumentCreated),
         [EventTypes.InstrumentUpdated] = typeof(InstrumentUpdated),
         [EventTypes.InstrumentStatusChanged] = typeof(InstrumentStatusChanged),
+        [EventTypes.InstrumentState] = typeof(InstrumentState),
         [EventTypes.DqConflictDetected] = typeof(DqConflictDetected),
         [EventTypes.DqResolved] = typeof(DqResolved),
     };
@@ -24,6 +25,7 @@ public static class EventSchemas
         [Topics.InstrumentCandidate] = [EventTypes.InstrumentCandidate],
         [Topics.InstrumentEvents] =
             [EventTypes.InstrumentCreated, EventTypes.InstrumentUpdated, EventTypes.InstrumentStatusChanged],
+        [Topics.InstrumentState] = [EventTypes.InstrumentState],
         [Topics.Dq] = [EventTypes.DqConflictDetected, EventTypes.DqResolved],
     };
 

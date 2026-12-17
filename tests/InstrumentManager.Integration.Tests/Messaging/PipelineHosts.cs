@@ -68,10 +68,21 @@ internal sealed class PipelineHosts : IAsyncDisposable
     /// </summary>
     public async Task RunAsync()
     {
+        await ApplyAsync();
+        await DispatchOutboxAsync();
+    }
+
+    /// <summary>
+    /// Landing → Normalizer → candidate → Master, sem publicar a outbox.
+    /// </summary>
+    public async Task ApplyAsync()
+    {
         await Normalizer.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None);
         await ApplyCandidatesAsync();
-        await Master.Services.GetRequiredService<OutboxDispatcher>().DrainAsync(CancellationToken.None);
     }
+
+    public Task DispatchOutboxAsync() =>
+        Master.Services.GetRequiredService<OutboxDispatcher>().DrainAsync(CancellationToken.None);
 
     public async ValueTask DisposeAsync()
     {

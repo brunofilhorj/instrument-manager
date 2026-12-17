@@ -12,6 +12,12 @@ if (args is ["dlq", ..])
     return;
 }
 
+if (args is ["publish-state", ..])
+{
+    Environment.ExitCode = await PublishStateCommand.ExecuteAsync(args[1..], CommandConfiguration(), CancellationToken.None);
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddMaster(builder.Configuration);
 

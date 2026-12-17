@@ -1,6 +1,6 @@
 # InstrumentManager.Master
 
-Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox.
+Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state.
 
 Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
@@ -41,5 +41,15 @@ if (result.Next is not null && result.Outcome is not ResolutionOutcome.Held and 
 ## Modelo de leitura
 
 Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando o candidato grava claim ou muda campo. Um alias novo sem claim novo aparece na próxima aplicação.
+
+## Republicar o state (`publish-state`)
+
+```bash
+dotnet run --project src/InstrumentManager.Master -- publish-state
+```
+
+Lê o modelo de leitura e grava na outbox um `instrument.state` por instrumento publicado; instrumento Pending fica de fora. Não cria versão nem mexe em `resolved_field`: a `version` do state é a que já está em `instrument_read`. O `EventId` é um UUID v5 de `InstrumentId` + `version` (`StateEventId`), então rodar outra vez sem versão nova não grava linha nova (`ON CONFLICT DO NOTHING`). O `OutboxWorker` publica no tópico compactado `im.instrument.state.v1`.
+
+Use para preencher o tópico de state de instrumentos publicados antes dele existir ou para reconstruí-lo depois de perder o tópico. Configuração: `ConnectionStrings:Master`. Os outros comandos do host são `reproject` (recalcula a partir do Landing) e `dlq replay` (reprocessa a DLQ); `<comando> --help` descreve cada um.
 
 O `Worker` de hoje é o template do Worker Service e ainda não abre transação nem outbox.

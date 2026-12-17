@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using InstrumentManager.Messaging;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
@@ -12,9 +11,6 @@ public static class CandidateEventId
     // Namespace fixo dos candidates. Trocar o valor muda todos os ids e quebra a deduplicação.
     private static readonly Guid Namespace = new("0193c6a2-5d1e-7b4f-9a20-6e3f1c8d2b57");
 
-    private const byte Version5 = 0x50;
-    private const byte Rfc4122Variant = 0x80;
-
     public static string For(string batchId, string subject)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchId);
@@ -22,15 +18,6 @@ public static class CandidateEventId
 
         // A quebra de linha separa os dois valores: ("a", "b\nc") e ("a\nb", "c") não colidem
         // porque nenhum batchId ou subject válido contém quebra de linha.
-        var name = Encoding.UTF8.GetBytes($"{batchId}\n{subject}");
-        var input = new byte[16 + name.Length];
-        Namespace.TryWriteBytes(input, bigEndian: true, out _);
-        name.CopyTo(input, 16);
-
-        // SHA-1 é o que o UUID v5 define; aqui ele só deriva um id estável, não protege nada.
-        var hash = SHA1.HashData(input);
-        hash[6] = (byte)((hash[6] & 0x0F) | Version5);
-        hash[8] = (byte)((hash[8] & 0x3F) | Rfc4122Variant);
-        return new Guid(hash.AsSpan(0, 16), bigEndian: true).ToString();
+        return NameBasedEventId.Create(Namespace, $"{batchId}\n{subject}");
     }
 }

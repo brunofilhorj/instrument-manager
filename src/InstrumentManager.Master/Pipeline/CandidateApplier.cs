@@ -9,12 +9,14 @@ namespace InstrumentManager.Master.Pipeline;
 
 /// <summary>
 /// Persiste os claims do candidato, resolve cada campo e grava o outbox e a projeção de leitura na mesma transação.
+/// Cada versão publicada leva junto o <see cref="InstrumentState"/> do instrumento, lido da projeção já refeita.
 /// </summary>
 public sealed class CandidateApplier(
     NpgsqlDataSource dataSource,
     ISurvivorshipEngine engine,
     SeededFieldPolicy policy,
     InstrumentReadProjector readModel,
+    InstrumentStateReader stateReader,
     TimeProvider time)
 {
     private const string IssueDatePath = "fixedIncome.issueDate";
@@ -125,6 +127,9 @@ public sealed class CandidateApplier(
 
         await EnqueueConflictsAsync(connection, transaction, envelope, instrumentId, decisions, claims, asOf, cancellationToken);
         await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
+        if (eventType is not null)
+            await EnqueueStateAsync(connection, transaction, envelope, instrumentId, asOf, cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
         return new CandidateApplyResult(eventType is not null, eventType);
     }
@@ -146,6 +151,27 @@ public sealed class CandidateApplier(
             connection,
             transaction,
             new ReadModelUpdate(instrumentId, version, outcomes, projectedAt),
+            cancellationToken);
+    }
+
+    private async Task EnqueueStateAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        EventEnvelope<InstrumentCandidate> envelope,
+        Guid instrumentId,
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        var state = await stateReader.LoadAsync(connection, transaction, instrumentId, cancellationToken)
+            ?? throw new InvalidOperationException($"Instrumento {instrumentId} publicado sem projeção de leitura.");
+        await EnqueueAsync(
+            connection,
+            transaction,
+            envelope,
+            EventTypes.InstrumentState,
+            state.InstrumentId,
+            asOf,
+            state,
             cancellationToken);
     }
 
