@@ -82,7 +82,24 @@ public sealed class KafkaFixture : IAsyncLifetime
     /// Lê as mensagens de um tópico desde o início, num grupo descartável, até juntar <paramref name="count"/> ou estourar o prazo.
     /// Com <paramref name="key"/>, só as mensagens dessa chave contam.
     /// </summary>
-    public IReadOnlyList<ConsumeResult<string, byte[]>> ReadFromStart(string topic, int count, TimeSpan timeout, string? key = null)
+    public IReadOnlyList<ConsumeResult<string, byte[]>> ReadFromStart(string topic, int count, TimeSpan timeout, string? key = null) =>
+        ReadMatching(topic, count, timeout, candidate => key is null || candidate == key);
+
+    /// <summary>
+    /// Lê as mensagens de um tópico desde o início, como a outra sobrecarga, contando só as chaves de <paramref name="keys"/>.
+    /// </summary>
+    public IReadOnlyList<ConsumeResult<string, byte[]>> ReadFromStart(
+        string topic,
+        int count,
+        TimeSpan timeout,
+        IReadOnlySet<string> keys) =>
+        ReadMatching(topic, count, timeout, keys.Contains);
+
+    private IReadOnlyList<ConsumeResult<string, byte[]>> ReadMatching(
+        string topic,
+        int count,
+        TimeSpan timeout,
+        Func<string, bool> matches)
     {
         using var consumer = new ConsumerBuilder<string, byte[]>(new ConsumerConfig
         {
@@ -98,7 +115,7 @@ public sealed class KafkaFixture : IAsyncLifetime
         while (messages.Count < count && DateTime.UtcNow < deadline)
         {
             var result = consumer.Consume(TimeSpan.FromMilliseconds(200));
-            if (result is not null && (key is null || result.Message.Key == key))
+            if (result is not null && matches(result.Message.Key))
                 messages.Add(result);
         }
 

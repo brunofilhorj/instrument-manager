@@ -26,6 +26,7 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton<ISurvivorshipEngine, SurvivorshipEngine>();
         services.AddSingleton(_ => SeededFieldPolicy.Load());
         services.AddSingleton<InstrumentReadProjector>();
+        services.AddSingleton<InstrumentStateReader>();
         services.AddSingleton<CandidateApplier>();
         services.AddSingleton<CandidateInbox>();
         services.AddSingleton(CandidateInboxRetention.From(configuration));

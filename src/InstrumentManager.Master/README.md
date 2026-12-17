@@ -1,6 +1,6 @@
 # InstrumentManager.Master
 
-Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox.
+Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state.
 
 Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 

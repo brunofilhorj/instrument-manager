@@ -134,7 +134,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 2 — Estado e bootstrap
 
-- [ ] T-08 — `instrument.state` no tópico compactado
+- [x] T-08 — `instrument.state` no tópico compactado
 
 **Objetivo:** Registro completo por instrumento para consumidores que entram depois.
 

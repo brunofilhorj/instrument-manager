@@ -111,6 +111,7 @@ public static class ReprojectCommand
                 new SurvivorshipEngine(),
                 SeededFieldPolicy.Load(),
                 new InstrumentReadProjector(),
+                new InstrumentStateReader(),
                 time),
             time);
     }

@@ -2,7 +2,7 @@
 
 Eventos, DTOs e schemas compartilhados. O envelope é o mesmo em todos os tópicos. O consumidor externo referencia só este projeto.
 
-A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md): `RawReceived`, `RawStored`, `InstrumentCandidate`, `InstrumentCreated`, `InstrumentUpdated`, `InstrumentStatusChanged`, `DqConflictDetected` e `DqResolved`. Os nomes de fato ficam em `EventTypes` e os tópicos em `Topics`.
+A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md): `RawReceived`, `RawStored`, `InstrumentCandidate`, `InstrumentCreated`, `InstrumentUpdated`, `InstrumentStatusChanged`, `DqConflictDetected` e `DqResolved`. A Fase 1 acrescenta `InstrumentState`, o registro completo do instrumento (campos por caminho, aliases, `version`, `isPending` e `heldFields`). Os nomes de fato ficam em `EventTypes` e os tópicos em `Topics`.
 
 ## Quando usar
 

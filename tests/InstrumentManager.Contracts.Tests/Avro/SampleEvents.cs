@@ -16,6 +16,7 @@ internal static class SampleEvents
         [Envelope(EventTypes.InstrumentCreated, new InstrumentCreated(InstrumentId, 1, Cdb.Clone()))],
         [Envelope(EventTypes.InstrumentUpdated, Updated())],
         [Envelope(EventTypes.InstrumentStatusChanged, new InstrumentStatusChanged(InstrumentId, "Active", "Matured", new DateOnly(2028, 1, 3)))],
+        [Envelope(EventTypes.InstrumentState, State())],
         [Envelope(EventTypes.DqConflictDetected, Conflict())],
         [Envelope(EventTypes.DqResolved, new DqResolved(InstrumentId, "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator"))],
     ];
@@ -47,6 +48,20 @@ internal static class SampleEvents
                 new FieldChange("fixedIncome.indexPercentage", Json("103"), Cdb.GetProperty("interestRateAsIndexPercentage").Clone(), ResolutionOutcome.Resolved, "inoa"),
                 new FieldChange("fixedIncome.rate", null, null, ResolutionOutcome.Held, "inoa"),
             ]);
+
+    private static InstrumentState State() =>
+        new(
+            InstrumentId,
+            "CDB",
+            "Active",
+            2,
+            false,
+            ["fixedIncome.rate"],
+            [
+                new InstrumentStateField("fixedIncome.index", Cdb.GetProperty("indexName").Clone()),
+                new InstrumentStateField("fixedIncome.indexPercentage", Cdb.GetProperty("interestRateAsIndexPercentage").Clone()),
+            ],
+            [new InstrumentStateAlias("CETIP_CODE", Cdb.GetProperty("codeInClearing").GetString()!, "inoa")]);
 
     private static DqConflictDetected Conflict() =>
         new(

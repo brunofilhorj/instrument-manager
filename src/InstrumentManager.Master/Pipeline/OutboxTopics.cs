@@ -8,6 +8,7 @@ public static class OutboxTopics
     {
         EventTypes.InstrumentCreated or EventTypes.InstrumentUpdated or EventTypes.InstrumentStatusChanged =>
             Topics.InstrumentEvents,
+        EventTypes.InstrumentState => Topics.InstrumentState,
         EventTypes.DqConflictDetected or EventTypes.DqResolved => Topics.Dq,
         _ => throw new InvalidOperationException($"Tipo '{type}' não tem tópico."),
     };

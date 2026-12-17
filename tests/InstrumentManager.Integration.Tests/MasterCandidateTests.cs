@@ -37,13 +37,15 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
         var candidate = Candidate(instrumentId, observedAt, "Eletrobras");
 
         await applier.ApplyAsync(candidate, CancellationToken.None);
+        await using var connection = await OpenAsync();
+        var outboxAfterFirst = await CountAsync(connection, "outbox", instrumentId);
+
         var again = await applier.ApplyAsync(candidate, CancellationToken.None);
 
         Assert.False(again.Published);
-        await using var connection = await OpenAsync();
         Assert.Equal(1, await CountAsync(connection, "claim", instrumentId));
         Assert.Equal(1, await CountAsync(connection, "resolved_field", instrumentId));
-        Assert.Equal(1, await CountAsync(connection, "outbox", instrumentId));
+        Assert.Equal(outboxAfterFirst, await CountAsync(connection, "outbox", instrumentId));
     }
 
     [Fact]
@@ -122,6 +124,7 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
             new SurvivorshipEngine(),
             SeededFieldPolicy.Load(),
             new InstrumentReadProjector(),
+            new InstrumentStateReader(),
             new FixedTime(now));
 
     private async Task<Guid> NewInstrumentAsync()

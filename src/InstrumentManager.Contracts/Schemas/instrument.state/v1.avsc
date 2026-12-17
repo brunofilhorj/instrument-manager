@@ -1,0 +1,128 @@
+{
+  "type": "record",
+  "name": "InstrumentStateEvent",
+  "namespace": "im.instrument",
+  "doc": "Registro consolidado completo do instrumento, para o tópico compactado.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string"
+    },
+    {
+      "name": "type",
+      "type": "string"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "subject",
+      "type": "string"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-micros"
+      }
+    },
+    {
+      "name": "correlationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "causationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "InstrumentState",
+        "fields": [
+          {
+            "name": "instrumentId",
+            "type": "string"
+          },
+          {
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "long"
+          },
+          {
+            "name": "isPending",
+            "type": "boolean"
+          },
+          {
+            "name": "heldFields",
+            "type": {
+              "type": "array",
+              "items": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "InstrumentStateField",
+                "fields": [
+                  {
+                    "name": "path",
+                    "type": "string"
+                  },
+                  {
+                    "name": "value",
+                    "type": "string",
+                    "doc": "JSON do valor."
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "aliases",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "InstrumentStateAlias",
+                "fields": [
+                  {
+                    "name": "idType",
+                    "type": "string"
+                  },
+                  {
+                    "name": "idValue",
+                    "type": "string"
+                  },
+                  {
+                    "name": "sourceSystem",
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
