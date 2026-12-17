@@ -10,6 +10,13 @@ namespace InstrumentManager.Registry.Client;
 /// </summary>
 public sealed class RegistryApiClient(HttpClient http) : IDisposable
 {
+    /// <summary>Cliente com o endereço e o timeout das opções.</summary>
+    public static RegistryApiClient For(RegistryClientOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new RegistryApiClient(new HttpClient { BaseAddress = options.BaseAddress, Timeout = options.RequestTimeout });
+    }
+
     /// <summary>A versão Active, ou <c>null</c> se o item não existe no Registry.</summary>
     public async Task<RegistryActiveVersion?> GetActiveAsync(RegistryItemKey key, CancellationToken cancellationToken)
     {

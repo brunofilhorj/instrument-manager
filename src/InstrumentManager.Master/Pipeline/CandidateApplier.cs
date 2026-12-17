@@ -1,7 +1,9 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.ReadModel;
+using InstrumentManager.Registry.Client;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -10,11 +12,12 @@ namespace InstrumentManager.Master.Pipeline;
 /// <summary>
 /// Persiste os claims do candidato, resolve cada campo e grava o outbox e a projeção de leitura na mesma transação.
 /// Cada versão publicada leva junto o <see cref="InstrumentState"/> do instrumento, lido da projeção já refeita.
+/// A política de campo vem do Registry e é lida uma vez por candidate: uma troca no meio não mistura versões.
 /// </summary>
 public sealed class CandidateApplier(
     NpgsqlDataSource dataSource,
     ISurvivorshipEngine engine,
-    SeededFieldPolicy policy,
+    IRegistryConfig<FieldPolicySet> policies,
     InstrumentReadProjector readModel,
     InstrumentStateReader stateReader,
     TimeProvider time)
@@ -37,6 +40,7 @@ public sealed class CandidateApplier(
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
+        var policy = policies.Current;
         var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
         var asOf = time.GetUtcNow();
         var inserted = 0;
@@ -46,7 +50,7 @@ public sealed class CandidateApplier(
                 inserted++;
         }
 
-        var paths = PathsToResolve(instrument.Kind, candidate.Claims);
+        var paths = PathsToResolve(policy, instrument.Kind, candidate.Claims);
         var claims = await LoadClaimsAsync(connection, transaction, instrumentId, paths, cancellationToken);
         var current = await LoadOpenAsync(connection, transaction, instrumentId, paths, cancellationToken);
         var issuedOn = await LoadIssueDateAsync(connection, transaction, instrumentId, cancellationToken);
@@ -54,7 +58,7 @@ public sealed class CandidateApplier(
         var decisions = new List<FieldDecision>();
         DateOnly? statusFrom = null;
 
-        foreach (var batch in Groups(instrument.Kind, claims.Keys))
+        foreach (var batch in Groups(policy, instrument.Kind, claims.Keys))
         {
             var inputs = batch
                 .Select(path => new ResolveInput(
@@ -62,7 +66,7 @@ public sealed class CandidateApplier(
                     path,
                     claims[path],
                     current.GetValueOrDefault(path)?.Field,
-                    policy.For(instrument.Kind, path),
+                    policy.PolicyFor(instrument.Kind, path),
                     asOf,
                     false,
                     issuedOn))
@@ -175,7 +179,10 @@ public sealed class CandidateApplier(
             cancellationToken);
     }
 
-    private IReadOnlyList<string> PathsToResolve(InstrumentKind kind, IReadOnlyList<CandidateClaim> incoming)
+    private static IReadOnlyList<string> PathsToResolve(
+        FieldPolicySet policy,
+        InstrumentKind kind,
+        IReadOnlyList<CandidateClaim> incoming)
     {
         var paths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var claim in incoming)
@@ -183,20 +190,23 @@ public sealed class CandidateApplier(
             if (string.IsNullOrWhiteSpace(claim.Path))
                 continue;
 
-            foreach (var path in policy.WithGroup(kind, claim.Path))
+            foreach (var path in policy.GroupOf(kind, claim.Path))
                 paths.Add(path);
         }
 
         return paths.ToArray();
     }
 
-    private IEnumerable<IReadOnlyList<string>> Groups(InstrumentKind kind, IEnumerable<string> paths)
+    private static IEnumerable<IReadOnlyList<string>> Groups(
+        FieldPolicySet policy,
+        InstrumentKind kind,
+        IEnumerable<string> paths)
     {
         var pending = paths.ToHashSet(StringComparer.Ordinal);
         while (pending.Count > 0)
         {
             var path = pending.First();
-            var members = policy.WithGroup(kind, path)
+            var members = policy.GroupOf(kind, path)
                 .Where(pending.Contains)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();

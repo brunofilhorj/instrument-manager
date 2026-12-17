@@ -38,4 +38,8 @@ await foreach (var claimSet in mapper.MapAsync(raw, cancellationToken))
 
 A ordem da cascata começa pelos identificadores de linha (`B3_SECURITY_ID`, `CETIP_CODE`, `SELIC_CODE`), passa pelo ISIN desambiguado pelo ticker e só então usa ticker e hash sintético. ENBR3 e ENBR3F compartilham o ISIN e continuam sendo dois instrumentos.
 
+## Configuração do Registry
+
+O perfil do Inoa (`SourceProfile`) vem do Registry pelo `InstrumentManager.Registry.Client` e fica disponível como `[FromKeyedServices("inoa")] IRegistryConfig<SourceProfile>`; a decisão de escopo por perfil entra no `CandidateProcessor` na T-16. A seção é `Normalizer:Registry`, com as mesmas chaves do Master (`BaseAddress`, `LocalCopyDirectory` e os opcionais). Sem `BaseAddress`, vale o perfil do código (Inoa Active nas seis classes da Fase 0). Com `Normalizer:CandidateTransport=Kafka`, as versões novas chegam pelo `im.admin.v1`.
+
 O `Worker` de hoje é o template do Worker Service e ainda não consome `raw.stored`.

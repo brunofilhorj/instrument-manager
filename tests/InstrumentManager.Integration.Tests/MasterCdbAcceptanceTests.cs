@@ -107,7 +107,7 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
         new(
             NpgsqlDataSource.Create(postgres.ConnectionString),
             new SurvivorshipEngine(),
-            SeededFieldPolicy.Load(),
+            RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));

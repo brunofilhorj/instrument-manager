@@ -2,6 +2,7 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Pipeline;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
 using Npgsql;
 
@@ -9,6 +10,9 @@ namespace InstrumentManager.Normalizer;
 
 public static class NormalizerServiceCollectionExtensions
 {
+    /// <summary>Seção do Registry no Normalizer. Sem <c>BaseAddress</c>, vale o perfil do código, como na Fase 0.</summary>
+    public const string RegistrySection = "Normalizer:Registry";
+
     public static IServiceCollection AddNormalizer(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -23,6 +27,7 @@ public static class NormalizerServiceCollectionExtensions
             throw new InvalidOperationException("Normalizer:StoragePath ausente.");
 
         services.AddSingleton(TimeProvider.System);
+        AddRegistry(services, configuration);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
@@ -38,6 +43,29 @@ public static class NormalizerServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Perfil do Inoa vindo do Registry (decisão 11 do design da Fase 1), injetado como
+    /// <c>IRegistryConfig&lt;SourceProfile&gt;</c>. Registrado antes dos outros serviços de fundo: a carga da subida
+    /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
+    /// </summary>
+    private static void AddRegistry(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
+        if (options is null)
+        {
+            services.AddRegistryCodeDefault(RegistryItems.InoaProfile);
+            return;
+        }
+
+        var kafka = TransportOf(configuration) == CandidateTransport.Kafka ? NormalizerKafka(configuration) : null;
+        services
+            .AddRegistryClient(options, kafka)
+            .AddRegistryConfig(RegistryItems.InoaProfile);
+    }
+
+    private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>
+        KafkaOptions.From(configuration.GetSection("Normalizer:Kafka"));
+
     private static void AddCandidatePublisher(IServiceCollection services, IConfiguration configuration)
     {
         switch (TransportOf(configuration))
@@ -46,7 +74,7 @@ public static class NormalizerServiceCollectionExtensions
                 services.AddSingleton<ICandidatePublisher>(provider => provider.GetRequiredService<CandidateChannel>());
                 break;
             case CandidateTransport.Kafka:
-                services.AddKafkaMessaging(KafkaOptions.From(configuration.GetSection("Normalizer:Kafka")));
+                services.AddKafkaMessaging(NormalizerKafka(configuration));
                 services.AddSingleton<ICandidatePublisher, KafkaCandidatePublisher>();
                 break;
             default:

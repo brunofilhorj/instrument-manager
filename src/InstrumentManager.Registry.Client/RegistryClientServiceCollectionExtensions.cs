@@ -24,8 +24,7 @@ public static class RegistryClientServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(options);
         services.TryAddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(_ => new RegistryApiClient(
-            new HttpClient { BaseAddress = options.BaseAddress, Timeout = options.RequestTimeout }));
+        services.TryAddSingleton(_ => RegistryApiClient.For(options));
         services.TryAddSingleton(provider => new RegistryLocalCopy(
             options.LocalCopyDirectory, provider.GetRequiredService<ILogger<RegistryLocalCopy>>()));
         services.TryAddSingleton<RegistryConfigCatalog>();
@@ -54,6 +53,20 @@ public static class RegistryClientServiceCollectionExtensions
             serviceKey, (provider, key) => provider.GetRequiredKeyedService<RegistryConfig<T>>(key));
         services.TryAddSingleton<IRegistryConfig<T>>(provider => provider.GetRequiredKeyedService<RegistryConfig<T>>(serviceKey));
         services.AddSingleton<IRegistryConfigEntry>(provider => provider.GetRequiredKeyedService<RegistryConfig<T>>(serviceKey));
+        return services;
+    }
+
+    /// <summary>
+    /// Para host com o Registry desligado: o item fica no padrão do código, sem carga, retentativa nem reload.
+    /// Injetado do mesmo jeito que <see cref="AddRegistryConfig{T}"/> registra (com e sem a chave do item).
+    /// </summary>
+    public static IServiceCollection AddRegistryCodeDefault<T>(this IServiceCollection services, RegistryItem<T> item)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var config = new CodeDefaultRegistryConfig<T>(item);
+        services.AddKeyedSingleton<IRegistryConfig<T>>(item.Key.Key, config);
+        services.TryAddSingleton<IRegistryConfig<T>>(config);
         return services;
     }
 

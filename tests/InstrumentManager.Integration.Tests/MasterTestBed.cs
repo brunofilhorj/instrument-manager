@@ -99,7 +99,7 @@ internal sealed class MasterTestBed(string connectionString)
         new(
             NpgsqlDataSource.Create(connectionString),
             new SurvivorshipEngine(),
-            SeededFieldPolicy.Load(),
+            RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));

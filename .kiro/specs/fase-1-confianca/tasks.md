@@ -231,7 +231,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-14 — Política e retenção vindas do Registry nos hosts
+- [x] T-14 — Política e retenção vindas do Registry nos hosts
 
 **Objetivo:** Master e Normalizer deixam a semente fixa.
 

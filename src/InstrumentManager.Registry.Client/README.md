@@ -39,6 +39,8 @@ public sealed class Something(IRegistryConfig<FieldPolicySet> policy)
 }
 ```
 
+Nos hosts, a seção de configuração vira opções com `RegistryClientOptions.From(section)`; sem `BaseAddress` o resultado é `null`, e o host registra cada item com `AddRegistryCodeDefault(item)` (fixo no padrão do código, sem HTTP nem Kafka). O Master e o Normalizer fazem assim (seções `Master:Registry` e `Normalizer:Registry`).
+
 Perfis de várias fontes no mesmo host: cada um é registrado com `RegistryItems.SourceProfile(padrão)` e injetado pela chave (`[FromKeyedServices("nelogica")] IRegistryConfig<SourceProfile>`).
 
 Os testes ficam em `tests/InstrumentManager.Integration.Tests/RegistryClient`: fallback e versões sem contêiner, leitura do Admin.Api real e reload pelo Kafka.

@@ -158,7 +158,7 @@ O Normalizer grava cada `instrument.candidate` numa tabela `candidate_inbox` do 
 
 O `event_id` do candidate é determinístico, derivado do `batch_id` e do subject. Reprocessar o mesmo lote gera o mesmo id, e a inbox descarta a repetição.
 
-Os itens processados são apagados depois de um prazo configurável (`Master:CandidateInbox:RetentionDays`). Na Fase 0 o prazo fica no appsettings, com padrão seguro no código. Na Fase 1 ele passa para o Registry, junto com as outras retenções. A inbox não é trilha de auditoria: o payload fica no Landing, e o claim aponta para o lote que o originou.
+Os itens processados são apagados depois de um prazo configurável. Na Fase 0 o prazo ficava no appsettings (`Master:CandidateInbox:RetentionDays`). Na Fase 1 ele está no Registry, em `RetentionPolicy.CandidateInboxDays`, junto com as outras retenções, com o mesmo padrão de 7 dias no código (`0` guarda tudo); a chave do appsettings deixou de existir. A inbox não é trilha de auditoria: o payload fica no Landing, e o claim aponta para o lote que o originou.
 
 *Descartado:* Fila em memória (o Normalizer e o Master não se falam em processos separados). Kafka local já na Fase 0 (mais um componente para subir e operar só para dev).
 
