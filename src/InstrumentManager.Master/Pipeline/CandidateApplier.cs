@@ -1,5 +1,6 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.ReadModel;
@@ -159,7 +160,7 @@ public sealed class CandidateApplier(
         if (pending && !published)
         {
             await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
-            await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+            await EnqueueConflictsAsync(connection, transaction, cause, instrument, decisions, claims, context.Policy, asOf, cancellationToken);
             await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             shadowMetrics.Record();
@@ -180,7 +181,7 @@ public sealed class CandidateApplier(
                 cancellationToken);
         }
 
-        await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+        await EnqueueConflictsAsync(connection, transaction, cause, instrument, decisions, claims, context.Policy, asOf, cancellationToken);
         await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
         if (eventType is not null)
             await EnqueueStateAsync(connection, transaction, cause, instrumentId, asOf, cancellationToken);
@@ -958,9 +959,10 @@ public sealed class CandidateApplier(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         OutboxCause cause,
-        Guid instrumentId,
+        InstrumentRow instrument,
         IReadOnlyList<FieldDecision> decisions,
         IReadOnlyDictionary<string, List<ClaimRecord>> claims,
+        FieldPolicySet policy,
         DateTimeOffset asOf,
         CancellationToken cancellationToken)
     {
@@ -968,6 +970,7 @@ public sealed class CandidateApplier(
         foreach (var claim in claims.Values.SelectMany(path => path))
             byId[claim.ClaimId] = claim;
 
+        var instrumentId = instrument.InstrumentId.ToString();
         foreach (var decision in decisions)
         {
             if (decision.Result.Conflict is null)
@@ -989,16 +992,22 @@ public sealed class CandidateApplier(
                 transaction,
                 cause,
                 EventTypes.DqConflictDetected,
-                instrumentId.ToString(),
+                instrumentId,
                 asOf,
                 new DqConflictDetected(
-                    instrumentId.ToString(),
+                    instrumentId,
                     decision.Path,
                     disputed,
-                    decision.Result.Conflict.Reason),
+                    decision.Result.Conflict.Reason,
+                    DqCategory.Field,
+                    CriticalityOf(policy, instrument.Kind, decision.Path),
+                    instrument.Kind.ToString()),
                 cancellationToken);
         }
     }
+
+    private static Criticality? CriticalityOf(FieldPolicySet policy, InstrumentKind kind, string path) =>
+        policy.Covers(kind) ? policy.PolicyFor(kind, path).Criticality : null;
 
     private static async Task EnqueueAsync<T>(
         NpgsqlConnection connection,
@@ -1016,13 +1025,14 @@ public sealed class CandidateApplier(
                 event_id, type, schema_version, subject, occurred_at,
                 correlation_id, causation_id, payload)
             VALUES (
-                @event_id, @type, 1, @subject, @occurred_at,
+                @event_id, @type, @schema_version, @subject, @occurred_at,
                 @correlation_id, @causation_id, @payload)
             """,
             connection,
             transaction);
         command.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
         command.Parameters.AddWithValue("type", type);
+        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(type).Version);
         command.Parameters.AddWithValue("subject", subject);
         command.Parameters.AddWithValue("occurred_at", occurredAt);
         command.Parameters.Add(new NpgsqlParameter("correlation_id", NpgsqlDbType.Text)

@@ -18,7 +18,17 @@ internal static class SampleEvents
         [Envelope(EventTypes.InstrumentStatusChanged, new InstrumentStatusChanged(InstrumentId, "Active", "Matured", new DateOnly(2028, 1, 3)))],
         [Envelope(EventTypes.InstrumentState, State())],
         [Envelope(EventTypes.DqConflictDetected, Conflict())],
-        [Envelope(EventTypes.DqResolved, new DqResolved(InstrumentId, "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator"))],
+        [Envelope(EventTypes.DqResolved, new DqResolved(
+            InstrumentId,
+            "fixedIncome.indexPercentage",
+            "InformValue",
+            "",
+            "curator",
+            DqCategory.Field,
+            "issue-1",
+            Json("0.12"),
+            new DateOnly(2027, 1, 3),
+            null))],
         [Envelope(
             EventTypes.DqShadowDivergenceDetected,
             new DqShadowDivergenceDetected(
@@ -82,7 +92,10 @@ internal static class SampleEvents
                 new DisputedClaim("claim-1", "inoa", Cdb.GetProperty("interestRateAsIndexPercentage").Clone()),
                 new DisputedClaim("claim-2", "manual", Json("104")),
             ],
-            "Divergência acima da tolerância.");
+            "Divergência acima da tolerância.",
+            DqCategory.Field,
+            Criticality.Critical,
+            "CDB");
 
     private static JsonElement Json(string json)
     {

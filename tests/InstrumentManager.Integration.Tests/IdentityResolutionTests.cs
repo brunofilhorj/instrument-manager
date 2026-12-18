@@ -1,4 +1,5 @@
 using System.Text.Json;
+using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Persistence;
@@ -101,6 +102,33 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
             connection,
             "SELECT COUNT(*) FROM quarantine WHERE quarantine_id = @id",
             ("id", clash.QuarantineId)));
+
+        var conflict = await ConflictAsync(connection);
+        Assert.Equal(DqCategory.Identity, conflict.Category);
+        Assert.Equal(DqConflictDetected.IdentityPath, conflict.Path);
+        Assert.Equal(nameof(InstrumentKind.Equity), conflict.InstrumentKind);
+        Assert.Null(conflict.Criticality);
+        Assert.Contains(conflict.Claims, claim => claim.ClaimId == cetip.InstrumentId.ToString());
+        Assert.Contains(conflict.Claims, claim => claim.ClaimId == b3.InstrumentId.ToString());
+        Assert.Contains(
+            new[] { cetip.InstrumentId.ToString(), b3.InstrumentId.ToString() },
+            id => id == conflict.InstrumentId);
+        Assert.Equal(2, await OutboxSchemaVersionAsync(connection));
+    }
+
+    [Fact]
+    public async Task Quarantine_without_an_instrument_uses_the_quarantine_id_as_the_event_key()
+    {
+        await using var resolver = await ResolverAsync();
+        var quarantineId = await resolver.QuarantineAsync(SourceCapabilities.Inoa, "indexador desconhecido");
+
+        await using var connection = await OpenAsync();
+        var conflict = await ConflictAsync(connection);
+        Assert.Equal(quarantineId.ToString(), conflict.InstrumentId);
+        Assert.Equal(DqCategory.Identity, conflict.Category);
+        Assert.Equal(DqConflictDetected.IdentityPath, conflict.Path);
+        Assert.Empty(conflict.Claims);
+        Assert.Null(conflict.InstrumentKind);
     }
 
     [Fact]
@@ -166,6 +194,9 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
             SourceCapabilities source,
             CancellationToken cancellationToken = default) =>
             resolver.ResolveAsync(request, source, cancellationToken);
+
+        public Task<Guid> QuarantineAsync(SourceCapabilities source, string reason) =>
+            resolver.QuarantineAsync(source, reason);
     }
 
     private async Task<NpgsqlConnection> OpenAsync()
@@ -248,6 +279,27 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         command.Parameters.AddWithValue("id_value", value);
         var scalar = await command.ExecuteScalarAsync();
         return Assert.IsType<Guid>(scalar);
+    }
+
+    private static async Task<DqConflictDetected> ConflictAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT payload::text FROM normalizer_outbox WHERE type = @type",
+            connection);
+        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
+        var payload = (string)(await command.ExecuteScalarAsync()
+            ?? throw new InvalidOperationException("Conflito de identidade ausente."));
+        return JsonSerializer.Deserialize<DqConflictDetected>(payload)
+            ?? throw new InvalidOperationException("Payload de conflito vazio.");
+    }
+
+    private static async Task<int> OutboxSchemaVersionAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT schema_version FROM normalizer_outbox WHERE type = @type",
+            connection);
+        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
+        return (int)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException("Conflito ausente."));
     }
 
     private static async Task<long> CountAsync(

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
 using Npgsql;
 using NpgsqlTypes;
@@ -137,25 +139,18 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         DateTimeOffset recordedAt,
+        InstrumentKind? kind,
         CancellationToken cancellationToken)
     {
         var quarantineId = Guid.CreateVersion7();
+        var parties = instrumentIds.Distinct().ToArray();
+        var (subject, conflict) = IdentityConflict.Create(quarantineId, source, reason, parties, kind);
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            INSERT INTO quarantine (quarantine_id, source_system, reason, instrument_ids, recorded_at)
-            VALUES (@quarantine_id, @source_system, @reason, @instrument_ids, @recorded_at)
-            """,
-            connection);
-        command.Parameters.AddWithValue("quarantine_id", quarantineId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
-        command.Parameters.AddWithValue("reason", reason);
-        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
-        {
-            Value = instrumentIds.Distinct().ToArray(),
-        });
-        command.Parameters.AddWithValue("recorded_at", recordedAt);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await InsertQuarantineAsync(connection, transaction, quarantineId, source, reason, parties, recordedAt, cancellationToken);
+        await InsertConflictAsync(connection, transaction, subject, conflict, recordedAt, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return quarantineId;
     }
 
@@ -187,6 +182,63 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("recorded_at", recordedAt);
         await command.ExecuteNonQueryAsync(cancellationToken);
         return pendingId;
+    }
+
+    private static async Task InsertQuarantineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid quarantineId,
+        SourceCapabilities source,
+        string reason,
+        Guid[] instrumentIds,
+        DateTimeOffset recordedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO quarantine (quarantine_id, source_system, reason, instrument_ids, recorded_at)
+            VALUES (@quarantine_id, @source_system, @reason, @instrument_ids, @recorded_at)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("quarantine_id", quarantineId);
+        command.Parameters.AddWithValue("source_system", source.SourceSystem);
+        command.Parameters.AddWithValue("reason", reason);
+        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+        {
+            Value = instrumentIds,
+        });
+        command.Parameters.AddWithValue("recorded_at", recordedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task InsertConflictAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string subject,
+        DqConflictDetected conflict,
+        DateTimeOffset recordedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO normalizer_outbox (
+                event_id, type, schema_version, subject, occurred_at, payload)
+            VALUES (
+                @event_id, @type, @schema_version, @subject, @occurred_at, @payload)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
+        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
+        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(EventTypes.DqConflictDetected).Version);
+        command.Parameters.AddWithValue("subject", subject);
+        command.Parameters.AddWithValue("occurred_at", recordedAt);
+        command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb)
+        {
+            Value = JsonSerializer.Serialize(conflict),
+        });
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<Guid?> FindSecurityAsync(

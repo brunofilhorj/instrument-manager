@@ -330,7 +330,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 5 — Qualidade e curadoria
 
-- [ ] T-20 — Contratos `dq.*` estendidos e conflito de identidade
+- [x] T-20 — Contratos `dq.*` estendidos e conflito de identidade
 
 **Objetivo:** Eventos de qualidade carregam o que a curadoria precisa.
 

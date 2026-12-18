@@ -55,6 +55,10 @@ Decidido na API e nos eventos do Registry (T-12):
 - **Chave no `im.admin.v1`.** `SourceId` para perfil de fonte e o caminho `<Kind>/<Key>` para política (por exemplo, `FieldPolicySet/default`). Com o tópico compactado, ele guarda a versão vigente de cada item, inclusive a da carga inicial.
 - **EventId** é o UUID v5 do id da versão: cada versão ativa uma vez só, então o id não se repete.
 - **Outbox própria** na tabela `admin_outbox` (mesma forma da `outbox` do Master, com prefixo porque no compose os hosts usam o mesmo banco). Com `Admin:Kafka:Enabled` falso, os eventos vão para o log.
+
+Decidido no conflito de identidade (T-20):
+
+- **Outbox própria do Normalizer** na tabela `normalizer_outbox`, criada com o schema de identidade. Mesma forma da `outbox` do Master. Não reutiliza a tabela do Master: a migração dele cria `outbox` sem `IF NOT EXISTS`, então o segundo host que a criasse quebraria a subida. O conflito de identidade entra nessa outbox na mesma transação da quarentena, e o Normalizer drena para o `im.dq.v1` quando o candidate vai pelo Kafka. Sem Kafka, o dreno vai para o log. O formato do evento está em `09-eventos.md`.
 - **Job de vigência.** A cada 30 segundos, ativa as versões Approved cujo `effective_from` já passou, em ordem de vigência. A ativação trava a versão, então duas instâncias não ativam a mesma versão duas vezes.
 
 ### Cliente do Registry (Fase 1)

@@ -2,6 +2,7 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Normalizer.Outbox;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
@@ -53,7 +54,9 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton<NormalizerInbox>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
+        AddIdentityOutbox(services, configuration);
         services.AddHostedService<NormalizerDatabaseInitializer>();
+        services.AddHostedService<IdentityOutboxWorker>();
         services.AddHostedService<NormalizerWorker>();
         return services;
     }
@@ -87,6 +90,20 @@ public static class NormalizerServiceCollectionExtensions
 
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>
         KafkaOptions.From(configuration.GetSection("Normalizer:Kafka"));
+
+    /// <summary>
+    /// Conflito de identidade sai pela <c>normalizer_outbox</c>. Com o candidate no Kafka, o dreno publica
+    /// no <c>im.dq.v1</c>; sem Kafka, vai para o log.
+    /// </summary>
+    private static void AddIdentityOutbox(IServiceCollection services, IConfiguration configuration)
+    {
+        if (TransportOf(configuration) == CandidateTransport.Kafka)
+            services.AddSingleton<IIdentityOutboxPublisher, KafkaIdentityOutboxPublisher>();
+        else
+            services.AddSingleton<IIdentityOutboxPublisher, LoggingIdentityOutboxPublisher>();
+
+        services.AddSingleton<IdentityOutboxDispatcher>();
+    }
 
     private static void AddCandidatePublisher(IServiceCollection services, IConfiguration configuration)
     {
