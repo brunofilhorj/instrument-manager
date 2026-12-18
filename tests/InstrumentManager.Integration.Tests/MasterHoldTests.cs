@@ -24,8 +24,8 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
             ("identifiers.ISIN", "BRENERACNOR1"),
             ("identifiers.ISIN", "BRENERACNOR2"));
 
-        var result = await Applier(observedAt).ApplyAsync(candidate, CancellationToken.None);
-        var again = await Applier(observedAt).ApplyAsync(candidate, CancellationToken.None);
+        var result = await Apply(observedAt, candidate);
+        var again = await Apply(observedAt, candidate);
 
         Assert.False(result.Published);
         Assert.False(again.Published);
@@ -42,13 +42,9 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
         var instrumentId = await NewInstrumentAsync();
         var firstAt = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
         var laterAt = firstAt.AddMinutes(10);
-        await Applier(firstAt).ApplyAsync(
-            Candidate(instrumentId, firstAt, "inoa", ("equity.lotSize", 100m), ("equity.tickSize", 1m)),
-            CancellationToken.None);
+        await Apply(firstAt, Candidate(instrumentId, firstAt, "inoa", ("equity.lotSize", 100m), ("equity.tickSize", 1m)));
 
-        var result = await Applier(laterAt).ApplyAsync(
-            Candidate(instrumentId, laterAt, "inoa", ("equity.lotSize", 200m), ("equity.tickSize", 2m)),
-            CancellationToken.None);
+        var result = await Apply(laterAt, Candidate(instrumentId, laterAt, "inoa", ("equity.lotSize", 200m), ("equity.tickSize", 2m)));
 
         Assert.False(result.Published);
         await using var connection = await OpenAsync();
@@ -58,14 +54,18 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
         Assert.True(await CountAsync(connection, "SELECT count(*) FROM outbox WHERE subject = @subject AND type = @type", instrumentId, EventTypes.DqConflictDetected) >= 1);
     }
 
-    private CandidateApplier Applier(DateTimeOffset now) =>
-        new(
-            NpgsqlDataSource.Create(postgres.ConnectionString),
+    private async Task<CandidateApplyResult> Apply(DateTimeOffset now, EventEnvelope<InstrumentCandidate> candidate)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(postgres.ConnectionString);
+        var applier = new CandidateApplier(
+            dataSource,
             new SurvivorshipEngine(),
             RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));
+        return await applier.ApplyAsync(candidate, CancellationToken.None);
+    }
 
     private async Task<Guid> NewInstrumentAsync()
     {

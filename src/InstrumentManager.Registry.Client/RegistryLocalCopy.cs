@@ -43,10 +43,13 @@ public sealed class RegistryLocalCopy(string directory, ILogger<RegistryLocalCop
                 await JsonSerializer.SerializeAsync(stream, version, RegistryContent.Options, cancellationToken);
             File.Move(temporary, path, overwrite: true);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            logger.LogWarning(exception, "Could not save the local copy of registry item {Item} at {Path}.", key, path);
             DiscardTemporary(temporary);
+            if (exception is OperationCanceledException)
+                throw;
+
+            logger.LogWarning(exception, "Could not save the local copy of registry item {Item} at {Path}.", key, path);
         }
     }
 

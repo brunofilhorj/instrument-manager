@@ -80,8 +80,10 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
                     return;
                 }
 
-                Adopt(new Snapshot(RegistryContent.Parse<T>(published.Content), RegistryConfigOrigin.Registry, published.Version));
+                var value = RegistryContent.Parse<T>(published.Content);
+                // A versão só fica visível depois da cópia local: um Stop no meio não deixa a memória na frente do disco.
                 await _localCopy.SaveAsync(Key, published, cancellationToken);
+                Adopt(new Snapshot(value, RegistryConfigOrigin.Registry, published.Version));
             },
             cancellationToken);
     }
@@ -102,8 +104,8 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
         if (fetched is null || TryParse(fetched, RegistryConfigOrigin.Registry) is not { } value)
             return false;
 
-        Adopt(new Snapshot(value, RegistryConfigOrigin.Registry, fetched.Version));
         await _localCopy.SaveAsync(Key, fetched, cancellationToken);
+        Adopt(new Snapshot(value, RegistryConfigOrigin.Registry, fetched.Version));
         return true;
     }
 

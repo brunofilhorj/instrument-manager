@@ -151,7 +151,7 @@ public sealed class CandidateInboxTests(PostgresFixture postgres) : IAsyncLifeti
         await InsertInboxItemAsync("processed-1-day-ago", now.AddDays(-2), now.AddDays(-1), BrokenEnvelope("processed-1-day-ago"));
         await InsertInboxItemAsync("never-processed", now.AddDays(-30), processedAt: null, BrokenEnvelope("never-processed"));
 
-        var purged = await Cleaner(days: 7, now).PurgeAsync(CancellationToken.None);
+        var purged = await PurgeAsync(days: 7, now);
 
         Assert.Equal(1, purged);
         Assert.Equal(["never-processed", "processed-1-day-ago"], await InboxEventIdsAsync());
@@ -163,7 +163,7 @@ public sealed class CandidateInboxTests(PostgresFixture postgres) : IAsyncLifeti
         var now = RecordedAt;
         await InsertInboxItemAsync("processed-10-days-ago", now.AddDays(-11), now.AddDays(-10), BrokenEnvelope("processed-10-days-ago"));
 
-        var purged = await Cleaner(days: 0, now).PurgeAsync(CancellationToken.None);
+        var purged = await PurgeAsync(days: 0, now);
 
         Assert.Equal(0, purged);
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM candidate_inbox"));
@@ -177,6 +177,8 @@ public sealed class CandidateInboxTests(PostgresFixture postgres) : IAsyncLifeti
             ["ConnectionStrings:Normalizer"] = _connectionString,
             ["Normalizer:StoragePath"] = _storagePath,
             ["Normalizer:CandidateTransport"] = nameof(CandidateTransport.Inbox),
+            // Shadow: em Production a Nelogica fica Off e o candidate de preço não nasce.
+            ["DOTNET_ENVIRONMENT"] = "Development",
         });
         builder.Services.AddNormalizer(builder.Configuration);
         return builder.Build();
@@ -201,8 +203,12 @@ public sealed class CandidateInboxTests(PostgresFixture postgres) : IAsyncLifeti
     private Task<int> DrainNormalizerAsync() =>
         _normalizer.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None);
 
-    private CandidateInboxCleaner Cleaner(int days, DateTimeOffset now) =>
-        new(NpgsqlDataSource.Create(_connectionString), RegistryConfigs.CandidateInboxRetention(days), new FixedTime(now));
+    private async Task<int> PurgeAsync(int days, DateTimeOffset now)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(_connectionString);
+        var cleaner = new CandidateInboxCleaner(dataSource, RegistryConfigs.CandidateInboxRetention(days), new FixedTime(now));
+        return await cleaner.PurgeAsync(CancellationToken.None);
+    }
 
     private async Task LandAsync(string batchId, string sourceId, string fileName)
     {
