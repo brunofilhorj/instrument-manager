@@ -65,3 +65,14 @@ Lê o modelo de leitura e grava na outbox um `instrument.state` por instrumento 
 Use para preencher o tópico de state de instrumentos publicados antes dele existir ou para reconstruí-lo depois de perder o tópico. Configuração: `ConnectionStrings:Master`. Os outros comandos do host são `reproject` (recalcula a partir do Landing) e `dlq replay` (reprocessa a DLQ); `<comando> --help` descreve cada um.
 
 O `Worker` de hoje é o template do Worker Service e ainda não abre transação nem outbox.
+
+## Reprojetar lotes do Landing (`reproject`)
+
+```bash
+dotnet run --project src/InstrumentManager.Master -- reproject --source nelogica
+dotnet run --project src/InstrumentManager.Master -- reproject --source inoa --since 2026-12-01
+```
+
+Reprocessa os lotes imutáveis da fonte pelo perfil vigente no Registry (ou pela cópia local/padrão do código).
+`--since` é opcional, inclusivo e usa a data UTC de `recorded_at` do lote. O mapper recebe a data original do lote,
+e claims fora dos alvos Active ou Shadow atuais continuam descartados; o replay não altera o payload do Landing.

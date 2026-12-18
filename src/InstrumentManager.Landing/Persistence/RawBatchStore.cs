@@ -42,6 +42,54 @@ public sealed class RawBatchStore(NpgsqlDataSource dataSource) : IRawBatchStore
         return await FindAsync(connection, batchId.Trim(), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RawBatch>> FindBySourceAsync(
+        string sourceId,
+        DateOnly? since,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId))
+            throw new ArgumentException("SourceId vazio.", nameof(sourceId));
+
+        var sql = since is null
+            ? """
+              SELECT batch_id, source_id, format, content_hash, object_uri, size_bytes, recorded_at
+              FROM raw_batches
+              WHERE source_id = @source_id
+              ORDER BY recorded_at, batch_id
+              """
+            : """
+              SELECT batch_id, source_id, format, content_hash, object_uri, size_bytes, recorded_at
+              FROM raw_batches
+              WHERE source_id = @source_id AND recorded_at >= @since
+              ORDER BY recorded_at, batch_id
+              """;
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("source_id", sourceId.Trim());
+        if (since is { } date)
+        {
+            var startOfDayUtc = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            command.Parameters.AddWithValue("since", startOfDayUtc);
+        }
+
+        var batches = new List<RawBatch>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            batches.Add(new RawBatch(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetInt64(5),
+                reader.GetFieldValue<DateTimeOffset>(6)));
+        }
+
+        return batches;
+    }
+
     private static async Task<RawBatch?> FindAsync(
         NpgsqlConnection connection,
         string batchId,

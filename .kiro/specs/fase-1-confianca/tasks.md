@@ -314,7 +314,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-19 — `reproject --source`
+- [x] T-19 — `reproject --source`
 
 **Objetivo:** Ligar um alvo depois vale para o histórico.
 
