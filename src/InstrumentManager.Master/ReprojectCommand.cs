@@ -1,3 +1,4 @@
+using System.Globalization;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Persistence;
@@ -8,6 +9,7 @@ using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Registry.Client;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using SourceProfileConfig = InstrumentManager.Domain.Registry.SourceProfile;
 
 namespace InstrumentManager.Master;
 
@@ -27,10 +29,13 @@ public static class ReprojectCommand
         Uso:
           reproject --batch <batchId>
           reproject --instrument <instrumentId>
+          reproject --source <id> [--since <yyyy-MM-dd>]
           reproject --help
 
         --batch        Lote em raw_batches. A data do lote é o 'hoje' do mapeador.
         --instrument   Instrumento já correlacionado. Os lotes saem do correlation_id da outbox.
+        --source       Reprocessa os lotes Landing da fonte usando o perfil vigente.
+        --since        Data UTC inclusiva para limitar os lotes de --source.
         --help         Mostra este texto.
 
         Configuração: ConnectionStrings:Master, Master:StoragePath e, opcional, Master:Registry
@@ -52,7 +57,9 @@ public static class ReprojectCommand
         }
 
         string? batchId = null;
+        string? sourceId = null;
         Guid? instrumentId = null;
+        DateOnly? since = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -70,6 +77,27 @@ public static class ReprojectCommand
 
                     instrumentId = parsed;
                     break;
+                case "--source" when i + 1 < args.Length:
+                    sourceId = args[++i];
+                    if (string.IsNullOrWhiteSpace(sourceId))
+                    {
+                        Console.Error.WriteLine("A fonte não pode ser vazia.");
+                        Console.Error.WriteLine(Help);
+                        return 1;
+                    }
+
+                    break;
+                case "--since" when i + 1 < args.Length:
+                    var date = args[++i];
+                    if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+                    {
+                        Console.Error.WriteLine("A data precisa estar no formato yyyy-MM-dd.");
+                        Console.Error.WriteLine(Help);
+                        return 1;
+                    }
+
+                    since = parsedDate;
+                    break;
                 default:
                     Console.Error.WriteLine($"Argumento não reconhecido: {args[i]}");
                     Console.Error.WriteLine(Help);
@@ -77,7 +105,10 @@ public static class ReprojectCommand
             }
         }
 
-        if (batchId is null && instrumentId is null)
+        var selectors = (batchId is null ? 0 : 1)
+            + (instrumentId is null ? 0 : 1)
+            + (sourceId is null ? 0 : 1);
+        if (selectors != 1 || (since is not null && sourceId is null))
         {
             Console.Error.WriteLine(Help);
             return 1;
@@ -86,13 +117,28 @@ public static class ReprojectCommand
         var policy = await LoadFieldPolicyAsync(configuration, cancellationToken);
         Console.WriteLine($"Política de campo: {policy.Origin}, versão {policy.Version?.ToString() ?? "-"}.");
         var reprojector = Create(configuration, policy);
-        var result = batchId is null
-            ? await reprojector.ReplayInstrumentAsync(instrumentId!.Value, cancellationToken)
-            : await reprojector.ReplayBatchAsync(batchId, instrumentId, cancellationToken);
+        var result = sourceId is not null
+            ? await ReplaySourceAsync(reprojector, configuration, sourceId, since, cancellationToken)
+            : batchId is null
+                ? await reprojector.ReplayInstrumentAsync(instrumentId!.Value, cancellationToken)
+                : await reprojector.ReplayBatchAsync(batchId, instrumentId, cancellationToken);
 
         Console.WriteLine(
             $"Reprojetados {result.Applied} candidatos. Instrumentos: {string.Join(", ", result.InstrumentIds)}.");
         return 0;
+    }
+
+    private static async Task<ReprojectResult> ReplaySourceAsync(
+        Reprojector reprojector,
+        IConfiguration configuration,
+        string sourceId,
+        DateOnly? since,
+        CancellationToken cancellationToken)
+    {
+        var sourceProfile = await LoadSourceProfileAsync(configuration, sourceId, cancellationToken);
+        Console.WriteLine(
+            $"Perfil da fonte {sourceProfile.Current.SourceId}: {sourceProfile.Origin}, versão {sourceProfile.Version?.ToString() ?? "-"}.");
+        return await reprojector.ReplaySourceAsync(sourceId, since, sourceProfile.Current, cancellationToken);
     }
 
     /// <summary>Reprojetor com a política de campo informada (a do Registry, ou o padrão do código nos testes).</summary>
@@ -145,5 +191,40 @@ public static class ReprojectCommand
             NullLogger<RegistryConfig<FieldPolicySet>>.Instance);
         await policy.LoadAsync(cancellationToken);
         return policy;
+    }
+
+    private static async Task<IRegistryConfig<SourceProfileConfig>> LoadSourceProfileAsync(
+        IConfiguration configuration,
+        string sourceId,
+        CancellationToken cancellationToken)
+    {
+        var item = SourceProfileItem(configuration, sourceId);
+        var options = RegistryClientOptions.From(configuration.GetSection(MasterServiceCollectionExtensions.RegistrySection));
+        if (options is null)
+            return new CodeDefaultRegistryConfig<SourceProfileConfig>(item);
+
+        var profile = new RegistryConfig<SourceProfileConfig>(
+            item,
+            RegistryApiClient.For(options),
+            new RegistryLocalCopy(options.LocalCopyDirectory, NullLogger<RegistryLocalCopy>.Instance),
+            NullLogger<RegistryConfig<SourceProfileConfig>>.Instance);
+        await profile.LoadAsync(cancellationToken);
+        return profile;
+    }
+
+    private static RegistryItem<SourceProfileConfig> SourceProfileItem(IConfiguration configuration, string sourceId)
+    {
+        if (sourceId.Equals(KnownSources.Inoa, StringComparison.OrdinalIgnoreCase))
+            return RegistryItems.InoaProfile;
+
+        if (sourceId.Equals(KnownSources.Nelogica, StringComparison.OrdinalIgnoreCase))
+        {
+            var environmentName = configuration["DOTNET_ENVIRONMENT"]
+                ?? configuration["ASPNETCORE_ENVIRONMENT"]
+                ?? "Production";
+            return RegistryItems.SourceProfile(RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
+        }
+
+        throw new InvalidOperationException($"No source profile is registered for '{sourceId}'.");
     }
 }

@@ -64,7 +64,7 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 ### Subir tudo com docker compose
 
-O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê os payloads do Inoa que aparecem em `./data/inbox`.
+O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
 
 Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
 
@@ -89,7 +89,7 @@ docker compose up -d --build
 ```
 
 ```bash
-mkdir -p data/inbox && cp samples/inoa/cdb-cdbr260086u.json data/inbox/
+mkdir -p data/inbox/inoa && cp samples/inoa/cdb-cdbr260086u.json data/inbox/inoa/
 ```
 
 Em poucos segundos o CDB está na Query API:
@@ -150,6 +150,6 @@ docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.ins
 
 Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
 
-Para o Landing ler payloads de um diretório, configure `Landing__InputDirectory`. Sem essa chave ele só grava o que for publicado na inbox de `raw.received`.
+Para o Landing ler payloads de arquivo, configure `Landing__InputDirectories__inoa` e/ou `Landing__InputDirectories__nelogica`. A chave legada `Landing__InputDirectory` continua apontando para a entrada do Inoa. Sem essas chaves ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

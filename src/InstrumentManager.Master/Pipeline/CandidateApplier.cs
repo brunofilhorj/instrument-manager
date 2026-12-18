@@ -25,6 +25,7 @@ public sealed class CandidateApplier(
 {
     private const string IssueDatePath = "fixedIncome.issueDate";
     private const string StatusPath = "status";
+    private static readonly ShadowComparer ShadowComparer = new();
 
     public async Task<CandidateApplyResult> ApplyAsync(
         EventEnvelope<InstrumentCandidate> envelope,
@@ -44,15 +45,43 @@ public sealed class CandidateApplier(
         var policy = policies.Current;
         var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
         var context = new ResolutionContext(connection, transaction, instrument, policy, OutboxCause.Of(envelope), time.GetUtcNow());
-        var inserted = 0;
-        foreach (var claim in candidate.Claims)
+        var claimsWithModes = candidate.Claims
+            .Select(claim => (Claim: claim, Mode: ParseMode(claim.Mode)))
+            .ToArray();
+        var hasNewActiveClaims = false;
+        var insertedShadowPaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (claim, mode) in claimsWithModes)
         {
-            if (await InsertClaimAsync(connection, transaction, instrumentId, envelope, claim, context.AsOf, cancellationToken))
-                inserted++;
+            if (!await InsertClaimAsync(
+                    connection,
+                    transaction,
+                    instrumentId,
+                    envelope,
+                    claim,
+                    mode,
+                    context.AsOf,
+                    cancellationToken))
+                continue;
+
+            if (mode == SourceMode.Active)
+                hasNewActiveClaims = true;
+            else
+                insertedShadowPaths.Add(claim.Path);
         }
 
-        var paths = PathsToResolve(policy, instrument.Kind, candidate.Claims.Select(claim => claim.Path));
-        return await ResolveAndPublishAsync(context, paths, inserted > 0, cancellationToken);
+        var activePaths = PathsToResolve(
+            policy,
+            instrument.Kind,
+            claimsWithModes
+                .Where(item => item.Mode == SourceMode.Active)
+                .Select(item => item.Claim.Path));
+        return await ResolveAndPublishAsync(
+            context,
+            activePaths,
+            hasNewActiveClaims,
+            insertedShadowPaths.ToArray(),
+            candidate.SourceId,
+            cancellationToken);
     }
 
     /// <summary>
@@ -78,27 +107,49 @@ public sealed class CandidateApplier(
             : target.Paths;
 
         var paths = PathsToResolve(recalculation.Policy, instrument.Kind, targetPaths);
-        return await ResolveAndPublishAsync(context, paths, hasNewClaims: false, cancellationToken);
+        return await ResolveAndPublishAsync(
+            context,
+            paths,
+            hasNewActiveClaims: false,
+            shadowPaths: [],
+            shadowSourceId: string.Empty,
+            cancellationToken);
     }
 
     /// <summary>
-    /// Resolve os caminhos, grava os campos que mudaram e publica na outbox, e confirma a transação do contexto.
-    /// Sem claim novo e sem campo mudado, não publica nada.
+    /// Resolve Active paths and persists their read model; Shadow comparisons only add DQ outbox entries.
+    /// All changes are committed atomically for the instrument.
     /// </summary>
     private async Task<CandidateApplyResult> ResolveAndPublishAsync(
         ResolutionContext context,
         IReadOnlyList<string> paths,
-        bool hasNewClaims,
+        bool hasNewActiveClaims,
+        IReadOnlyList<string> shadowPaths,
+        string shadowSourceId,
         CancellationToken cancellationToken)
     {
         var (connection, transaction, instrument, _, cause, asOf) = context;
         var instrumentId = instrument.InstrumentId;
-        var claims = await LoadClaimsAsync(connection, transaction, instrumentId, paths, cancellationToken);
-        var resolution = await ResolveFieldsAsync(context, claims, cancellationToken);
+        var allPaths = paths.Concat(shadowPaths).Distinct(StringComparer.Ordinal).ToArray();
+        var claims = await LoadClaimsAsync(connection, transaction, instrumentId, allPaths, cancellationToken);
+        var shadowMetrics = await CompareShadowAsync(
+            context,
+            shadowPaths,
+            shadowSourceId,
+            claims,
+            cancellationToken);
+        var activeClaims = claims.ToDictionary(
+            entry => entry.Key,
+            entry => entry.Value.Where(claim => claim.Mode == SourceMode.Active).ToList(),
+            StringComparer.Ordinal);
+        var resolution = paths.Count == 0
+            ? FieldResolution.Empty
+            : await ResolveFieldsAsync(context, activeClaims, cancellationToken);
 
-        if (!hasNewClaims && resolution.Changes.Count == 0)
+        if (paths.Count == 0 || (!hasNewActiveClaims && resolution.Changes.Count == 0))
         {
             await transaction.CommitAsync(cancellationToken);
+            shadowMetrics.Record();
             return new CandidateApplyResult(false, null);
         }
 
@@ -111,6 +162,7 @@ public sealed class CandidateApplier(
             await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
             await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            shadowMetrics.Record();
             return new CandidateApplyResult(false, null);
         }
 
@@ -134,7 +186,156 @@ public sealed class CandidateApplier(
             await EnqueueStateAsync(connection, transaction, cause, instrumentId, asOf, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+        shadowMetrics.Record();
         return new CandidateApplyResult(eventType is not null, eventType);
+    }
+
+    private async Task<ShadowMetricsResult> CompareShadowAsync(
+        ResolutionContext context,
+        IReadOnlyList<string> shadowPaths,
+        string shadowSourceId,
+        IReadOnlyDictionary<string, List<ClaimRecord>> claims,
+        CancellationToken cancellationToken)
+    {
+        if (shadowPaths.Count == 0)
+            return ShadowMetricsResult.Empty;
+
+        var (connection, transaction, instrument, policy, cause, asOf) = context;
+        var expectedPaths = await ActiveClaimedPathsAsync(
+            connection,
+            transaction,
+            instrument.InstrumentId,
+            cancellationToken);
+        var coverage = expectedPaths
+            .Select(path => new ShadowCoverage(shadowSourceId, path, shadowPaths.Contains(path, StringComparer.Ordinal)))
+            .Concat(shadowPaths
+                .Except(expectedPaths, StringComparer.Ordinal)
+                .Select(path => new ShadowCoverage(shadowSourceId, path, IsCovered: true)))
+            .ToArray();
+
+        var current = await LoadOpenAsync(connection, transaction, instrument.InstrumentId, shadowPaths, cancellationToken);
+        var issuedOn = await LoadIssueDateAsync(connection, transaction, instrument.InstrumentId, cancellationToken);
+        var divergences = 0;
+        foreach (var path in shadowPaths)
+        {
+            if (!claims.TryGetValue(path, out var pathClaims))
+                continue;
+
+            var activeClaims = pathClaims.Where(claim => claim.Mode == SourceMode.Active).ToArray();
+            var shadowClaims = pathClaims.Where(claim => claim.Mode == SourceMode.Shadow).ToArray();
+            if (activeClaims.Length == 0 || shadowClaims.Length == 0)
+                continue;
+
+            var currentField = current.GetValueOrDefault(path)?.Field;
+            var input = new ResolveInput(
+                instrument.InstrumentId,
+                path,
+                pathClaims,
+                currentField,
+                policy.PolicyFor(instrument.Kind, path),
+                asOf,
+                IssuedOn: issuedOn);
+            var activeResult = engine.Resolve(input with { Claims = activeClaims });
+            var includingShadow = engine.Resolve(input);
+            var divergence = ShadowComparer.Compare(
+                activeResult,
+                includingShadow,
+                activeClaims,
+                shadowClaims,
+                currentField,
+                shadowSourceId);
+            if (divergence is null)
+                continue;
+
+            await InsertShadowDivergenceAsync(
+                connection,
+                transaction,
+                instrument.InstrumentId,
+                path,
+                divergence,
+                asOf,
+                cancellationToken);
+            await EnqueueAsync(
+                connection,
+                transaction,
+                cause,
+                EventTypes.DqShadowDivergenceDetected,
+                instrument.InstrumentId.ToString(),
+                asOf,
+                new DqShadowDivergenceDetected(
+                    instrument.InstrumentId.ToString(),
+                    path,
+                    divergence.SourceId,
+                    divergence.ActiveValue,
+                    divergence.ShadowValue,
+                    divergence.Outcome.ToString()),
+                cancellationToken);
+            divergences++;
+        }
+
+        return new ShadowMetricsResult(shadowSourceId, coverage, divergences);
+    }
+
+    private static async Task<IReadOnlyList<string>> ActiveClaimedPathsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT DISTINCT path
+            FROM claim
+            WHERE instrument_id = @instrument_id AND mode = 'Active' AND revoked = false
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        var paths = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            paths.Add(reader.GetString(0));
+
+        return paths;
+    }
+
+    private static async Task InsertShadowDivergenceAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string path,
+        ShadowDivergence divergence,
+        DateTimeOffset detectedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO shadow_divergence (
+                divergence_id, instrument_id, path, active_value, shadow_value,
+                source_id, detected_at)
+            VALUES (
+                @divergence_id, @instrument_id, @path, @active_value, @shadow_value,
+                @source_id, @detected_at)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("divergence_id", Guid.CreateVersion7());
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("path", path);
+        command.Parameters.Add(Json("active_value", divergence.ActiveValue));
+        command.Parameters.Add(Json("shadow_value", divergence.ShadowValue));
+        command.Parameters.AddWithValue("source_id", divergence.SourceId);
+        command.Parameters.AddWithValue("detected_at", detectedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static SourceMode ParseMode(string mode)
+    {
+        if (!Enum.TryParse<SourceMode>(mode, ignoreCase: false, out var parsed)
+            || parsed is not (SourceMode.Active or SourceMode.Shadow))
+            throw new InvalidOperationException($"Claim mode '{mode}' is invalid for the Master.");
+
+        return parsed;
     }
 
     /// <summary>Roda a survivorship por grupo e grava cada campo cujo valor mudou, fechando o anterior.</summary>
@@ -328,6 +529,7 @@ public sealed class CandidateApplier(
         Guid instrumentId,
         EventEnvelope<InstrumentCandidate> envelope,
         CandidateClaim claim,
+        SourceMode mode,
         DateTimeOffset recordedAt,
         CancellationToken cancellationToken)
     {
@@ -350,6 +552,7 @@ public sealed class CandidateApplier(
               AND observed_at = @observed_at
               AND value = @value
               AND valid_from IS NOT DISTINCT FROM @valid_from
+              AND mode = @mode
             """,
             connection,
             transaction);
@@ -359,6 +562,7 @@ public sealed class CandidateApplier(
         existing.Parameters.AddWithValue("observed_at", candidate.ObservedAt);
         existing.Parameters.Add(Json("value", claim.Value));
         existing.Parameters.Add(Date("valid_from", validFrom));
+        existing.Parameters.AddWithValue("mode", mode.ToString());
         var found = await existing.ExecuteScalarAsync(cancellationToken);
         if (found is Guid)
             return false;
@@ -367,10 +571,10 @@ public sealed class CandidateApplier(
             """
             INSERT INTO claim (
                 claim_id, instrument_id, path, value, source_id,
-                observed_at, recorded_at, confidence, valid_from, batch_id)
+                observed_at, recorded_at, confidence, valid_from, batch_id, mode)
             VALUES (
                 @claim_id, @instrument_id, @path, @value, @source_id,
-                @observed_at, @recorded_at, @confidence, @valid_from, @batch_id)
+                @observed_at, @recorded_at, @confidence, @valid_from, @batch_id, @mode)
             """,
             connection,
             transaction);
@@ -384,6 +588,7 @@ public sealed class CandidateApplier(
         // Confiança omitida não é rejeição. A semente usa mínimo 0 e o Inoa não envia o score.
         insert.Parameters.AddWithValue("confidence", claim.Confidence ?? 1d);
         insert.Parameters.Add(Date("valid_from", validFrom));
+        insert.Parameters.AddWithValue("mode", mode.ToString());
         // O CorrelationId do candidate é o lote do Landing. Um replay que traz o mesmo claim
         // não grava linha nova, então o claim fica com o lote que o trouxe primeiro.
         insert.Parameters.Add(Text("batch_id", envelope.CorrelationId));
@@ -405,7 +610,7 @@ public sealed class CandidateApplier(
         await using var command = new NpgsqlCommand(
             """
             SELECT claim_id, path, value::text, source_id, observed_at, recorded_at,
-                   confidence, valid_from, valid_to, revoked, upstream_origin
+                   confidence, valid_from, valid_to, revoked, upstream_origin, mode
             FROM claim
             WHERE instrument_id = @instrument_id AND path = ANY(@paths)
             """,
@@ -436,7 +641,8 @@ public sealed class CandidateApplier(
                 reader.IsDBNull(7) ? null : reader.GetFieldValue<DateOnly>(7),
                 reader.IsDBNull(8) ? null : reader.GetFieldValue<DateOnly>(8),
                 reader.GetBoolean(9),
-                reader.IsDBNull(10) ? null : reader.GetString(10)));
+                reader.IsDBNull(10) ? null : reader.GetString(10),
+                Enum.Parse<SourceMode>(reader.GetString(11), ignoreCase: false)));
         }
 
         return claims;
@@ -865,7 +1071,29 @@ public sealed class CandidateApplier(
     private sealed record FieldResolution(
         IReadOnlyList<FieldDecision> Decisions,
         IReadOnlyList<FieldChange> Changes,
-        DateOnly? StatusFrom);
+        DateOnly? StatusFrom)
+    {
+        public static FieldResolution Empty { get; } = new([], [], null);
+    }
+
+    private sealed record ShadowCoverage(string SourceId, string Path, bool IsCovered);
+
+    private sealed record ShadowMetricsResult(
+        string SourceId,
+        IReadOnlyList<ShadowCoverage> Coverage,
+        long Divergences)
+    {
+        public static ShadowMetricsResult Empty { get; } = new(string.Empty, [], 0);
+
+        public void Record()
+        {
+            foreach (var item in Coverage)
+                MasterShadowMetrics.RecordCoverage(item.SourceId, item.Path, item.IsCovered);
+
+            if (Divergences > 0)
+                MasterShadowMetrics.RecordDivergences(SourceId, Divergences);
+        }
+    }
 
     /// <summary>O que toda a resolução de um instrumento compartilha: a transação, a política e a causa dos eventos.</summary>
     private sealed record ResolutionContext(

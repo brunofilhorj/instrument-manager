@@ -7,7 +7,8 @@ public sealed record AliasCandidate(
     string? Venue,
     string? Segment,
     DateOnly? ValidFrom,
-    DateOnly? ValidTo)
+    DateOnly? ValidTo,
+    string? SourceSystem = null)
 {
     public Guid InstrumentId
     {
@@ -32,6 +33,12 @@ public sealed record AliasCandidate(
         get;
         init => field = BlankToNull(value);
     } = BlankToNull(Segment);
+
+    public string? SourceSystem
+    {
+        get;
+        init => field = BlankToNull(value);
+    } = BlankToNull(SourceSystem);
 
     public DateOnly? ValidFrom
     {

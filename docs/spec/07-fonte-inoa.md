@@ -97,7 +97,7 @@ identifiers.CETIP_CODE = CDBR260086U
 
 O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapper` e o `CandidateProcessor`.
 
-1. **Escopo.** Entram Equity, Unit, BDR, FII, ETF e CDB. Derivativo (instrumentCategory Option ou Future, ou cfiCode começando com O ou F) e as demais classes, como o fundo de balcão de `funds.json`, são ignorados com motivo. O Normalizer registra o motivo no log do lote e não publica candidate; o bruto fica no Landing para quando a classe entrar.
+1. **Escopo.** Desde a Fase 1, o perfil versionado da fonte decide por classe e prefixo de caminho o modo Active, Shadow ou Off. O perfil padrão do Inoa mantém Equity, Unit, BDR, FII, ETF e CDB em Active, reproduzindo a Fase 0; classes como Fund ficam Off e são descartadas pelo Normalizer com motivo e métrica. Derivativos (instrumentCategory Option ou Future, ou cfiCode começando com O ou F) continuam sem mapeamento, com motivo, até que a classe seja implementada. O bruto permanece no Landing para reprocessamento quando o perfil ou o mapeamento mudar.
 2. **Kind não resolvido.** Quando o `KindResolver` não chega a um Kind, o item é descartado e o motivo vai para o log como aviso. O conflito de qualidade para a curadoria ainda não é aberto.
 3. **Unit e BDR.** A classe sai primeiro do `specification` (ON; PN, PNA e PNB; UNIT; BDR). Sem ele, do sufixo do ticker, sem o F do fracionário: 11 é Unit, 32 a 36 e 39 são BDR, 3 é ON e 4 é PN.
 4. **Emissão no futuro.** O claim de data de emissão não é emitido e o campo fica desconhecido. Assim o valor duvidoso não chega ao Master.

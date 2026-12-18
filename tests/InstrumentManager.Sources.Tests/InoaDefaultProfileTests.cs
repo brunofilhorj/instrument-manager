@@ -5,8 +5,7 @@ using InstrumentManager.Sources.Inoa;
 namespace InstrumentManager.Sources.Tests;
 
 /// <summary>
-/// O perfil padrão do Inoa precisa decidir igual à guarda fixa da Fase 0 (<c>InScope</c>),
-/// para que a troca da guarda pelo Registry não mude o que entra no cadastro.
+/// O perfil padrão do Inoa precisa manter o mesmo escopo da Fase 0.
 /// </summary>
 public class InoaDefaultProfileTests
 {
@@ -28,12 +27,15 @@ public class InoaDefaultProfileTests
     }
 
     [Fact]
-    public void Fund_the_phase_zero_guard_ignores_is_off()
+    public void Fund_is_off_in_the_default_profile()
     {
+        var sets = _mapper.Map(Envelope("funds.json"));
         var result = Assert.Single(_mapper.MapResults(Envelope("funds.json")));
 
-        Assert.True(result.OutOfScope);
-        Assert.Equal(SourceMode.Off, ScopeDecider.Decide(RegistryDefaults.InoaProfile, InstrumentKind.Fund, "name"));
+        Assert.NotEmpty(sets);
+        Assert.NotNull(result.ClaimSet);
+        Assert.All(result.ClaimSet.Claims, claim =>
+            Assert.Equal(SourceMode.Off, ScopeDecider.Decide(RegistryDefaults.InoaProfile, result.ClaimSet.Kind, claim.Path)));
     }
 
     private static RawEnvelope Envelope(string fileName) => new(

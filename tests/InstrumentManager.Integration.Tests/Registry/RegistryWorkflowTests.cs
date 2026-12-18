@@ -148,14 +148,12 @@ public sealed class RegistryWorkflowTests(PostgresFixture postgres)
     public async Task Proposal_for_a_new_item_starts_at_version_one()
     {
         await using var bed = await RegistryTestBed.CreateAsync(postgres);
-        var nelogica = new SourceProfile("nelogica", canCreateInstruments: false, targets: []);
-        var proposal = new RegistryProposal(
-            RegistryItemKind.SourceProfile, "nelogica", RegistryContentJson.Serialize(nelogica), "alice", "Nova fonte, ainda sem alvo.");
+        var proposal = RegistryTestBed.NewSourceProfile("new-source", "alice");
 
         var draft = RegistryTestBed.Succeeded(await bed.Store.ProposeAsync(proposal));
 
         Assert.Equal(1, draft.Number);
         Assert.Equal(RegistryVersionStatus.Draft, draft.Status);
-        Assert.Null(await bed.Store.GetActiveAsync(RegistryItemKind.SourceProfile, "nelogica"));
+        Assert.Null(await bed.Store.GetActiveAsync(RegistryItemKind.SourceProfile, proposal.Key));
     }
 }

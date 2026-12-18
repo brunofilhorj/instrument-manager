@@ -12,6 +12,16 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         CancellationToken cancellationToken = default) =>
         ResolveAsync(request, SourceCapabilities.Inoa, cancellationToken);
 
+    public Task<Guid> QuarantineAsync(
+        SourceCapabilities source,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), cancellationToken);
+    }
+
     public async Task<IdentityDecision> ResolveAsync(
         IdentityRequest request,
         SourceCapabilities source,
@@ -22,7 +32,11 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(time);
 
-        var identifiers = WithIsin(request, source);
+        var identifiers = WithIsin(request, source)
+            .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
+                ? identifier with { SourceSystem = source.SourceSystem }
+                : identifier)
+            .ToList();
         if (identifiers.Count == 0)
             throw new ArgumentException("A resolução precisa de ao menos um identificador.", nameof(request));
 
@@ -123,7 +137,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         {
             return slices
                 .SelectMany(aliases => aliases)
-                .DistinctBy(alias => (alias.InstrumentId, alias.Type, alias.Value, alias.ValidFrom, alias.ValidTo))
+                .DistinctBy(alias => (alias.InstrumentId, alias.Type, alias.Value, alias.ValidFrom, alias.ValidTo, alias.SourceSystem))
                 .ToArray();
         }
 

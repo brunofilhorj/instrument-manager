@@ -67,9 +67,19 @@ public static class AvroValues
         var constructor = type.GetConstructors().MaxBy(candidate => candidate.GetParameters().Length)
             ?? throw new InvalidOperationException($"{type.Name} não tem construtor público.");
         var arguments = constructor.GetParameters()
-            .Select(parameter => FromAvro(FieldValue(record, parameter.Name!), parameter.ParameterType))
+            .Select(parameter => ConstructorArgument(record, parameter))
             .ToArray();
         return constructor.Invoke(arguments);
+    }
+
+    private static object? ConstructorArgument(GenericRecord record, ParameterInfo parameter)
+    {
+        var field = record.Schema.Fields.FirstOrDefault(
+            candidate => string.Equals(candidate.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
+        if (field is null && parameter.HasDefaultValue)
+            return parameter.DefaultValue;
+
+        return FromAvro(field is null ? null : record.GetValue(field.Pos), parameter.ParameterType);
     }
 
     private static object? FieldValue(GenericRecord record, string name)

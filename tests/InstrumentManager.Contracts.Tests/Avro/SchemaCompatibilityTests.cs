@@ -50,6 +50,24 @@ public sealed class SchemaCompatibilityTests
         Assert.True(IsBackwardCompatible(current, evolved));
     }
 
+    [Fact]
+    public void Candidate_mode_default_reads_candidates_written_before_the_field_was_added()
+    {
+        var current = SchemaFiles.LatestOf(EventTypes.InstrumentCandidate).Json;
+        var previous = JsonNode.Parse(current)!.AsObject();
+        var data = previous["fields"]!.AsArray()
+            .Single(node => (string?)node!["name"] == "data")!;
+        var candidateFields = data["type"]!["fields"]!.AsArray();
+        var claims = candidateFields
+            .Single(node => (string?)node!["name"] == "claims")!;
+        var claimFields = claims["type"]!["items"]!["fields"]!.AsArray();
+        var modeIndex = claimFields.ToList().FindIndex(node => (string?)node!["name"] == "mode");
+        Assert.True(modeIndex >= 0);
+        claimFields.RemoveAt(modeIndex);
+
+        Assert.True(IsBackwardCompatible(previous.ToJsonString(), current));
+    }
+
     private static bool IsBackwardCompatible(string writerJson, string readerJson) =>
         Schema.Parse(readerJson).CanRead(Schema.Parse(writerJson));
 

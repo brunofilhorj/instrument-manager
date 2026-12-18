@@ -75,14 +75,11 @@ public sealed class InoaMapper : IInstrumentMapper
 
         var fields = InoaFields.Read(item);
         if (IsDerivative(fields))
-            return InoaMapResult.Ignored("Derivativo fora do escopo da fase.");
+            return InoaMapResult.Unresolved("Sem mapeamento para derivativos.");
 
         var resolution = KindResolver.Resolve(fields.CfiCode, fields.AssetCode, fields.Category);
         if (resolution.Kind is null)
             return InoaMapResult.Unresolved(resolution.Conflict ?? "Kind não resolvido.");
-
-        if (!InScope(resolution.Kind.Value))
-            return InoaMapResult.Ignored($"Kind {resolution.Kind} fora do escopo da fase.");
 
         var kind = Refine(resolution.Kind.Value, fields.Specification, fields.Symbol);
         var claims = new InoaClaimList();
@@ -118,10 +115,6 @@ public sealed class InoaMapper : IInstrumentMapper
 
         return fields.CfiCode is { Length: > 0 } && char.ToUpperInvariant(fields.CfiCode[0]) is 'O' or 'F';
     }
-
-    private static bool InScope(InstrumentKind kind) => kind is
-        InstrumentKind.Equity or InstrumentKind.Unit or InstrumentKind.BDR
-        or InstrumentKind.FII or InstrumentKind.ETF or InstrumentKind.CDB;
 
     private static InstrumentKind Refine(InstrumentKind kind, string? specification, string? symbol)
     {

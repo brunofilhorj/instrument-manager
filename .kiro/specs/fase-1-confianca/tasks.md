@@ -264,7 +264,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 4 — Escopo por fonte e Shadow
 
-- [ ] T-16 — Normalizer aplica o perfil da fonte
+- [x] T-16 — Normalizer aplica o perfil da fonte
 
 **Objetivo:** A guarda fixa vira configuração.
 
@@ -280,7 +280,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-17 — Shadow no Master
+- [x] T-17 — Shadow no Master
 
 **Objetivo:** Comparar uma fonte sem afetar o cadastro.
 
@@ -296,7 +296,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-18 — Nelogica como fonte Shadow de cadastro
+- [x] T-18 — Nelogica como fonte Shadow de cadastro
 
 **Objetivo:** Validar o Shadow com uma fonte real de formato e pobre em campos.
 
@@ -314,7 +314,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-19 — `reproject --source`
+- [x] T-19 — `reproject --source`
 
 **Objetivo:** Ligar um alvo depois vale para o histórico.
 

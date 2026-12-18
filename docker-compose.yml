@@ -1,6 +1,6 @@
 # Ambiente local: PostgreSQL, Landing, Normalizer, Master e Query API (Fase 0),
 # mais Kafka, Schema Registry e coletor OpenTelemetry (Fase 1).
-# Um payload do Inoa copiado para ./data/inbox vira instrumento consultável na Query API (http://localhost:5181).
+# Um payload copiado para ./data/inbox/inoa vira instrumento consultável na Query API (http://localhost:5181).
 
 # A senha do PostgreSQL vem do .env local (fora do Git). Crie com:
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
@@ -102,10 +102,12 @@ services:
     environment:
       ConnectionStrings__Landing: *database
       Landing__StoragePath: /data/raw
-      Landing__InputDirectory: /data/inbox
+      Landing__InputDirectories__inoa: /data/inbox/inoa
+      Landing__InputDirectories__nelogica: /data/inbox/nelogica
     volumes:
       - raw:/data/raw
-      - ./data/inbox:/data/inbox
+      - ./data/inbox/inoa:/data/inbox/inoa
+      - ./data/inbox/nelogica:/data/inbox/nelogica
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,6 +121,7 @@ services:
     environment:
       ConnectionStrings__Normalizer: *database
       Normalizer__StoragePath: /data/raw
+      DOTNET_ENVIRONMENT: Local
       # O candidate vai ao Master pelo Kafka; Inbox volta à candidate_inbox do PostgreSQL (nos dois hosts).
       Normalizer__CandidateTransport: Kafka
       Normalizer__Kafka__BootstrapServers: kafka:29092

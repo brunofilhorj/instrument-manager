@@ -14,7 +14,8 @@ public sealed record CandidateClaim(
     string Path,
     JsonElement Value,
     DateTimeOffset? ValidFrom,
-    double? Confidence);
+    double? Confidence,
+    string Mode = "Active");
 
 public sealed record CandidateIdentifier(
     string IdType,

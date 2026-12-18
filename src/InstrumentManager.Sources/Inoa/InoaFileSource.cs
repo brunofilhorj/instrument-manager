@@ -2,7 +2,7 @@ using InstrumentManager.Sources;
 
 namespace InstrumentManager.Sources.Inoa;
 
-public sealed class InoaFileSource : IInstrumentSource
+public sealed class InoaFileSource : IFileInstrumentSource
 {
     public const string DefaultSourceId = "inoa";
 

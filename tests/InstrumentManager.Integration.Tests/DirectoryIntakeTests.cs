@@ -3,6 +3,8 @@ using InstrumentManager.Landing;
 using InstrumentManager.Landing.Intake;
 using InstrumentManager.Master;
 using InstrumentManager.Normalizer;
+using InstrumentManager.Sources.Inoa;
+using InstrumentManager.Sources.Nelogica;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -65,6 +67,32 @@ public sealed class DirectoryIntakeTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Source_directories_store_payloads_with_their_own_source_and_format()
+    {
+        var settings = LandingSettings(inputDirectory: null);
+        settings["Landing:InputDirectories:inoa"] = Path.Combine(_root, "inbox", "inoa");
+        settings["Landing:InputDirectories:nelogica"] = Path.Combine(_root, "inbox", "nelogica");
+        await StartAsync(settings, AddLanding);
+
+        Directory.CreateDirectory(settings["Landing:InputDirectories:inoa"]!);
+        Directory.CreateDirectory(settings["Landing:InputDirectories:nelogica"]!);
+        File.Copy(
+            InoaSamples.PathOf(CdbSample),
+            Path.Combine(settings["Landing:InputDirectories:inoa"]!, CdbSample));
+        File.Copy(
+            FixturePath("enbr3f.json"),
+            Path.Combine(settings["Landing:InputDirectories:nelogica"]!, "enbr3f.json"));
+
+        await WaitUntilAsync(async () => await CountAsync("SELECT count(*) FROM raw_batches") == 2);
+        Assert.Equal(1, await CountAsync(
+            "SELECT count(*) FROM raw_batches WHERE source_id = 'inoa' AND format = @format",
+            ("format", InoaFormats.Json)));
+        Assert.Equal(1, await CountAsync(
+            "SELECT count(*) FROM raw_batches WHERE source_id = 'nelogica' AND format = @format",
+            ("format", NelogicaFormats.Json)));
+    }
+
+    [Fact]
     public async Task DroppedCdb_BecomesQueryableWithAllHostsRunning()
     {
         // Em sequência, para que cada host termine de migrar o schema antes do próximo subir.
@@ -110,6 +138,20 @@ public sealed class DirectoryIntakeTests(PostgresFixture postgres) : IAsyncLifet
     private static void AddNormalizer(HostApplicationBuilder builder) => builder.Services.AddNormalizer(builder.Configuration);
 
     private static void AddMaster(HostApplicationBuilder builder) => builder.Services.AddMaster(builder.Configuration);
+
+    private static string FixturePath(string fileName)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, "tests", "fixtures", "nelogica", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"Fixture {fileName} was not found from {AppContext.BaseDirectory}.");
+    }
 
     private async Task StartAsync(Dictionary<string, string?> settings, Action<HostApplicationBuilder> addHost)
     {

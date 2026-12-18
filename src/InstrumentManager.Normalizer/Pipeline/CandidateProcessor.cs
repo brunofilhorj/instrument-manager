@@ -1,34 +1,44 @@
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
-using SourceProfile = InstrumentManager.Normalizer.Identity.SourceCapabilities;
+using InstrumentManager.Sources.Nelogica;
+using Microsoft.Extensions.DependencyInjection;
+using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
 /// <summary>
-/// Lê o raw gravado, mapeia o Inoa, resolve a identidade e publica <c>instrument.candidate</c>.
+/// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
 /// Item que o mapeador descarta não vira candidate, mas o motivo fica no log do lote.
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
-    InoaMapper mapper,
+    InoaMapper inoaMapper,
+    NelogicaMapper nelogicaMapper,
     IdentityResolver identity,
+    [FromKeyedServices(KnownSources.Inoa)] IRegistryConfig<SourceProfile> inoaProfile,
+    [FromKeyedServices(KnownSources.Nelogica)] IRegistryConfig<SourceProfile> nelogicaProfile,
     ICandidatePublisher publisher,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
 {
+    private static readonly Meter Meter = new("InstrumentManager.Normalizer");
+    private static readonly Counter<long> ScopeClaimsDiscarded =
+        Meter.CreateCounter<long>("normalizer.scope.claims.discarded");
+
     public async Task<IReadOnlyList<EventEnvelope<InstrumentCandidate>>> HandleAsync(
         StoredBatch batch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        if (!string.Equals(batch.Format, InoaFormats.Json, StringComparison.Ordinal))
-            throw new InvalidOperationException($"Formato {batch.Format} não tem mapeador.");
 
         var payload = await ReadAsync(batch, cancellationToken);
         var raw = new RawEnvelope(
@@ -40,21 +50,41 @@ public sealed class CandidateProcessor(
             null,
             new Dictionary<string, string>());
 
-        var source = SourceOf(batch.SourceId);
         var published = new List<EventEnvelope<InstrumentCandidate>>();
-        foreach (var result in mapper.MapResults(raw))
+        foreach (var result in MapResults(raw))
         {
             if (result.ClaimSet is null)
             {
                 LogSkipped(batch, result);
+                if (result.Quarantined)
+                {
+                    var reason = result.Reason
+                        ?? throw new InvalidOperationException("Quarantined mapping result has no reason.");
+                    await identity.QuarantineAsync(
+                        new SourceCapabilities(batch.SourceId, false, false),
+                        reason,
+                        cancellationToken);
+                }
                 continue;
             }
 
+            var profile = ProfileFor(batch.SourceId);
+            var claims = ApplyScope(batch, result.ClaimSet, profile);
+            if (claims.Count == 0)
+            {
+                logger.LogInformation(
+                    "Batch {BatchId}: item ignored as out of scope by source profile. Kind {Kind}; all claims resolved to Off.",
+                    batch.BatchId,
+                    result.ClaimSet.Kind);
+                continue;
+            }
+
+            var source = SourceOf(batch.SourceId, profile);
             var decision = await identity.ResolveAsync(ToRequest(result.ClaimSet), source, cancellationToken);
             if (decision is IdentityDecision.Quarantined)
                 continue;
 
-            var candidate = ToEnvelope(batch, result.ClaimSet, source, decision);
+            var candidate = ToEnvelope(batch, result.ClaimSet, source, claims, decision);
             await publisher.PublishAsync(candidate, cancellationToken);
             published.Add(candidate);
         }
@@ -62,13 +92,29 @@ public sealed class CandidateProcessor(
         return published;
     }
 
-    private void LogSkipped(StoredBatch batch, InoaMapResult result)
+    private void LogSkipped(StoredBatch batch, MappingResult result)
     {
         if (result.OutOfScope)
             logger.LogInformation("Batch {BatchId}: item ignored as out of scope. Reason: {Reason}", batch.BatchId, result.Reason);
         else
             logger.LogWarning("Batch {BatchId}: item could not be mapped. Reason: {Reason}", batch.BatchId, result.Reason);
     }
+
+    private IEnumerable<MappingResult> MapResults(RawEnvelope raw) => raw.Format switch
+    {
+        InoaFormats.Json => inoaMapper.MapResults(raw)
+            .Select(result => new MappingResult(result.ClaimSet, result.Reason, result.OutOfScope, false)),
+        NelogicaFormats.Json => nelogicaMapper.MapResults(raw)
+            .Select(result => new MappingResult(result.ClaimSet, result.Reason, false, result.Quarantined)),
+        _ => throw new InvalidOperationException($"Format {raw.Format} has no mapper."),
+    };
+
+    private SourceProfile ProfileFor(string sourceId) => sourceId.ToLowerInvariant() switch
+    {
+        KnownSources.Inoa => inoaProfile.Current,
+        KnownSources.Nelogica => nelogicaProfile.Current,
+        _ => throw new InvalidOperationException($"No source profile is registered for '{sourceId}'."),
+    };
 
     private async Task<byte[]> ReadAsync(StoredBatch batch, CancellationToken cancellationToken)
     {
@@ -80,10 +126,45 @@ public sealed class CandidateProcessor(
         return payload;
     }
 
+    private IReadOnlyList<CandidateClaim> ApplyScope(
+        StoredBatch batch,
+        InstrumentClaimSet claimSet,
+        SourceProfile profile)
+    {
+        var claims = new List<CandidateClaim>(claimSet.Claims.Count);
+        foreach (var claim in claimSet.Claims)
+        {
+            var mode = ScopeDecider.Decide(profile, claimSet.Kind, claim.Path);
+            if (mode is SourceMode.Off)
+            {
+                ScopeClaimsDiscarded.Add(
+                    1,
+                    new KeyValuePair<string, object?>("source.id", batch.SourceId),
+                    new KeyValuePair<string, object?>("instrument.kind", claimSet.Kind.ToString()));
+                logger.LogInformation(
+                    "Batch {BatchId}: claim {Path} ignored because its source profile mode is Off for kind {Kind}.",
+                    batch.BatchId,
+                    claim.Path,
+                    claimSet.Kind);
+                continue;
+            }
+
+            claims.Add(new CandidateClaim(
+                claim.Path,
+                claim.Value.Clone(),
+                claim.ValidFrom,
+                claim.Confidence,
+                mode.ToString()));
+        }
+
+        return claims;
+    }
+
     private EventEnvelope<InstrumentCandidate> ToEnvelope(
         StoredBatch batch,
         InstrumentClaimSet claimSet,
-        SourceProfile source,
+        SourceCapabilities source,
+        IReadOnlyList<CandidateClaim> claims,
         IdentityDecision decision)
     {
         var instrumentId = decision is IdentityDecision.Resolved resolved
@@ -104,9 +185,7 @@ public sealed class CandidateProcessor(
                 source.SourceSystem,
                 claimSet.ObservedAt,
                 instrumentId is null ? 0d : 1d,
-                claimSet.Claims
-                    .Select(claim => new CandidateClaim(claim.Path, claim.Value.Clone(), claim.ValidFrom, claim.Confidence))
-                    .ToArray(),
+                claims,
                 claimSet.Identifiers
                     .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceSystem))
                     .ToArray()));
@@ -130,10 +209,14 @@ public sealed class CandidateProcessor(
             identifiers);
     }
 
-    private static SourceProfile SourceOf(string sourceId) =>
-        sourceId.Equals(SourceProfile.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase)
-            ? SourceProfile.Inoa
-            : new SourceProfile(sourceId, CanCreateInstruments: false, CanAddAliases: false);
+    private static SourceCapabilities SourceOf(string sourceId, SourceProfile profile)
+    {
+        if (!sourceId.Equals(profile.SourceId, StringComparison.OrdinalIgnoreCase))
+            return new SourceCapabilities(sourceId, CanCreateInstruments: false, CanAddAliases: false);
+
+        var canAddAliases = sourceId.Equals(SourceCapabilities.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase);
+        return new SourceCapabilities(profile.SourceId, profile.CanCreateInstruments, canAddAliases);
+    }
 
     private static string Subject(InstrumentClaimSet claimSet)
     {
@@ -164,4 +247,10 @@ public sealed class CandidateProcessor(
         var claim = claimSet.Claims.FirstOrDefault(item => item.Path == path);
         return claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
     }
+
+    private sealed record MappingResult(
+        InstrumentClaimSet? ClaimSet,
+        string? Reason,
+        bool OutOfScope,
+        bool Quarantined);
 }

@@ -1,6 +1,6 @@
 # InstrumentManager.Master
 
-Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state.
+Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state. Claims Shadow são comparadas sem mudar o cadastro e podem publicar `dq.shadow-divergence-detected` em `im.dq.v1`.
 
 Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
@@ -46,9 +46,13 @@ O `CandidateApplier` lê a política uma vez por candidate, e a limpeza da `cand
 
 Uma versão nova da política de campo recalcula o cadastro a partir dos claims gravados (`FieldPolicyRecalculationWorker`, acordado pelo gancho do Registry.Client): só as classes e caminhos que a versão mudou, em lotes retomáveis pela tabela `field_policy_recalculation`, e só campo com resultado diferente publica evento. O desenho está em [`docs/spec/10-infra-e-configuracao.md`](../../docs/spec/10-infra-e-configuracao.md) (Recálculo por mudança de política).
 
+## Shadow
+
+Cada claim persiste seu `mode` (`Active` por padrão ou `Shadow`). O Master resolve e projeta apenas claims Active; para um novo claim Shadow, compara o resultado Active com o resultado incluindo Shadow, grava divergências em `shadow_divergence` e publica o evento DQ pela mesma outbox. Caminhos Active ausentes na fonte Shadow são medidos como falta de cobertura, não como divergência. Claims Shadow históricos não são promovidos quando um alvo passa a Active: somente claims recebidos depois da ativação concorrem.
+
 ## Modelo de leitura
 
-Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando o candidato grava claim ou muda campo. Um alias novo sem claim novo aparece na próxima aplicação.
+Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando um candidate grava claim Active ou muda campo; claims Shadow não a alteram. Um alias novo sem claim novo aparece na próxima aplicação.
 
 ## Republicar o state (`publish-state`)
 
@@ -61,3 +65,14 @@ Lê o modelo de leitura e grava na outbox um `instrument.state` por instrumento 
 Use para preencher o tópico de state de instrumentos publicados antes dele existir ou para reconstruí-lo depois de perder o tópico. Configuração: `ConnectionStrings:Master`. Os outros comandos do host são `reproject` (recalcula a partir do Landing) e `dlq replay` (reprocessa a DLQ); `<comando> --help` descreve cada um.
 
 O `Worker` de hoje é o template do Worker Service e ainda não abre transação nem outbox.
+
+## Reprojetar lotes do Landing (`reproject`)
+
+```bash
+dotnet run --project src/InstrumentManager.Master -- reproject --source nelogica
+dotnet run --project src/InstrumentManager.Master -- reproject --source inoa --since 2026-12-01
+```
+
+Reprocessa os lotes imutáveis da fonte pelo perfil vigente no Registry (ou pela cópia local/padrão do código).
+`--since` é opcional, inclusivo e usa a data UTC de `recorded_at` do lote. O mapper recebe a data original do lote,
+e claims fora dos alvos Active ou Shadow atuais continuam descartados; o replay não altera o payload do Landing.
