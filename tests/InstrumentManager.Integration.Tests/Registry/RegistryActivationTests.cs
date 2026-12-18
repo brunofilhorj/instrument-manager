@@ -21,10 +21,13 @@ public sealed class RegistryActivationTests(PostgresFixture postgres)
         var outbox = await bed.OutboxAsync();
 
         Assert.Equal(
-            ["CurationSla/default", "FieldPolicySet/default", "RetentionPolicy/default", KnownSources.Inoa],
+            ["CurationSla/default", "FieldPolicySet/default", "RetentionPolicy/default", KnownSources.Inoa, KnownSources.Nelogica],
             outbox.Select(row => row.Subject).Order(StringComparer.Ordinal));
         Assert.Equal(EventTypes.SourceRegistered, Assert.Single(outbox, row => row.Subject == KnownSources.Inoa).Type);
-        Assert.All(outbox.Where(row => row.Subject != KnownSources.Inoa), row => Assert.Equal(EventTypes.PolicyChanged, row.Type));
+        Assert.Equal(EventTypes.SourceRegistered, Assert.Single(outbox, row => row.Subject == KnownSources.Nelogica).Type);
+        Assert.All(
+            outbox.Where(row => row.Subject is not KnownSources.Inoa and not KnownSources.Nelogica),
+            row => Assert.Equal(EventTypes.PolicyChanged, row.Type));
     }
 
     [Fact]
@@ -34,7 +37,7 @@ public sealed class RegistryActivationTests(PostgresFixture postgres)
 
         await bed.Store.SeedAsync(RegistrySeed.FromDefaults());
 
-        Assert.Equal(4, (await bed.OutboxAsync()).Count);
+        Assert.Equal(5, (await bed.OutboxAsync()).Count);
     }
 
     [Fact]
@@ -78,7 +81,7 @@ public sealed class RegistryActivationTests(PostgresFixture postgres)
 
         RegistryTestBed.Succeeded(await bed.Store.RejectAsync(pending.VersionId, "bob", "Ainda não."));
 
-        Assert.Equal(4, (await bed.OutboxAsync()).Count);
+        Assert.Equal(5, (await bed.OutboxAsync()).Count);
     }
 
     [Fact]

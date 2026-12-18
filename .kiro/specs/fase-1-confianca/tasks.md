@@ -296,7 +296,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-18 — Nelogica como fonte Shadow de cadastro
+- [x] T-18 — Nelogica como fonte Shadow de cadastro
 
 **Objetivo:** Validar o Shadow com uma fonte real de formato e pobre em campos.
 

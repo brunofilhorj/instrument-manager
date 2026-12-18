@@ -20,7 +20,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
-            SELECT a.instrument_id, a.id_type, a.id_value, a.valid_from, a.valid_to, i.segment
+            SELECT a.instrument_id, a.id_type, a.id_value, a.valid_from, a.valid_to, i.segment, a.source_system
             FROM instrument_aliases a
             JOIN instrument i ON i.instrument_id = a.instrument_id
             WHERE a.instrument_id IN (
@@ -44,7 +44,8 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 null,
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(3) ? null : reader.GetFieldValue<DateOnly>(3),
-                reader.IsDBNull(4) ? null : reader.GetFieldValue<DateOnly>(4)));
+                reader.IsDBNull(4) ? null : reader.GetFieldValue<DateOnly>(4),
+                reader.GetString(6)));
         }
 
         return found;

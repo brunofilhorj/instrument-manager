@@ -26,6 +26,22 @@ public static class RegistryDefaults
         canCreateInstruments: true,
         targets: [new SourceTarget(PhaseKinds, pathPrefixes: [], SourceMode.Active)]);
 
+    public static SourceProfile NelogicaProfile { get; } = NelogicaProfileForEnvironment("Production");
+
+    public static SourceProfile NelogicaProfileForEnvironment(string? environmentName)
+    {
+        var mode = string.Equals(environmentName, "Local", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(environmentName, "Dev", StringComparison.OrdinalIgnoreCase)
+            ? SourceMode.Shadow
+            : SourceMode.Off;
+
+        return new SourceProfile(
+            KnownSources.Nelogica,
+            canCreateInstruments: false,
+            targets: [new SourceTarget(PhaseKinds, pathPrefixes: [], mode)]);
+    }
+
     public static FieldPolicySet FieldPolicySet { get; } = new(FieldPolicySeed.Load());
 
     public static CurationSla CurationSla { get; } = new(rules: []);

@@ -16,6 +16,7 @@ public class AliasCascadeResolverTests
     {
         CascadeStep[] expected =
         [
+            CascadeStep.VendorId,
             CascadeStep.Line,
             CascadeStep.Isin,
             CascadeStep.Ticker,
@@ -24,6 +25,23 @@ public class AliasCascadeResolverTests
 
         foreach (var kind in Enum.GetValues<InstrumentKind>())
             Assert.Equal(expected, AliasCascadeResolver.Steps(kind));
+    }
+
+    [Fact]
+    public void Vendor_id_matches_first_and_is_scoped_to_its_source()
+    {
+        var known = new[]
+        {
+            Alias(Standard, IdentifierType.VENDOR_ID, "same-id", sourceSystem: "inoa"),
+            Alias(Fractional, IdentifierType.VENDOR_ID, "same-id", sourceSystem: "nelogica"),
+        };
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.VENDOR_ID, "same-id", sourceSystem: "nelogica")],
+            known);
+
+        Assert.Equal(Fractional, result.InstrumentId);
     }
 
     [Fact]
@@ -271,8 +289,9 @@ public class AliasCascadeResolverTests
         string value,
         string? venue = null,
         DateOnly? validFrom = null,
-        DateOnly? validTo = null) =>
-        new(type, value, "inoa", venue, validFrom, validTo);
+        DateOnly? validTo = null,
+        string? sourceSystem = "inoa") =>
+        new(type, value, sourceSystem, venue, validFrom, validTo);
 
     private static AliasCandidate Alias(
         Guid instrumentId,
@@ -281,6 +300,7 @@ public class AliasCascadeResolverTests
         string? venue = null,
         string? segment = null,
         DateOnly? validFrom = null,
-        DateOnly? validTo = null) =>
-        new(instrumentId, type, value, venue, segment, validFrom, validTo);
+        DateOnly? validTo = null,
+        string? sourceSystem = null) =>
+        new(instrumentId, type, value, venue, segment, validFrom, validTo, sourceSystem);
 }

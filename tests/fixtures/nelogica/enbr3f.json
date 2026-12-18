@@ -1,0 +1,18 @@
+{
+  "id": "bf3a8b26-5035-4e51-8b6a-7284d28289fd",
+  "symbol": "ENBR3F",
+  "description": "ENERGIAS BR ON NM - Nelogica",
+  "cnpj": null,
+  "legalName": null,
+  "exchange": "b3",
+  "currency": "BRL",
+  "instrumentType": "stock",
+  "isin": "BRENBRACNOR2",
+  "lotSize": 1,
+  "tickSize": 0.01,
+  "expirationDate": null,
+  "status": "active",
+  "createdAt": "2026-12-01T12:00:00Z",
+  "updatedAt": "2026-12-17T18:00:00Z",
+  "lastPrice": 42.75
+}

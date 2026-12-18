@@ -10,6 +10,7 @@ using InstrumentManager.Normalizer;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
+using InstrumentManager.Sources.Nelogica;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -114,7 +115,7 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
     [Fact]
     public async Task Price_source_publishes_a_pending_candidate_without_instrument_id()
     {
-        using var host = BuildHost();
+        using var host = BuildHost(nelogicaProfile: RegistryDefaults.NelogicaProfileForEnvironment("Local"));
         await PrepareAsync(host);
         var storage = host.Services.GetRequiredService<IRawStorage>();
         var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
@@ -122,16 +123,23 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         var bus = host.Services.GetRequiredService<CandidateChannel>();
         var pendingBefore = await CountAsync("SELECT count(*) FROM pending_references WHERE source_system = 'nelogica'");
 
-        await StoreAsync(storage, dataSource, "nelogica", Equity("ZZT219", "900000000219", "vendor-zzt219"), "batch-zzt219");
+        await StoreAsync(
+            storage,
+            dataSource,
+            "nelogica",
+            File.ReadAllBytes(NelogicaSample("ticker-not-in-cadastro.json")),
+            "batch-zzt219",
+            NelogicaFormats.Json);
         Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
 
-        var candidate = Take(bus, "ZZT219");
+        var candidate = Take(bus, "NLGX3");
         Assert.Null(candidate.Data.InstrumentId);
         Assert.Equal(0d, candidate.Data.MatchScore);
         Assert.Equal("nelogica", candidate.Data.SourceId);
         Assert.NotEmpty(candidate.Data.Claims);
+        Assert.All(candidate.Data.Claims, claim => Assert.Equal("Shadow", claim.Mode));
         Assert.Equal(pendingBefore + 1, await CountAsync("SELECT count(*) FROM pending_references WHERE source_system = 'nelogica'"));
-        Assert.Equal(0, await CountAliasesAsync("ZZT219"));
+        Assert.Equal(0, await CountAliasesAsync("NLGX3"));
     }
 
     public void Dispose()
@@ -140,7 +148,7 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             Directory.Delete(_storagePath, recursive: true);
     }
 
-    private IHost BuildHost(SourceProfile? profile = null)
+    private IHost BuildHost(SourceProfile? profile = null, SourceProfile? nelogicaProfile = null)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -149,9 +157,13 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             ["Normalizer:StoragePath"] = _storagePath,
             ["Normalizer:CandidateTransport"] = "Memory",
         });
-        if (profile is not null)
-            builder.Services.AddSingleton<IRegistryConfig<SourceProfile>>(new StaticRegistryConfig(profile));
         builder.Services.AddNormalizer(builder.Configuration);
+        if (profile is not null)
+            builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>("inoa", new StaticRegistryConfig(profile));
+        if (nelogicaProfile is not null)
+            builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>(
+                "nelogica",
+                new StaticRegistryConfig(nelogicaProfile));
         return builder.Build();
     }
 
@@ -175,13 +187,14 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         NpgsqlDataSource dataSource,
         string sourceId,
         byte[] payload,
-        string batchId)
+        string batchId,
+        string format = InoaFormats.Json)
     {
         var stored = await storage.PutAsync(payload, CancellationToken.None);
         var batch = new RawBatch(
             batchId,
             sourceId,
-            InoaFormats.Json,
+            format,
             stored.Hash,
             stored.ObjectUri,
             stored.Size,
@@ -242,6 +255,20 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         }
 
         throw new FileNotFoundException($"Amostra {fileName} não encontrada a partir de {AppContext.BaseDirectory}.");
+    }
+
+    private static string NelogicaSample(string fileName)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, "tests", "fixtures", "nelogica", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+            directory = directory.Parent;
+        }
+
+        throw new FileNotFoundException($"Fixture {fileName} was not found from {AppContext.BaseDirectory}.");
     }
 
     private sealed class StaticRegistryConfig(SourceProfile current) : IRegistryConfig<SourceProfile>

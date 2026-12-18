@@ -8,20 +8,24 @@ using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
+using InstrumentManager.Sources.Nelogica;
+using Microsoft.Extensions.DependencyInjection;
 using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
 /// <summary>
-/// Lê o raw gravado, mapeia o Inoa, resolve a identidade e publica <c>instrument.candidate</c>.
+/// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
 /// Item que o mapeador descarta não vira candidate, mas o motivo fica no log do lote.
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
-    InoaMapper mapper,
+    InoaMapper inoaMapper,
+    NelogicaMapper nelogicaMapper,
     IdentityResolver identity,
-    IRegistryConfig<SourceProfile> sourceProfile,
+    [FromKeyedServices(KnownSources.Inoa)] IRegistryConfig<SourceProfile> inoaProfile,
+    [FromKeyedServices(KnownSources.Nelogica)] IRegistryConfig<SourceProfile> nelogicaProfile,
     ICandidatePublisher publisher,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
@@ -35,8 +39,6 @@ public sealed class CandidateProcessor(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        if (!string.Equals(batch.Format, InoaFormats.Json, StringComparison.Ordinal))
-            throw new InvalidOperationException($"Formato {batch.Format} não tem mapeador.");
 
         var payload = await ReadAsync(batch, cancellationToken);
         var raw = new RawEnvelope(
@@ -49,15 +51,24 @@ public sealed class CandidateProcessor(
             new Dictionary<string, string>());
 
         var published = new List<EventEnvelope<InstrumentCandidate>>();
-        foreach (var result in mapper.MapResults(raw))
+        foreach (var result in MapResults(raw))
         {
             if (result.ClaimSet is null)
             {
                 LogSkipped(batch, result);
+                if (result.Quarantined)
+                {
+                    var reason = result.Reason
+                        ?? throw new InvalidOperationException("Quarantined mapping result has no reason.");
+                    await identity.QuarantineAsync(
+                        new SourceCapabilities(batch.SourceId, false, false),
+                        reason,
+                        cancellationToken);
+                }
                 continue;
             }
 
-            var profile = sourceProfile.Current;
+            var profile = ProfileFor(batch.SourceId);
             var claims = ApplyScope(batch, result.ClaimSet, profile);
             if (claims.Count == 0)
             {
@@ -81,13 +92,29 @@ public sealed class CandidateProcessor(
         return published;
     }
 
-    private void LogSkipped(StoredBatch batch, InoaMapResult result)
+    private void LogSkipped(StoredBatch batch, MappingResult result)
     {
         if (result.OutOfScope)
             logger.LogInformation("Batch {BatchId}: item ignored as out of scope. Reason: {Reason}", batch.BatchId, result.Reason);
         else
             logger.LogWarning("Batch {BatchId}: item could not be mapped. Reason: {Reason}", batch.BatchId, result.Reason);
     }
+
+    private IEnumerable<MappingResult> MapResults(RawEnvelope raw) => raw.Format switch
+    {
+        InoaFormats.Json => inoaMapper.MapResults(raw)
+            .Select(result => new MappingResult(result.ClaimSet, result.Reason, result.OutOfScope, false)),
+        NelogicaFormats.Json => nelogicaMapper.MapResults(raw)
+            .Select(result => new MappingResult(result.ClaimSet, result.Reason, false, result.Quarantined)),
+        _ => throw new InvalidOperationException($"Format {raw.Format} has no mapper."),
+    };
+
+    private SourceProfile ProfileFor(string sourceId) => sourceId.ToLowerInvariant() switch
+    {
+        KnownSources.Inoa => inoaProfile.Current,
+        KnownSources.Nelogica => nelogicaProfile.Current,
+        _ => throw new InvalidOperationException($"No source profile is registered for '{sourceId}'."),
+    };
 
     private async Task<byte[]> ReadAsync(StoredBatch batch, CancellationToken cancellationToken)
     {
@@ -220,4 +247,10 @@ public sealed class CandidateProcessor(
         var claim = claimSet.Claims.FirstOrDefault(item => item.Path == path);
         return claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
     }
+
+    private sealed record MappingResult(
+        InstrumentClaimSet? ClaimSet,
+        string? Reason,
+        bool OutOfScope,
+        bool Quarantined);
 }

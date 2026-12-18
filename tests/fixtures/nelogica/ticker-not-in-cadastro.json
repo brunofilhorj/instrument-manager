@@ -1,0 +1,18 @@
+{
+  "id": "a9c5e22d-e2ea-4af6-b838-97433d4b4d60",
+  "symbol": "NLGX3",
+  "description": "Synthetic unknown stock",
+  "cnpj": null,
+  "legalName": null,
+  "exchange": "b3",
+  "currency": "BRL",
+  "instrumentType": "stock",
+  "isin": null,
+  "lotSize": 100,
+  "tickSize": 0.01,
+  "expirationDate": null,
+  "status": "active",
+  "createdAt": "2026-12-01T12:00:00Z",
+  "updatedAt": "2026-12-17T18:00:00Z",
+  "lastPrice": 18.25
+}

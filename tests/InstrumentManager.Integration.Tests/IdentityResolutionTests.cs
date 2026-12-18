@@ -121,6 +121,32 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
             ("id", decision.PendingId)));
     }
 
+    [Fact]
+    public async Task Vendor_id_matches_only_within_its_source_scope()
+    {
+        await using var resolver = await ResolverAsync();
+        var existing = Assert.IsType<IdentityDecision.Resolved>(
+            await resolver.ResolveAsync(VendorInstrument("SHARED-ID", "INOA3"), SourceCapabilities.Inoa));
+
+        var pending = Assert.IsType<IdentityDecision.Unresolved>(
+            await resolver.ResolveAsync(
+                VendorInstrument("SHARED-ID", "NLOG3"),
+                new SourceCapabilities("nelogica", CanCreateInstruments: false, CanAddAliases: false)));
+
+        await using var connection = await OpenAsync();
+        Assert.Equal(1, await CountAsync(
+            connection,
+            "SELECT count(*) FROM instrument_aliases WHERE id_type = 'VENDOR_ID' AND id_value = 'SHARED-ID' AND source_system = 'inoa'"));
+        Assert.Equal(0, await CountAsync(
+            connection,
+            "SELECT count(*) FROM instrument_aliases WHERE id_type = 'VENDOR_ID' AND id_value = 'SHARED-ID' AND source_system = 'nelogica'"));
+        Assert.Equal(1, await CountAsync(
+            connection,
+            "SELECT count(*) FROM pending_references WHERE pending_id = @id",
+            ("id", pending.PendingId)));
+        Assert.NotEqual(Guid.Empty, existing.InstrumentId);
+    }
+
     private async Task<ResolverScope> ResolverAsync()
     {
         await IdentitySchema.ApplyAsync(_connectionString);
@@ -159,6 +185,20 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         null,
         null,
         [Id(IdentifierType.CETIP_CODE, cetip)]);
+
+    private static IdentityRequest VendorInstrument(string vendorId, string ticker) => new(
+        InstrumentKind.Equity,
+        ticker,
+        "BRL",
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+            new NormalizedIdentifier(IdentifierType.VENDOR_ID, vendorId, null, null, null, null),
+            Id(IdentifierType.TICKER, ticker),
+        ]);
 
     private static IdentityRequest Line(string ticker, string securityId, string? isin, string? segment)
     {

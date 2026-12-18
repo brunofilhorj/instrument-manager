@@ -1,9 +1,11 @@
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
+using InstrumentManager.Sources.Nelogica;
 using Npgsql;
 
 namespace InstrumentManager.Normalizer;
@@ -15,8 +17,20 @@ public static class NormalizerServiceCollectionExtensions
 
     public static IServiceCollection AddNormalizer(this IServiceCollection services, IConfiguration configuration)
     {
+        var environmentName = configuration["DOTNET_ENVIRONMENT"]
+            ?? configuration["ASPNETCORE_ENVIRONMENT"]
+            ?? "Production";
+        return AddNormalizer(services, configuration, environmentName);
+    }
+
+    public static IServiceCollection AddNormalizer(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string environmentName)
+    {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentName);
 
         var connectionString = configuration.GetConnectionString("Normalizer");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -27,11 +41,12 @@ public static class NormalizerServiceCollectionExtensions
             throw new InvalidOperationException("Normalizer:StoragePath ausente.");
 
         services.AddSingleton(TimeProvider.System);
-        AddRegistry(services, configuration);
+        AddRegistry(services, configuration, RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
         services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<NelogicaMapper>();
         services.AddSingleton<IdentityResolver>();
         services.AddSingleton<CandidateChannel>();
         AddCandidatePublisher(services, configuration);
@@ -48,19 +63,26 @@ public static class NormalizerServiceCollectionExtensions
     /// <c>IRegistryConfig&lt;SourceProfile&gt;</c>. Registrado antes dos outros serviços de fundo: a carga da subida
     /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
     /// </summary>
-    private static void AddRegistry(IServiceCollection services, IConfiguration configuration)
+    private static void AddRegistry(
+        IServiceCollection services,
+        IConfiguration configuration,
+        SourceProfile nelogicaProfile)
     {
         var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
+        var nelogicaItem = RegistryItems.SourceProfile(nelogicaProfile);
         if (options is null)
         {
-            services.AddRegistryCodeDefault(RegistryItems.InoaProfile);
+            services
+                .AddRegistryCodeDefault(RegistryItems.InoaProfile)
+                .AddRegistryCodeDefault(nelogicaItem);
             return;
         }
 
         var kafka = TransportOf(configuration) == CandidateTransport.Kafka ? NormalizerKafka(configuration) : null;
         services
             .AddRegistryClient(options, kafka)
-            .AddRegistryConfig(RegistryItems.InoaProfile);
+            .AddRegistryConfig(RegistryItems.InoaProfile)
+            .AddRegistryConfig(nelogicaItem);
     }
 
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>

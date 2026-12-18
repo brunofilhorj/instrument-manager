@@ -4,6 +4,7 @@ public static class AliasCascadeResolver
 {
     private static readonly CascadeStep[] Standard =
     [
+        CascadeStep.VendorId,
         CascadeStep.Line,
         CascadeStep.Isin,
         CascadeStep.Ticker,
@@ -87,12 +88,32 @@ public static class AliasCascadeResolver
         IReadOnlyList<AliasCandidate> known,
         string? segment) => step switch
     {
+        CascadeStep.VendorId => TierVote.Of(VendorIds(incoming, known)),
         CascadeStep.Line => TierVote.Of(Current(known, LineTypes, incoming)),
         CascadeStep.Isin => Isin(incoming, known, segment),
         CascadeStep.Ticker => TierVote.Of(Tickers(incoming, known)),
         CascadeStep.SyntheticHash => TierVote.Of(Current(known, [IdentifierType.SYNTHETIC_HASH], incoming)),
         _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Passo de cascata desconhecido."),
     };
+
+    private static IReadOnlyList<Guid> VendorIds(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known)
+    {
+        var vendorIds = incoming.Where(identifier => identifier.Type == IdentifierType.VENDOR_ID).ToArray();
+        if (vendorIds.Length == 0)
+            return [];
+
+        return known
+            .Where(alias => alias.ValidTo is null
+                && alias.Type == IdentifierType.VENDOR_ID
+                && vendorIds.Any(identifier =>
+                    string.Equals(alias.Value, identifier.Value, StringComparison.Ordinal)
+                    && string.Equals(alias.SourceSystem, identifier.SourceSystem, StringComparison.OrdinalIgnoreCase)))
+            .Select(alias => alias.InstrumentId)
+            .Distinct()
+            .ToArray();
+    }
 
     private static TierVote Isin(
         IReadOnlyList<NormalizedIdentifier> incoming,

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Admin.Api.Persistence;
 using InstrumentManager.Admin.Api.Registry;
 using InstrumentManager.Domain;
@@ -33,7 +34,25 @@ public sealed class RegistrySchemaTests(PostgresFixture postgres)
             Assert.Equal(RegistryVersionStatus.Active, audit.ToStatus);
         }
 
-        Assert.Equal(4L, await CountAsync(bed, "SELECT count(*) FROM registry_version"));
+        Assert.Equal(5L, await CountAsync(bed, "SELECT count(*) FROM registry_version"));
+    }
+
+    [Theory]
+    [InlineData("Local", "Shadow")]
+    [InlineData("Development", "Shadow")]
+    [InlineData("Staging", "Off")]
+    [InlineData("Production", "Off")]
+    public void Seed_uses_the_nelogica_environment_default(string environmentName, string expectedMode)
+    {
+        var item = Assert.Single(
+            RegistrySeed.FromDefaults(environmentName),
+            candidate => candidate.Key == KnownSources.Nelogica);
+        using var content = JsonDocument.Parse(item.Content);
+
+        Assert.False(content.RootElement.GetProperty("canCreateInstruments").GetBoolean());
+        Assert.Equal(
+            expectedMode,
+            content.RootElement.GetProperty("targets")[0].GetProperty("mode").GetString());
     }
 
     [Fact]
