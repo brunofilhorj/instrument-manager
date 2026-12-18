@@ -65,7 +65,7 @@ internal sealed class MasterTestBed(string connectionString, IRegistryConfig<Fie
     public async Task<CandidateApplyResult> ApplyAsync(EventEnvelope<InstrumentCandidate> candidate)
     {
         await EnsureSchemaAsync();
-        return await Applier(candidate.Data.ObservedAt).ApplyAsync(candidate, CancellationToken.None);
+        return await ApplyAsync(candidate.Data.ObservedAt, candidate);
     }
 
     public Task<CandidateApplyResult> ApplyAsync(Guid instrumentId, InstrumentClaimSet sample) =>
@@ -82,7 +82,7 @@ internal sealed class MasterTestBed(string connectionString, IRegistryConfig<Fie
         DateTimeOffset observedAt,
         string sourceId,
         IReadOnlyList<CandidateClaim> claims) =>
-        Applier(observedAt).ApplyAsync(Candidate(instrumentId, observedAt, sourceId, claims), CancellationToken.None);
+        ApplyAsync(observedAt, Candidate(instrumentId, observedAt, sourceId, claims));
 
     public Task<CandidateApplyResult> ApplyAsync(
         Guid instrumentId,
@@ -97,14 +97,19 @@ internal sealed class MasterTestBed(string connectionString, IRegistryConfig<Fie
         sample.Claims.Single(claim => claim.Path == "name").Value.GetString()
         ?? throw new InvalidOperationException("Amostra sem nome.");
 
-    private CandidateApplier Applier(DateTimeOffset now) =>
-        new(
-            NpgsqlDataSource.Create(connectionString),
+    private async Task<CandidateApplyResult> ApplyAsync(DateTimeOffset now, EventEnvelope<InstrumentCandidate> candidate)
+    {
+        // Um data source por aplicação: o pool é desta chamada e fecha com ela.
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        var applier = new CandidateApplier(
+            dataSource,
             new SurvivorshipEngine(),
             policy ?? RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));
+        return await applier.ApplyAsync(candidate, CancellationToken.None);
+    }
 
     private static async Task InsertAliasAsync(
         NpgsqlConnection connection,

@@ -17,9 +17,7 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
     {
         var instrumentId = await NewInstrumentAsync();
         var observedAt = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
-        var applier = Applier(observedAt);
-
-        var result = await applier.ApplyAsync(Candidate(instrumentId, observedAt, "Eletrobras"), CancellationToken.None);
+        var result = await Apply(observedAt, Candidate(instrumentId, observedAt, "Eletrobras"));
 
         Assert.Equal(EventTypes.InstrumentCreated, result.EventType);
         await using var connection = await OpenAsync();
@@ -33,14 +31,13 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
     {
         var instrumentId = await NewInstrumentAsync();
         var observedAt = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
-        var applier = Applier(observedAt);
         var candidate = Candidate(instrumentId, observedAt, "Eletrobras");
 
-        await applier.ApplyAsync(candidate, CancellationToken.None);
+        await Apply(observedAt, candidate);
         await using var connection = await OpenAsync();
         var outboxAfterFirst = await CountAsync(connection, "outbox", instrumentId);
 
-        var again = await applier.ApplyAsync(candidate, CancellationToken.None);
+        var again = await Apply(observedAt, candidate);
 
         Assert.False(again.Published);
         Assert.Equal(1, await CountAsync(connection, "claim", instrumentId));
@@ -54,9 +51,9 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
         var instrumentId = await NewInstrumentAsync();
         var observedAt = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
         var later = observedAt.AddMinutes(5);
-        await Applier(observedAt).ApplyAsync(Candidate(instrumentId, observedAt, "Eletrobras"), CancellationToken.None);
+        await Apply(observedAt, Candidate(instrumentId, observedAt, "Eletrobras"));
 
-        var result = await Applier(later).ApplyAsync(Candidate(instrumentId, later, "Eletrobras PN"), CancellationToken.None);
+        var result = await Apply(later, Candidate(instrumentId, later, "Eletrobras PN"));
 
         Assert.Equal(EventTypes.InstrumentUpdated, result.EventType);
         await using var connection = await OpenAsync();
@@ -102,7 +99,7 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
         try
         {
             await Assert.ThrowsAnyAsync<PostgresException>(() =>
-                Applier(observedAt).ApplyAsync(Candidate(instrumentId, observedAt, "Eletrobras"), CancellationToken.None));
+                Apply(observedAt, Candidate(instrumentId, observedAt, "Eletrobras")));
             Assert.Equal(0, await CountAsync(connection, "claim", instrumentId));
             Assert.Equal(0, await CountAsync(connection, "outbox", instrumentId));
         }
@@ -118,14 +115,18 @@ public sealed class MasterCandidateTests(PostgresFixture postgres)
         }
     }
 
-    private CandidateApplier Applier(DateTimeOffset now) =>
-        new(
-            NpgsqlDataSource.Create(postgres.ConnectionString),
+    private async Task<CandidateApplyResult> Apply(DateTimeOffset now, EventEnvelope<InstrumentCandidate> candidate)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(postgres.ConnectionString);
+        var applier = new CandidateApplier(
+            dataSource,
             new SurvivorshipEngine(),
             RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));
+        return await applier.ApplyAsync(candidate, CancellationToken.None);
+    }
 
     private async Task<Guid> NewInstrumentAsync()
     {

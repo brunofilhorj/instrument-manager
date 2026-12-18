@@ -25,9 +25,9 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
         Assert.Equal(InstrumentKind.CDB, set.Kind);
 
         var instrumentId = await NewCdbAsync();
-        var published = await Applier(observedAt).ApplyAsync(
-            Candidate(instrumentId, observedAt, "inoa", "batch-cdb", ClaimsOf(set, rate: 110m)),
-            CancellationToken.None);
+        var published = await Apply(
+            observedAt,
+            Candidate(instrumentId, observedAt, "inoa", "batch-cdb", ClaimsOf(set, rate: 110m)));
 
         Assert.Equal(EventTypes.InstrumentCreated, published.EventType);
         await using var connection = await OpenAsync();
@@ -38,14 +38,14 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
         Assert.Equal("2027-01-29", await OpenTextAsync(connection, instrumentId, "fixedIncome.maturityDate"));
         Assert.Equal(1000m, await OpenDecimalAsync(connection, instrumentId, "fixedIncome.nominalValue"));
 
-        var challenged = await Applier(laterAt).ApplyAsync(
+        var challenged = await Apply(
+            laterAt,
             Candidate(
                 instrumentId,
                 laterAt,
                 "outro",
                 "batch-cdb-112",
-                [new CandidateClaim(RatePath, JsonSerializer.SerializeToElement(112m), null, null)]),
-            CancellationToken.None);
+                [new CandidateClaim(RatePath, JsonSerializer.SerializeToElement(112m), null, null)]));
 
         Assert.False(challenged.Published);
         Assert.Equal(110m, await OpenDecimalAsync(connection, instrumentId, RatePath));
@@ -71,14 +71,14 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
             instrumentId,
             null);
 
-        var replay = await Applier(laterAt.AddMinutes(1)).ApplyAsync(
+        var replay = await Apply(
+            laterAt.AddMinutes(1),
             Candidate(
                 instrumentId,
                 laterAt,
                 "outro",
                 "batch-cdb-112",
-                [new CandidateClaim(RatePath, JsonSerializer.SerializeToElement(112m), null, null)]),
-            CancellationToken.None);
+                [new CandidateClaim(RatePath, JsonSerializer.SerializeToElement(112m), null, null)]));
 
         Assert.False(replay.Published);
         Assert.Equal(resolved, await CountAsync(
@@ -103,14 +103,18 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
                 claim.Confidence))
             .ToArray();
 
-    private CandidateApplier Applier(DateTimeOffset now) =>
-        new(
-            NpgsqlDataSource.Create(postgres.ConnectionString),
+    private async Task<CandidateApplyResult> Apply(DateTimeOffset now, EventEnvelope<InstrumentCandidate> candidate)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(postgres.ConnectionString);
+        var applier = new CandidateApplier(
+            dataSource,
             new SurvivorshipEngine(),
             RegistryConfigs.SeedFieldPolicy,
             new InstrumentReadProjector(),
             new InstrumentStateReader(),
             new FixedTime(now));
+        return await applier.ApplyAsync(candidate, CancellationToken.None);
+    }
 
     private async Task<Guid> NewCdbAsync()
     {

@@ -25,8 +25,9 @@ public sealed class OutboxDispatchTests(PostgresFixture postgres) : IAsyncLifeti
         await InsertAsync(eventId, occurredAt);
 
         var published = new List<OutboxMessage>();
+        await using var dataSource = NpgsqlDataSource.Create(_connectionString);
         var dispatcher = new OutboxDispatcher(
-            NpgsqlDataSource.Create(_connectionString),
+            dataSource,
             new RecordingPublisher(published),
             new FixedTime(occurredAt.AddMinutes(1)));
 
