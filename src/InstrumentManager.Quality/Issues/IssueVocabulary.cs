@@ -24,6 +24,8 @@ public static class IssueActions
     public const string Resolved = "Resolved";
 
     public const string Dismissed = "Dismissed";
+
+    public const string Escalated = "Escalated";
 }
 
 public static class IssueActors

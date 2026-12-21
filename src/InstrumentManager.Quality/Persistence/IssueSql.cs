@@ -1,5 +1,6 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Quality.Issues;
 using Npgsql;
 using NpgsqlTypes;
@@ -13,7 +14,8 @@ internal static class IssueSql
         """
         issue_id, instrument_id, path, category, status, criticality, instrument_kind,
         reason, claims::text, assignee, opened_at, updated_at, cause_event_id, correlation_id,
-        decided_by, decision, winning_claim_id, decision_value::text, valid_to, target_instrument_id
+        decided_by, decision, winning_claim_id, decision_value::text, valid_to, target_instrument_id,
+        sla_stage
         """;
 
     public static async Task<Issue?> LockOpenAsync(
@@ -62,11 +64,13 @@ internal static class IssueSql
             INSERT INTO issue (
                 issue_id, instrument_id, path, category, status, criticality, instrument_kind,
                 reason, claims, assignee, opened_at, updated_at, cause_event_id, correlation_id,
-                decided_by, decision, winning_claim_id, decision_value, valid_to, target_instrument_id)
+                decided_by, decision, winning_claim_id, decision_value, valid_to, target_instrument_id,
+                sla_stage)
             VALUES (
                 @issueId, @instrumentId, @path, @category, @status, @criticality, @instrumentKind,
                 @reason, @claims, @assignee, @openedAt, @updatedAt, @causeEventId, @correlationId,
-                @decidedBy, @decision, @winningClaimId, @decisionValue, @validTo, @targetInstrumentId)
+                @decidedBy, @decision, @winningClaimId, @decisionValue, @validTo, @targetInstrumentId,
+                @slaStage)
             """,
             connection,
             transaction);
@@ -231,6 +235,71 @@ internal static class IssueSql
         return issues;
     }
 
+    public static async Task<IReadOnlyList<Issue>> ListOpenAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT {Columns}
+            FROM issue
+            WHERE status IN ('Open', 'Assigned')
+            ORDER BY opened_at, issue_id
+            FOR UPDATE
+            """,
+            connection,
+            transaction);
+        var issues = new List<Issue>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            issues.Add(ReadIssue(reader));
+
+        return issues;
+    }
+
+    public static async Task UpdateSlaStageAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid issueId,
+        EscalationStage stage,
+        DateTimeOffset updatedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE issue
+            SET sla_stage = @slaStage, updated_at = @updatedAt
+            WHERE issue_id = @issueId
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("issueId", issueId);
+        command.Parameters.AddWithValue("slaStage", stage.ToString());
+        command.Parameters.AddWithValue("updatedAt", updatedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public static async Task<IReadOnlyDictionary<string, long>> CountOpenBySlaStageAsync(
+        NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT COALESCE(sla_stage, 'None'), COUNT(*)
+            FROM issue
+            WHERE status IN ('Open', 'Assigned')
+            GROUP BY 1
+            """,
+            connection);
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            counts[reader.GetString(0)] = reader.GetInt64(1);
+
+        return counts;
+    }
+
     public static async Task LockPairAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -290,6 +359,7 @@ internal static class IssueSql
         command.Parameters.Add(JsonParameter("decisionValue", issue.DecisionValue?.GetRawText()));
         command.Parameters.AddWithValue("validTo", issue.ValidTo is { } validTo ? validTo : DBNull.Value);
         command.Parameters.AddWithValue("targetInstrumentId", DbValue(issue.TargetInstrumentId));
+        command.Parameters.AddWithValue("slaStage", DbValue(issue.SlaStage?.ToString()));
     }
 
     private static string ClaimsJson(IReadOnlyList<DisputedClaim> claims) =>
@@ -321,7 +391,8 @@ internal static class IssueSql
             reader.IsDBNull(16) ? null : reader.GetString(16),
             reader.IsDBNull(17) ? null : ParseJson(reader.GetString(17)),
             reader.IsDBNull(18) ? null : reader.GetFieldValue<DateOnly>(18),
-            reader.IsDBNull(19) ? null : reader.GetString(19));
+            reader.IsDBNull(19) ? null : reader.GetString(19),
+            reader.IsDBNull(20) ? null : Enum.Parse<EscalationStage>(reader.GetString(20)));
 
     private static IssueEvent ReadEvent(NpgsqlDataReader reader) =>
         new(

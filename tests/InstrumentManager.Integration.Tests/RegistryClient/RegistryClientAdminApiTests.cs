@@ -40,7 +40,7 @@ public sealed class RegistryClientAdminApiTests(PostgresFixture postgres) : IAsy
         Assert.Equal(RegistryDefaults.PhaseKinds, profile.Current.Targets[0].Kinds);
         Assert.Equal(RegistryDefaults.FieldPolicySet.Document.SourceOrder, policy.Current.Document.SourceOrder);
         Assert.Equal(RegistryDefaults.FieldPolicySet.Document.Classes.Count, policy.Current.Document.Classes.Count);
-        Assert.Empty(sla.Current.Rules);
+        Assert.Equal(RegistryDefaults.CurationSla.Rules.Count, sla.Current.Rules.Count);
         Assert.Equal(RegistryDefaults.CandidateInboxDays, retention.Current.CandidateInboxDays);
     }
 

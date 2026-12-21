@@ -11,6 +11,7 @@ public static class QualitySchema
     private static readonly (int Version, string Name, string Sql)[] Migrations =
     [
         (QualityMigrationV001.Version, QualityMigrationV001.Name, QualityMigrationV001.Up),
+        (QualityMigrationV002.Version, QualityMigrationV002.Name, QualityMigrationV002.Up),
     ];
 
     public static async Task ApplyAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)

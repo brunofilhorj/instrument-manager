@@ -1,5 +1,6 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Domain.Registry;
 
 namespace InstrumentManager.Quality.Issues;
 
@@ -24,7 +25,8 @@ public sealed record Issue(
     string? WinningClaimId,
     JsonElement? DecisionValue,
     DateOnly? ValidTo,
-    string? TargetInstrumentId);
+    string? TargetInstrumentId,
+    EscalationStage? SlaStage);
 
 /// <summary>Quem fez o quê na issue, na ordem em que aconteceu.</summary>
 public sealed record IssueEvent(

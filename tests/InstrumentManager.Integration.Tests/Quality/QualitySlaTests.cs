@@ -1,0 +1,287 @@
+using System.Diagnostics.Metrics;
+using System.Net.Http.Json;
+using System.Text.Json;
+using InstrumentManager.Contracts;
+using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
+using InstrumentManager.Landing.Persistence;
+using InstrumentManager.Quality.Issues;
+using InstrumentManager.Quality.Notifications;
+using InstrumentManager.Quality.Sla;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace InstrumentManager.Integration.Tests.Quality;
+
+/// <summary>
+/// T-24: issue parada escala pelas etapas do SLA, cada uma notifica, e fonte atrasada abre issue de frescor.
+/// </summary>
+[Collection(PostgresCollection.Name)]
+public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private static readonly DateTimeOffset MondayMorning = new(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+
+    private string _connectionString = null!;
+    private AdjustableTime _clock = null!;
+    private QualityApiFactory _api = null!;
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        _connectionString = await postgres.CreateIsolatedDatabaseAsync();
+        _clock = new AdjustableTime(MondayMorning);
+        _api = new QualityApiFactory(_connectionString, _clock);
+        _client = _api.CreateClient();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _api.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Idle_critical_issue_escalates_and_each_stage_notifies_the_expected_recipients()
+    {
+        var instrumentId = NewInstrument();
+        await Handler.HandleAsync(
+            Conflict("evt-sla", instrumentId, "fixedIncome.indexRate"),
+            CancellationToken.None);
+        var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
+
+        await Job.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(0, (await NotificationsAsync("curator")).GetArrayLength());
+        Assert.Null((await GetAsync($"/issues/{issueId}")).GetProperty("issue").GetProperty("slaStage").GetString());
+
+        _clock.UtcNow = MondayMorning.AddHours(2);
+        await Job.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], Subjects(await NotificationsAsync("curator")));
+        Assert.Equal(0, (await NotificationsAsync("approver")).GetArrayLength());
+        Assert.Equal("Warning", await StageAsync(issueId));
+
+        await PostAsync($"/issues/{issueId}/assign", new { actor = "ana", assignee = "bruno" });
+
+        _clock.UtcNow = MondayMorning.AddHours(4);
+        await Job.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(
+            ["Issue " + issueId + " reached the owner SLA stage."],
+            Subjects(await NotificationsAsync(user: "bruno")));
+        Assert.Equal(["Issue " + issueId + " reached the owner SLA stage."], Subjects(await NotificationsAsync("approver")));
+        Assert.Equal("Owner", await StageAsync(issueId));
+
+        _clock.UtcNow = MondayMorning.AddDays(1);
+        await Job.RunOnceAsync(CancellationToken.None);
+        await Job.RunOnceAsync(CancellationToken.None);
+
+        var curator = Subjects(await NotificationsAsync("curator"));
+        var assignee = Subjects(await NotificationsAsync(user: "bruno"));
+        var approver = Subjects(await NotificationsAsync("approver"));
+        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], curator);
+        Assert.Equal(
+            [
+                "Issue " + issueId + " reached the alert SLA stage.",
+                "Issue " + issueId + " reached the owner SLA stage.",
+            ],
+            assignee.Order());
+        Assert.Equal(
+            [
+                "Issue " + issueId + " reached the alert SLA stage.",
+                "Issue " + issueId + " reached the owner SLA stage.",
+            ],
+            approver.Order());
+        Assert.Equal("Alert", await StageAsync(issueId));
+        Assert.Equal(["Opened", "Escalated", "Assigned", "Escalated", "Escalated"], Actions(await GetAsync($"/issues/{issueId}")));
+    }
+
+    [Fact]
+    public async Task Late_job_notifies_every_stage_skipped()
+    {
+        var instrumentId = NewInstrument();
+        await Handler.HandleAsync(
+            Conflict("evt-skip", instrumentId, "name"),
+            CancellationToken.None);
+        var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
+
+        _clock.UtcNow = MondayMorning.AddDays(1);
+        await Job.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("Alert", await StageAsync(issueId));
+        Assert.Equal(3, (await NotificationsAsync("curator")).GetArrayLength());
+        Assert.Equal(2, (await NotificationsAsync("approver")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Source_past_the_freshness_sla_opens_one_issue()
+    {
+        await EnsureRawBatchesAsync();
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning);
+
+        _clock.UtcNow = MondayMorning.AddHours(26);
+        await Job.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(0, (await GetAsync("/issues?category=SourceFreshness")).GetArrayLength());
+
+        _clock.UtcNow = MondayMorning.AddHours(26).AddTicks(1);
+        await Job.RunOnceAsync(CancellationToken.None);
+        await Job.RunOnceAsync(CancellationToken.None);
+
+        var issues = await GetAsync("/issues?category=SourceFreshness");
+        Assert.Equal(1, issues.GetArrayLength());
+        Assert.Equal(KnownSources.Inoa, issues[0].GetProperty("instrumentId").GetString());
+        Assert.Equal(SlaJob.FreshnessPath, issues[0].GetProperty("path").GetString());
+        Assert.Equal("Open", issues[0].GetProperty("status").GetString());
+        Assert.Equal(0, (await GetAsync($"/issues?category=SourceFreshness&instrumentId={KnownSources.Nelogica}")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Metrics_count_issues_by_stage_and_delayed_sources()
+    {
+        using var capture = new SlaMetricCapture();
+        await EnsureRawBatchesAsync();
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning);
+        var instrumentId = NewInstrument();
+        await Handler.HandleAsync(
+            Conflict("evt-metric", instrumentId, "name"),
+            CancellationToken.None);
+
+        _clock.UtcNow = MondayMorning.AddHours(2);
+        await Job.RunOnceAsync(CancellationToken.None);
+        capture.Collect();
+
+        Assert.Equal(1, capture.IssuesAt("Warning"));
+        Assert.Equal(0, capture.Delayed(KnownSources.Inoa));
+    }
+
+    private DqEventHandler Handler => _api.Services.GetRequiredService<DqEventHandler>();
+
+    private SlaJob Job => _api.Services.GetRequiredService<SlaJob>();
+
+    private async Task EnsureRawBatchesAsync()
+    {
+        await LandingSchema.ApplyAsync(_connectionString);
+    }
+
+    private async Task InsertBatchAsync(string sourceId, DateTimeOffset recordedAt)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO raw_batches (
+                batch_id, source_id, format, content_hash, object_uri, size_bytes, recorded_at)
+            VALUES (
+                @batchId, @sourceId, 'json', @hash, @uri, 1, @recordedAt)
+            """,
+            connection);
+        command.Parameters.AddWithValue("batchId", "batch-" + Guid.CreateVersion7().ToString("n"));
+        command.Parameters.AddWithValue("sourceId", sourceId);
+        command.Parameters.AddWithValue("hash", new string('a', 64));
+        command.Parameters.AddWithValue("uri", "file://batch");
+        command.Parameters.AddWithValue("recordedAt", recordedAt);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private async Task<string?> StageAsync(Guid issueId) =>
+        (await GetAsync($"/issues/{issueId}")).GetProperty("issue").GetProperty("slaStage").GetString();
+
+    private Task<JsonElement> NotificationsAsync(string? role = null, string? user = null)
+    {
+        var query = user is not null ? $"user={user}" : $"role={role}";
+        return GetAsync("/notifications?" + query);
+    }
+
+    private static EventEnvelope<object> Conflict(string eventId, string instrumentId, string path) =>
+        new(
+            eventId,
+            EventTypes.DqConflictDetected,
+            1,
+            instrumentId,
+            MondayMorning,
+            "corr-" + eventId,
+            null,
+            new DqConflictDetected(
+                instrumentId,
+                path,
+                [new DisputedClaim("a", "inoa", Json("\"110%\"")), new DisputedClaim("b", "other", Json("\"112%\""))],
+                "Conflito.",
+                DqCategory.Field,
+                Criticality.Critical,
+                "Cdb"));
+
+    private static string NewInstrument() => "inst-" + Guid.CreateVersion7().ToString("n");
+
+    private async Task<JsonElement> PostAsync(string path, object body)
+    {
+        using var response = await _client.PostAsJsonAsync(path, body);
+        response.EnsureSuccessStatusCode();
+        return Json(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<JsonElement> GetAsync(string path)
+    {
+        using var response = await _client.GetAsync(path);
+        response.EnsureSuccessStatusCode();
+        return Json(await response.Content.ReadAsStringAsync());
+    }
+
+    private static IEnumerable<string?> Actions(JsonElement detail) =>
+        detail.GetProperty("events").EnumerateArray().Select(item => item.GetProperty("action").GetString());
+
+    private static IEnumerable<string?> Subjects(JsonElement notifications) =>
+        notifications.EnumerateArray().Select(item => item.GetProperty("subject").GetString());
+
+    private static JsonElement Json(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    private sealed class AdjustableTime(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+
+    private sealed class SlaMetricCapture : IDisposable
+    {
+        private readonly MeterListener _listener = new();
+        private readonly Dictionary<string, long> _issues = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _delayed = new(StringComparer.Ordinal);
+
+        public SlaMetricCapture()
+        {
+            _listener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == QualitySlaMetrics.MeterName)
+                    listener.EnableMeasurementEvents(instrument);
+            };
+            _listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, _) =>
+            {
+                if (instrument.Name == "quality.issues.sla")
+                    _issues[Tag(tags, "sla.stage")] = measurement;
+                if (instrument.Name == "quality.sources.delayed")
+                    _delayed[Tag(tags, "source.id")] = measurement;
+            });
+            _listener.Start();
+        }
+
+        public long IssuesAt(string stage) => _issues.GetValueOrDefault(stage);
+
+        public long Delayed(string sourceId) => _delayed.GetValueOrDefault(sourceId);
+
+        public void Collect() => _listener.RecordObservableInstruments();
+
+        public void Dispose() => _listener.Dispose();
+
+        private static string Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name)
+        {
+            foreach (var tag in tags)
+            {
+                if (tag.Key == name)
+                    return tag.Value?.ToString() ?? "";
+            }
+
+            return "";
+        }
+    }
+}

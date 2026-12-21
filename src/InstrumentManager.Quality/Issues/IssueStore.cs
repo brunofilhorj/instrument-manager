@@ -170,7 +170,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             WinningClaimId: null,
             DecisionValue: null,
             ValidTo: null,
-            TargetInstrumentId: null);
+            TargetInstrumentId: null,
+            SlaStage: null);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);

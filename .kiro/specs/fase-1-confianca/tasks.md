@@ -396,7 +396,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-24 — SLA, escalonamento e frescor por fonte
+- [x] T-24 — SLA, escalonamento e frescor por fonte
 
 **Objetivo:** Issue parada e fonte atrasada viram alerta.
 

@@ -25,11 +25,18 @@ public class RegistryDefaultsTests
     }
 
     [Fact]
-    public void InoaProfile_CreatesInstrumentsAndHasNoFreshnessSla()
+    public void InoaProfile_CreatesInstrumentsAndHasTwentySixHourFreshnessSla()
     {
         Assert.Equal(KnownSources.Inoa, RegistryDefaults.InoaProfile.SourceId);
         Assert.True(RegistryDefaults.InoaProfile.CanCreateInstruments);
-        Assert.Null(RegistryDefaults.InoaProfile.FreshnessSla);
+        Assert.Equal(TimeSpan.FromHours(26), RegistryDefaults.InoaProfile.FreshnessSla);
+    }
+
+    [Fact]
+    public void NelogicaProfile_HasNoFreshnessSla()
+    {
+        Assert.Null(RegistryDefaults.NelogicaProfile.FreshnessSla);
+        Assert.Null(RegistryDefaults.NelogicaProfileForEnvironment("Local").FreshnessSla);
     }
 
     [Fact]
@@ -51,8 +58,23 @@ public class RegistryDefaultsTests
     }
 
     [Fact]
-    public void CurationSla_DoesNotEscalate()
+    public void CurationSla_UsesThePhaseOneDeadlines()
     {
-        Assert.Empty(RegistryDefaults.CurationSla.StepsFor(Criticality.Critical, InstrumentKind.Equity));
+        var critical = RegistryDefaults.CurationSla.StepsFor(Criticality.Critical, InstrumentKind.Equity);
+        var normal = RegistryDefaults.CurationSla.StepsFor(Criticality.Normal, InstrumentKind.CDB);
+        var low = RegistryDefaults.CurationSla.StepsFor(Criticality.Low, InstrumentKind.FII);
+
+        Assert.Equal(
+            [TimeSpan.FromHours(2), TimeSpan.FromHours(4), TimeSpan.FromDays(1)],
+            critical.Select(step => step.After));
+        Assert.Equal(
+            [TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromDays(3)],
+            normal.Select(step => step.After));
+        Assert.Equal(
+            [TimeSpan.FromDays(3), TimeSpan.FromDays(5), TimeSpan.FromDays(10)],
+            low.Select(step => step.After));
+        Assert.Equal([RegistryDefaults.CuratorRole], critical[0].Recipients);
+        Assert.Equal([RegistryDefaults.CuratorRole, RegistryDefaults.ApproverRole], critical[1].Recipients);
+        Assert.Equal([RegistryDefaults.CuratorRole, RegistryDefaults.ApproverRole], critical[2].Recipients);
     }
 }

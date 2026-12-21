@@ -11,11 +11,22 @@ public sealed class NotificationStore(NpgsqlDataSource dataSource, TimeProvider 
 {
     public async Task<Guid> NotifyAsync(NotificationDraft draft, CancellationToken cancellationToken)
     {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await NotifyAsync(connection, transaction: null, draft, cancellationToken);
+    }
+
+    /// <summary>Grava a notificação na transação do job de SLA, junto com a etapa atingida.</summary>
+    public async Task<Guid> NotifyAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        NotificationDraft draft,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(draft);
         var (user, role, subject) = DraftOf(draft);
         var notificationId = Guid.CreateVersion7();
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO notification (
@@ -23,7 +34,8 @@ public sealed class NotificationStore(NpgsqlDataSource dataSource, TimeProvider 
             VALUES (
                 @notificationId, @recipientUser, @recipientRole, @subject, @issueId, @createdAt)
             """,
-            connection);
+            connection,
+            transaction);
         command.Parameters.AddWithValue("notificationId", notificationId);
         command.Parameters.AddWithValue("recipientUser", (object?)user ?? DBNull.Value);
         command.Parameters.AddWithValue("recipientRole", (object?)role ?? DBNull.Value);
@@ -50,7 +62,10 @@ public sealed class NotificationStore(NpgsqlDataSource dataSource, TimeProvider 
             ORDER BY created_at, notification_id
             """,
             connection);
-        command.Parameters.AddWithValue("user", (object?)BlankToNull(user) ?? DBNull.Value);
+        command.Parameters.Add(new NpgsqlParameter("user", NpgsqlDbType.Text)
+        {
+            Value = (object?)BlankToNull(user) ?? DBNull.Value,
+        });
         command.Parameters.Add(new NpgsqlParameter("roles", NpgsqlDbType.Array | NpgsqlDbType.Text)
         {
             Value = roles.Count == 0 ? Array.Empty<string>() : roles.ToArray(),
