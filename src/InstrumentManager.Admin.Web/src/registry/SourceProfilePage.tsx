@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useSession } from '../auth/AuthProvider';
 import { hasAnyRole, type Role } from '../auth/session';
 import { formatDateTime } from '../format';
+import { PageHeader } from '../layout/PageHeader';
 import { ContentView } from './ContentView';
 import { VersionStatusLabels } from './labels';
 import { asSourceProfile } from './profile';
@@ -36,25 +37,26 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
   const canPropose = hasAnyRole(session, ['admin']);
 
   return (
-    <section>
-      <Link to="/sources">← Fontes</Link>
-      <h1>Fonte {sourceId}</h1>
+    <section className="page">
+      <Link to="/sources" className="back">← Fontes</Link>
+      <PageHeader title={`Fonte ${sourceId}`} subtitle="Toda mudança de perfil precisa da aprovação de outra pessoa.">
+        {canPropose && profile && !proposing && (
+          <button type="button" className="primary" onClick={() => setProposing(true)}>Propor mudança</button>
+        )}
+      </PageHeader>
       {command.error && <p role="alert" className="error">{command.error.message}</p>}
       {command.data && (
-        <p role="status">Versão {command.data.version} enviada para aprovação. Outra pessoa precisa aprovar.</p>
+        <p role="status" className="success">Versão {command.data.version} enviada para aprovação. Outra pessoa precisa aprovar.</p>
       )}
-      <div className="card">
+      <div className="card bar-green stack">
         <h2>{active ? `Perfil vigente (versão ${active.version})` : 'Nenhuma versão vigente'}</h2>
         {active && <ContentView version={active} />}
       </div>
-      {canPropose && profile && !proposing && (
-        <button type="button" className="primary" onClick={() => setProposing(true)}>Propor mudança</button>
-      )}
       {canPropose && active && !profile && (
         <p>Este perfil foi gravado num formato que a tela não edita. Proponha a mudança pela Admin.Api.</p>
       )}
       {proposing && pending.length > 0 && (
-        <p className="error">
+        <p className="notice">
           Já há versão aguardando aprovação ({pending.map(({ version }) => version).join(', ')}). Cada versão substitui o
           perfil inteiro, então a última aprovada desfaz a outra.
         </p>
@@ -92,7 +94,7 @@ interface VersionHistoryProps {
 
 function VersionHistory({ versions, canSubmit, busy, onSubmit }: VersionHistoryProps) {
   return (
-    <section className="card" aria-labelledby="versions-title">
+    <section className="card bar-navy stack" aria-labelledby="versions-title">
       <h2 id="versions-title">Versões</h2>
       <div className="table-scroll">
         <table>
@@ -109,7 +111,7 @@ function VersionHistory({ versions, canSubmit, busy, onSubmit }: VersionHistoryP
               <tr key={version.versionId}>
                 <td>{version.version}</td>
                 <td>
-                  {VersionStatusLabels[version.status]}
+                  <span className={`badge version-${version.status}`}>{VersionStatusLabels[version.status]}</span>
                   {version.effectiveFrom && <small>Vigência: {formatDateTime(version.effectiveFrom)}</small>}
                   {version.status === 'Draft' && canSubmit && (
                     <button type="button" disabled={busy} onClick={() => onSubmit(version.versionId)}>

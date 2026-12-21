@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatDateTime } from '../format';
+import { PageHeader } from '../layout/PageHeader';
 import { CategoryLabels, CriticalityLabels, SlaStageLabels, StatusLabels } from './labels';
 import { useIssues } from './queries';
 import { isPendingDecision, type Issue } from './types';
@@ -35,9 +36,11 @@ export function IssueQueuePage() {
     );
 
   return (
-    <section>
-      <h1>Fila de curadoria</h1>
-      <div className="filters" role="search" aria-label="Filtros da fila">
+    <section className="page">
+      <PageHeader title="Fila de curadoria" subtitle="Conflitos que o sistema não decide sozinho. O valor atual fica retido até a decisão.">
+        {issues && <span className="badge">{issues.length === 1 ? '1 issue' : `${issues.length} issues`}</span>}
+      </PageHeader>
+      <div className="panel filters" role="search" aria-label="Filtros da fila">
         <Filter label="Categoria" value={category} options={CategoryLabels} onChange={(value) => change('category', value)} />
         <Filter label="Criticidade" value={criticality} options={CriticalityLabels} onChange={(value) => change('criticality', value)} />
         <Filter
@@ -59,7 +62,7 @@ export function IssueQueuePage() {
       </div>
       {error && <p role="alert" className="error">{error.message}</p>}
       {isPending && <p>Carregando…</p>}
-      {issues?.length === 0 && <p>Nenhuma issue com estes filtros.</p>}
+      {issues?.length === 0 && <p className="empty">Nenhuma issue com estes filtros.</p>}
       {issues && issues.length > 0 && <IssueTable issues={issues} />}
     </section>
   );
@@ -97,7 +100,7 @@ function Filter({ label, value, options, onChange }: FilterProps) {
 
 function IssueTable({ issues }: { issues: Issue[] }) {
   return (
-    <div className="table-scroll card">
+    <div className="table-scroll card hoverable">
       <table>
         <thead>
           <tr>
@@ -120,7 +123,13 @@ function IssueTable({ issues }: { issues: Issue[] }) {
               </td>
               <td>{CategoryLabels[issue.category]}</td>
               <td>{issue.instrumentKind ?? '—'}</td>
-              <td>{issue.criticality ? CriticalityLabels[issue.criticality] : '—'}</td>
+              <td>
+                {issue.criticality ? (
+                  <span className={`badge criticality-${issue.criticality}`}>{CriticalityLabels[issue.criticality]}</span>
+                ) : (
+                  '—'
+                )}
+              </td>
               <td>
                 {issue.slaStage ? (
                   <span className={`badge stage-${issue.slaStage}`}>{SlaStageLabels[issue.slaStage]}</span>
@@ -128,7 +137,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
                   'Sem etapa'
                 )}
               </td>
-              <td>{StatusLabels[issue.status]}</td>
+              <td><span className={`badge status-${issue.status}`}>{StatusLabels[issue.status]}</span></td>
               <td>{issue.assignee ?? '—'}</td>
               <td>{formatDateTime(issue.openedAt)}</td>
             </tr>

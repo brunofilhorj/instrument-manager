@@ -39,37 +39,39 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
   };
 
   return (
-    <form className="card decision" onSubmit={submit}>
+    <form className="panel decision" onSubmit={submit}>
       <fieldset>
-        <legend>{isField ? 'Claims em disputa' : 'Instrumentos em disputa'}</legend>
-        {issue.claims.map((claim) => (
-          <label key={claim.claimId} className="option">
-            <input
-              type="radio"
-              name="choice"
-              value={claim.claimId}
-              checked={choice === claim.claimId}
-              onChange={() => setChoice(claim.claimId)}
-            />
-            <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
-          </label>
-        ))}
-        {isField && (
-          <label className="option">
-            <input
-              type="radio"
-              name="choice"
-              value={InformValue}
-              checked={choice === InformValue}
-              onChange={() => setChoice(InformValue)}
-            />
-            Informar outro valor
-          </label>
-        )}
+        <legend className="panel-title">{isField ? 'Claims em disputa' : 'Instrumentos em disputa'}</legend>
+        <div className="options">
+          {issue.claims.map((claim) => (
+            <label key={claim.claimId} className="option">
+              <input
+                type="radio"
+                name="choice"
+                value={claim.claimId}
+                checked={choice === claim.claimId}
+                onChange={() => setChoice(claim.claimId)}
+              />
+              <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
+            </label>
+          ))}
+          {isField && (
+            <label className="option free">
+              <input
+                type="radio"
+                name="choice"
+                value={InformValue}
+                checked={choice === InformValue}
+                onChange={() => setChoice(InformValue)}
+              />
+              <span>Informar outro valor</span>
+            </label>
+          )}
+        </div>
       </fieldset>
       {choice === InformValue && <ValueInput kind={kind} value={raw} onChange={setRaw} />}
       {isField && (
-        <label>
+        <label className="field field-short">
           Válida até (opcional)
           {/* O Master compara a validade em UTC; uma data passada encerraria a issue sem efeito. */}
           <input
@@ -80,8 +82,16 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
           />
         </label>
       )}
-      {error && <p role="alert" className="error">{error}</p>}
-      <button type="submit" className="primary" disabled={!choice || busy}>Decidir</button>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" className="primary" disabled={!choice || busy}>
+          Decidir
+        </button>
+      </div>
     </form>
   );
 }
@@ -89,7 +99,7 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
 function ValueInput({ kind, value, onChange }: { kind: ValueKind; value: string; onChange(value: string): void }) {
   if (kind === 'boolean')
     return (
-      <label>
+      <label className="field field-short">
         Valor
         <select value={value} onChange={(event) => onChange(event.target.value)}>
           <option value="">Escolha</option>
@@ -101,14 +111,14 @@ function ValueInput({ kind, value, onChange }: { kind: ValueKind; value: string;
 
   if (kind === 'json')
     return (
-      <label>
+      <label className="field">
         Valor em JSON
         <textarea rows={4} value={value} onChange={(event) => onChange(event.target.value)} />
       </label>
     );
 
   return (
-    <label>
+    <label className="field field-short">
       Valor
       <input
         type={kind === 'date' ? 'date' : 'text'}

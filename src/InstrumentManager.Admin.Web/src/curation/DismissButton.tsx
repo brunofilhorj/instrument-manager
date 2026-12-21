@@ -4,7 +4,12 @@ import { useState } from 'react';
 export function DismissButton({ busy, onDismiss }: { busy: boolean; onDismiss(): void }) {
   const [confirming, setConfirming] = useState(false);
   if (!confirming)
-    return <button type="button" onClick={() => setConfirming(true)}>Descartar</button>;
+    return (
+      <div className="actions">
+        <button type="button" onClick={() => setConfirming(true)}>Descartar</button>
+        <small>Encerra a issue sem escolher um valor.</small>
+      </div>
+    );
 
   return (
     <div className="card confirm" role="group" aria-label="Confirmar descarte">

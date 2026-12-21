@@ -6,14 +6,14 @@ import type { ShadowDivergence } from './types';
 export function ShadowReportView({ sourceId }: { sourceId: string }) {
   const { data, error, isPending } = useShadowReport(sourceId);
   return (
-    <section className="card" aria-labelledby="shadow-title">
+    <section className="card bar-orange stack" aria-labelledby="shadow-title">
       <h2 id="shadow-title">Relatório Shadow</h2>
       {isPending && <p>Carregando…</p>}
       {error && <p role="alert" className="error">{error.message}</p>}
       {data?.divergenceCount === 0 && <p>Nenhuma divergência registrada para esta fonte.</p>}
       {data && data.divergenceCount > 0 && (
         <>
-          <dl className="summary">
+          <dl className="facts">
             <div>
               <dt>Divergências</dt>
               <dd>{data.divergenceCount}</dd>

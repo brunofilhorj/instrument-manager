@@ -41,6 +41,8 @@ Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de
 
 Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita só alvos e modo, e cada versão substitui o perfil inteiro.
 
+O visual segue o [diagrama de fluxo de dados](../../docs/diagrams/fluxo-de-dados.html): mesma paleta, painéis e caixas, com tema claro e escuro conforme o sistema. As cores ficam em variáveis no início de `src/styles.css`. As fontes IBM Plex vão na imagem, porque a CSP só aceita recursos da própria origem.
+
 A cobertura do relatório Shadow vem do Quality, que só conhece os caminhos com evento de divergência. Os campos que a fonte não trouxe estão na métrica `master.shadow.coverage`.
 
 ## Configuração da imagem

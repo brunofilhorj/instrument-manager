@@ -25,29 +25,43 @@ export function LoginPage() {
 
   return (
     <main className="login card">
-      <h1>Instrument Manager</h1>
-      {gateway.mode === 'local' ? (
-        <>
-          <p>Ambiente local. Entre com um dos usuários de teste.</p>
-          <div className="login-users">
-            {LocalUsers.map((user) => (
-              <button
-                key={user}
-                type="button"
-                disabled={busy}
-                onClick={() => attempt(async () => signedIn(await gateway.signIn(user)))}
-              >
-                {user}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <button type="button" className="primary" disabled={busy} onClick={() => attempt(() => gateway.signIn(returnTo))}>
-          Entrar
-        </button>
-      )}
-      {error && <p role="alert" className="error">{error}</p>}
+      <div className="login-title">
+        <h1>Instrument Manager</h1>
+        <p>Curadoria, fontes e aprovações</p>
+      </div>
+      <div className="login-body">
+        {gateway.mode === 'local' ? (
+          <>
+            <p>Ambiente local. Entre com um dos usuários de teste.</p>
+            <div className="login-users">
+              {LocalUsers.map((user) => (
+                <button
+                  key={user}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => attempt(async () => signedIn(await gateway.signIn(user)))}
+                >
+                  {user}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => attempt(() => gateway.signIn(returnTo))}
+          >
+            Entrar
+          </button>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

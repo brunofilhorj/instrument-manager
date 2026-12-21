@@ -4,7 +4,7 @@ import type { SourceProfile } from './types';
 export function ProfileView({ profile }: { profile: SourceProfile }) {
   return (
     <>
-      <dl className="summary">
+      <dl className="facts">
         <div>
           <dt>Cria instrumentos</dt>
           <dd>{profile.canCreateInstruments ? 'Sim' : 'Não'}</dd>

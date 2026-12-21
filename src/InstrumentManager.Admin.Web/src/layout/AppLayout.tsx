@@ -10,15 +10,17 @@ export function AppLayout() {
   return (
     <>
       <header className="app-header">
-        <strong>Instrument Manager</strong>
-        <nav aria-label="Principal">
-          {Sections.filter((section) => hasAnyRole(session, section.roles)).map((section) => (
-            <NavLink key={section.path} to={section.path}>{section.label}</NavLink>
-          ))}
-        </nav>
-        <NotificationCenter />
-        <span title={session.roles.join(', ')}>{session.displayName}</span>
-        <button type="button" onClick={() => void signOut()}>Sair</button>
+        <div className="app-header-inner">
+          <span className="brand">Instrument Manager</span>
+          <nav aria-label="Principal">
+            {Sections.filter((section) => hasAnyRole(session, section.roles)).map((section) => (
+              <NavLink key={section.path} to={section.path}>{section.label}</NavLink>
+            ))}
+          </nav>
+          <NotificationCenter />
+          <span className="user" title={session.roles.join(', ')}>{session.displayName}</span>
+          <button type="button" onClick={() => void signOut()}>Sair</button>
+        </div>
       </header>
       <main className="content">
         <Outlet />

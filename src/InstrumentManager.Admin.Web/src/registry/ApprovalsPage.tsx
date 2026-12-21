@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSession } from '../auth/AuthProvider';
 import { hasAnyRole, type Session } from '../auth/session';
 import { formatDateTime } from '../format';
+import { PageHeader } from '../layout/PageHeader';
 import { ContentView } from './ContentView';
 import { KindLabels } from './labels';
 import { usePendingApprovals, useRegistryCommand, type PendingApproval } from './queries';
@@ -14,13 +15,13 @@ export function ApprovalsPage() {
   const { data, error, isPending } = usePendingApprovals();
   const command = useRegistryCommand();
   return (
-    <section>
-      <h1>Aprovações pendentes</h1>
+    <section className="page">
+      <PageHeader title="Aprovações pendentes" subtitle="Compare a proposta com o que está em vigor antes de decidir." />
       {error && <p role="alert" className="error">{error.message}</p>}
       {command.error && <p role="alert" className="error">{command.error.message}</p>}
-      {command.data && <p role="status">{describeReview(command.data)}</p>}
+      {command.data && <p role="status" className="success">{describeReview(command.data)}</p>}
       {isPending && <p>Carregando…</p>}
-      {data?.length === 0 && <p>Nenhuma mudança aguardando aprovação.</p>}
+      {data?.length === 0 && <p className="empty">Nenhuma mudança aguardando aprovação.</p>}
       {data?.map((pending) => (
         <PendingCard
           key={pending.proposed.versionId}
@@ -48,20 +49,21 @@ function PendingCard({ pending, busy, onReview }: { pending: PendingApproval; bu
   const { proposed, active, scheduled } = pending;
   const title = `${KindLabels[proposed.kind]}: ${proposed.key}, versão ${proposed.version}`;
   return (
-    <article className="card" aria-label={title}>
+    <article className="panel" aria-label={title}>
       <h2>{title}</h2>
       <p>
         {proposed.reason}
         <small> {proposed.author} · {formatDateTime(proposed.createdAt)}</small>
       </p>
       {proposed.effectiveFrom && <p>Vigência a partir de {formatDateTime(proposed.effectiveFrom)}.</p>}
-      <ScheduledNotice versions={scheduled} />
+      <ScheduledNotice versions={scheduled} proposed={proposed.version} />
       <div className="comparison">
-        <section aria-label="Vigente">
+        <section className="card bar-green" aria-label="Vigente">
           <h3>{active ? `Vigente (versão ${active.version})` : 'Nenhuma versão vigente'}</h3>
           {active && <ContentView version={active} />}
         </section>
-        <section aria-label="Proposta">
+        <span className="arrow" aria-hidden="true">→</span>
+        <section className="card bar-orange" aria-label="Proposta">
           <h3>Proposta</h3>
           <ContentView version={proposed} />
         </section>
@@ -84,9 +86,9 @@ function ReviewForm({ busy, onReview }: { busy: boolean; onReview: Review }) {
   const given = reason.trim();
   return (
     <div className="decision">
-      <label>
+      <label className="field">
         Motivo (obrigatório para rejeitar)
-        <textarea rows={2} cols={50} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
       <div className="actions">
         <button type="button" className="primary" disabled={busy} onClick={() => onReview('approve', given)}>Aprovar</button>

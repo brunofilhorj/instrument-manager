@@ -136,5 +136,5 @@ test('warns about pending and scheduled versions before proposing', async () => 
   await userEvent.click(await screen.findByRole('button', { name: 'Propor mudança' }));
 
   expect(screen.getByText(/Já há versão aguardando aprovação \(2\)/)).toBeInTheDocument();
-  expect(screen.getByText(/A versão 3 já está aprovada e passa a valer em 30\/06\/2099/)).toBeInTheDocument();
+  expect(screen.getByText(/A versão 3 já está aprovada e passa a valer em 30\/06\/2099.*a agendada será cancelada/)).toBeInTheDocument();
 });

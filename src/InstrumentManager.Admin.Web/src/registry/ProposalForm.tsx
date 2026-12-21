@@ -43,8 +43,8 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
   };
 
   return (
-    <form className="card decision" aria-label="Propor mudança" onSubmit={submit}>
-      <h2>Propor mudança</h2>
+    <form className="panel decision" aria-label="Propor mudança" onSubmit={submit}>
+      <h2 className="panel-title">Propor mudança</h2>
       <p>
         Se dois alvos cobrem o mesmo dado, vale o mais específico; no empate, o modo mais restritivo. O que nenhum alvo
         cobre fica Off.
@@ -58,10 +58,10 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
           onRemove={() => setDrafts((current) => current.filter(({ id }) => id !== draft.id))}
         />
       ))}
-      <button type="button" onClick={add}>Adicionar alvo</button>
-      <label>
+      <button type="button" className="add" onClick={add}>Adicionar alvo</button>
+      <label className="field">
         Motivo
-        <textarea rows={3} cols={50} required value={reason} onChange={(event) => setReason(event.target.value)} />
+        <textarea rows={3} required value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
       {missingKinds && <p className="error">Escolha ao menos uma classe em cada alvo.</p>}
       <div className="actions">
@@ -90,7 +90,7 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
   return (
     <fieldset className="target">
       <legend>Alvo {number}</legend>
-      <label>
+      <label className="field field-short">
         Modo
         <select value={draft.mode} onChange={(event) => onChange({ mode: event.target.value as SourceMode })}>
           {SourceModes.map((mode) => <option key={mode} value={mode}>{ModeDescriptions[mode]}</option>)}
@@ -109,7 +109,7 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
             </label>
           ))}
       </div>
-      <label>
+      <label className="field">
         Caminhos, separados por vírgula (vazio vale para o registro inteiro)
         <input value={draft.paths} onChange={(event) => onChange({ paths: event.target.value })} />
       </label>
