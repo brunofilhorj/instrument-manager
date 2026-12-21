@@ -24,6 +24,8 @@ public static class IdentitySchema
         [
             (IdentityMigrationV001.Version, "instrument_aliases", IdentityMigrationV001.Up),
             (IdentityMigrationV002.Version, IdentityMigrationV002.Name, IdentityMigrationV002.Up),
+            (IdentityMigrationV003.Version, IdentityMigrationV003.Name, IdentityMigrationV003.Up),
+            (IdentityMigrationV004.Version, IdentityMigrationV004.Name, IdentityMigrationV004.Up),
         ];
 
         foreach (var migration in migrations)

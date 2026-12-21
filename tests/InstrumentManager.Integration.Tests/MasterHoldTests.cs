@@ -33,6 +33,12 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
         Assert.Equal(nameof(InstrumentStatus.Pending), await StatusAsync(connection, instrumentId));
         Assert.Equal(0, await CountAsync(connection, "SELECT count(*) FROM outbox WHERE subject = @subject AND type = @type", instrumentId, EventTypes.InstrumentCreated));
         Assert.Equal(1, await CountAsync(connection, "SELECT count(*) FROM outbox WHERE subject = @subject AND type = @type", instrumentId, EventTypes.DqConflictDetected));
+        var conflict = await ConflictAsync(connection, instrumentId);
+        Assert.Equal(DqCategory.Field, conflict.Category);
+        Assert.Equal(Criticality.Critical, conflict.Criticality);
+        Assert.Equal(nameof(InstrumentKind.Equity), conflict.InstrumentKind);
+        Assert.Equal("identifiers.ISIN", conflict.Path);
+        Assert.Equal(2, await SchemaVersionAsync(connection, instrumentId, EventTypes.DqConflictDetected));
         Assert.Equal(0, await CountAsync(connection, "SELECT count(*) FROM resolved_field WHERE instrument_id = @instrument_id", instrumentId, null));
     }
 
@@ -162,6 +168,36 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
         if (type is not null)
             command.Parameters.AddWithValue("type", type);
         return Convert.ToInt32(await command.ExecuteScalarAsync());
+    }
+
+    private static async Task<DqConflictDetected> ConflictAsync(NpgsqlConnection connection, Guid instrumentId)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT payload::text
+            FROM outbox
+            WHERE subject = @subject AND type = @type
+            """,
+            connection);
+        command.Parameters.AddWithValue("subject", instrumentId.ToString());
+        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
+        var payload = (string)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException("Conflito ausente."));
+        return JsonSerializer.Deserialize<DqConflictDetected>(payload)
+            ?? throw new InvalidOperationException("Payload de conflito vazio.");
+    }
+
+    private static async Task<int> SchemaVersionAsync(NpgsqlConnection connection, Guid instrumentId, string type)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT schema_version
+            FROM outbox
+            WHERE subject = @subject AND type = @type
+            """,
+            connection);
+        command.Parameters.AddWithValue("subject", instrumentId.ToString());
+        command.Parameters.AddWithValue("type", type);
+        return (int)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException("Conflito ausente."));
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

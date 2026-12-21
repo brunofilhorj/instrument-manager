@@ -330,7 +330,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 5 — Qualidade e curadoria
 
-- [ ] T-20 — Contratos `dq.*` estendidos e conflito de identidade
+- [x] T-20 — Contratos `dq.*` estendidos e conflito de identidade
 
 **Objetivo:** Eventos de qualidade carregam o que a curadoria precisa.
 
@@ -346,7 +346,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-21 — Quality: issues e API de curadoria
+- [x] T-21 — Quality: issues e API de curadoria
 
 **Objetivo:** Conflito vira issue com ciclo de vida.
 
@@ -365,7 +365,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-22 — Master aplica a decisão de campo
+- [x] T-22 — Master aplica a decisão de campo
 
 **Objetivo:** A decisão da curadoria chega ao cadastro.
 
@@ -381,7 +381,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-23 — Normalizer aplica a decisão de identidade
+- [x] T-23 — Normalizer aplica a decisão de identidade
 
 **Objetivo:** Conflito de identidade resolvido sem mescla automática.
 
@@ -396,7 +396,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-24 — SLA, escalonamento e frescor por fonte
+- [x] T-24 — SLA, escalonamento e frescor por fonte
 
 **Objetivo:** Issue parada e fonte atrasada viram alerta.
 

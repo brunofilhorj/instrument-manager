@@ -23,6 +23,7 @@ public static class AvroValues
             ArraySchema array => ((IEnumerable)value).Cast<object?>().Select(item => ToAvro(item, array.ItemSchema)).ToArray(),
             EnumSchema symbols => new GenericEnum(symbols, value.ToString()),
             LogicalSchema logical => ToLogical(value, logical),
+            PrimitiveSchema { Tag: Schema.Type.String } when value is Enum => value.ToString(),
             _ => value is JsonElement json ? json.GetRawText() : value,
         };
 
@@ -38,6 +39,7 @@ public static class AvroValues
             GenericEnum symbol => Enum.Parse(type, symbol.Value),
             Array items => FromArray(items, ElementTypeOf(type)),
             string json when type == typeof(JsonElement) => ParseJson(json),
+            string symbol when type.IsEnum => Enum.Parse(type, symbol),
             DateTime instant when type == typeof(DateTimeOffset) =>
                 new DateTimeOffset(DateTime.SpecifyKind(instant, DateTimeKind.Utc)),
             DateTime day when type == typeof(DateOnly) => DateOnly.FromDateTime(day),

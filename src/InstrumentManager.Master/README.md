@@ -2,7 +2,7 @@
 
 Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state. Claims Shadow são comparadas sem mudar o cadastro e podem publicar `dq.shadow-divergence-detected` em `im.dq.v1`.
 
-Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
+Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. Com o Kafka ligado, consome também `dq.resolved` de campo: grava o claim da curadoria e, se o instrumento estava Pending, publica `instrument.created` e `instrument.state`. Um job devolve ao cálculo o override cuja validade venceu. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
 
 ## Quando usar
 

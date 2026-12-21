@@ -83,6 +83,37 @@ public sealed class AvroRoundTripTests
         Assert.Equal("Active", Assert.Single(back.Data.Claims).Mode);
     }
 
+    [Fact]
+    public void Conflict_written_before_optional_fields_defaults_category_to_field()
+    {
+        var versions = SchemaFiles.VersionsOf(EventTypes.DqConflictDetected);
+        var writerSchema = Schema.Parse(versions[0].Json);
+        var readerSchema = Schema.Parse(versions[^1].Json);
+
+        var envelope = new EventEnvelope<DqConflictDetected>(
+            "evt-old",
+            EventTypes.DqConflictDetected,
+            1,
+            "instr-1",
+            DateTimeOffset.UnixEpoch,
+            null,
+            null,
+            new DqConflictDetected("instr-1", "name", [], "divergência"));
+        var written = (GenericRecord)AvroValues.ToAvro(envelope, writerSchema)!;
+
+        using var stream = new MemoryStream();
+        new GenericDatumWriter<object>(writerSchema).Write(written, new BinaryEncoder(stream));
+        stream.Position = 0;
+        var read = (GenericRecord)new GenericDatumReader<object>(writerSchema, readerSchema)
+            .Read(null!, new BinaryDecoder(stream));
+        var back = AvroEnvelope.FromRecord<DqConflictDetected>(read);
+
+        Assert.Equal(DqCategory.Field, back.Data.Category);
+        Assert.Null(back.Data.Criticality);
+        Assert.Null(back.Data.InstrumentKind);
+        Assert.Equal("divergência", back.Data.Reason);
+    }
+
     public static EventEnvelope<TData> RoundTrip<TData>(EventEnvelope<TData> envelope)
     {
         var topicSchema = TopicSchemaOf(envelope.Type);

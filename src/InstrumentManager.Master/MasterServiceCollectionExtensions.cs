@@ -14,6 +14,8 @@ public static class MasterServiceCollectionExtensions
 {
     public const string CandidateConsumerGroup = "im.master.candidate";
 
+    public const string DqConsumerGroup = "im.master.dq";
+
     /// <summary>Seção do Registry no Master. Sem <c>BaseAddress</c>, valem os padrões do código, como na Fase 0.</summary>
     public const string RegistrySection = "Master:Registry";
 
@@ -41,6 +43,7 @@ public static class MasterServiceCollectionExtensions
         AddCandidateTransport(services, configuration);
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<CandidateInboxRetentionWorker>();
+        services.AddHostedService<CuratorshipExpiryWorker>();
         AddFieldPolicyRecalculation(services);
         return services;
     }
@@ -106,6 +109,11 @@ public static class MasterServiceCollectionExtensions
             Topic = Topics.InstrumentCandidate,
             GroupId = CandidateConsumerGroup,
         });
+        services.AddKafkaConsumer<object, DqResolvedHandler>(new KafkaConsumerOptions
+        {
+            Topic = Topics.Dq,
+            GroupId = DqConsumerGroup,
+        });
     }
 
     private static MasterCandidateTransport CandidateTransportOf(IConfiguration configuration)
@@ -134,5 +142,22 @@ public static class MasterServiceCollectionExtensions
 
         services.AddKafkaMessaging(MasterKafka(configuration));
         services.AddSingleton<IOutboxPublisher, KafkaOutboxPublisher>();
+        AddDqConsumer(services, configuration);
+    }
+
+    /// <summary>
+    /// Com o Kafka ligado, o Master consome <c>dq.resolved</c> no <c>im.dq.v1</c>.
+    /// O transporte de candidate já registra o mesmo consumidor quando o Kafka está em uso.
+    /// </summary>
+    private static void AddDqConsumer(IServiceCollection services, IConfiguration configuration)
+    {
+        if (CandidateTransportOf(configuration) == MasterCandidateTransport.Kafka)
+            return;
+
+        services.AddKafkaConsumer<object, DqResolvedHandler>(new KafkaConsumerOptions
+        {
+            Topic = Topics.Dq,
+            GroupId = DqConsumerGroup,
+        });
     }
 }

@@ -1,7 +1,9 @@
+using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Normalizer.Outbox;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
@@ -14,6 +16,8 @@ public static class NormalizerServiceCollectionExtensions
 {
     /// <summary>Seção do Registry no Normalizer. Sem <c>BaseAddress</c>, vale o perfil do código, como na Fase 0.</summary>
     public const string RegistrySection = "Normalizer:Registry";
+
+    public const string DqConsumerGroup = "im.normalizer.dq";
 
     public static IServiceCollection AddNormalizer(this IServiceCollection services, IConfiguration configuration)
     {
@@ -48,12 +52,16 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<NelogicaMapper>();
         services.AddSingleton<IdentityResolver>();
+        services.AddSingleton<IdentityDecisionApplier>();
+        services.AddSingleton<DqResolvedHandler>();
         services.AddSingleton<CandidateChannel>();
         AddCandidatePublisher(services, configuration);
         services.AddSingleton<NormalizerInbox>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
+        AddIdentityOutbox(services, configuration);
         services.AddHostedService<NormalizerDatabaseInitializer>();
+        services.AddHostedService<IdentityOutboxWorker>();
         services.AddHostedService<NormalizerWorker>();
         return services;
     }
@@ -88,6 +96,20 @@ public static class NormalizerServiceCollectionExtensions
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>
         KafkaOptions.From(configuration.GetSection("Normalizer:Kafka"));
 
+    /// <summary>
+    /// Conflito de identidade sai pela <c>normalizer_outbox</c>. Com o candidate no Kafka, o dreno publica
+    /// no <c>im.dq.v1</c>; sem Kafka, vai para o log.
+    /// </summary>
+    private static void AddIdentityOutbox(IServiceCollection services, IConfiguration configuration)
+    {
+        if (TransportOf(configuration) == CandidateTransport.Kafka)
+            services.AddSingleton<IIdentityOutboxPublisher, KafkaIdentityOutboxPublisher>();
+        else
+            services.AddSingleton<IIdentityOutboxPublisher, LoggingIdentityOutboxPublisher>();
+
+        services.AddSingleton<IdentityOutboxDispatcher>();
+    }
+
     private static void AddCandidatePublisher(IServiceCollection services, IConfiguration configuration)
     {
         switch (TransportOf(configuration))
@@ -98,6 +120,11 @@ public static class NormalizerServiceCollectionExtensions
             case CandidateTransport.Kafka:
                 services.AddKafkaMessaging(NormalizerKafka(configuration));
                 services.AddSingleton<ICandidatePublisher, KafkaCandidatePublisher>();
+                services.AddKafkaConsumer<object, DqResolvedHandler>(new KafkaConsumerOptions
+                {
+                    Topic = Topics.Dq,
+                    GroupId = DqConsumerGroup,
+                });
                 break;
             default:
                 services.AddSingleton<ICandidatePublisher, CandidateInboxPublisher>();

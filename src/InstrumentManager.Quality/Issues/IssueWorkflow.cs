@@ -1,0 +1,154 @@
+using System.Text.Json;
+using InstrumentManager.Contracts;
+
+namespace InstrumentManager.Quality.Issues;
+
+/// <summary>Regras do ciclo Open → Assigned → Resolved ou Dismissed, sem I/O.</summary>
+public static class IssueWorkflow
+{
+    public static IssueError? Assign(IssueStatus status, string? actor, string? assignee)
+    {
+        if (string.IsNullOrWhiteSpace(actor))
+            return IssueError.MissingField(nameof(actor));
+        if (string.IsNullOrWhiteSpace(assignee))
+            return IssueError.MissingField(nameof(assignee));
+
+        return status is IssueStatus.Open or IssueStatus.Assigned
+            ? null
+            : IssueError.InvalidTransition(status, IssueStatus.Assigned);
+    }
+
+    public static IssueWorkflowResult Decide(Issue issue, CurationChoice choice)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        ArgumentNullException.ThrowIfNull(choice);
+
+        if (string.IsNullOrWhiteSpace(choice.Actor))
+            return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.Actor)));
+        if (issue.Status is not (IssueStatus.Open or IssueStatus.Assigned))
+            return IssueWorkflowResult.Fail(IssueError.InvalidTransition(issue.Status, IssueStatus.Resolved));
+
+        return issue.Category switch
+        {
+            DqCategory.Field => FieldDecision(issue, choice),
+            DqCategory.Identity => IdentityDecision(issue, choice),
+            _ => IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                $"Categoria {issue.Category} não se resolve escolhendo claim ou valor.")),
+        };
+    }
+
+    /// <summary>
+    /// Descartar encerra a issue. Só o conflito de identidade publica <c>dq.resolved</c>:
+    /// o Normalizer precisa saber que a quarentena foi dispensada, sem instrumento alvo.
+    /// </summary>
+    public static IssueWorkflowResult Dismiss(Issue issue, string? actor)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        if (string.IsNullOrWhiteSpace(actor))
+            return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(actor)));
+        if (issue.Status is not (IssueStatus.Open or IssueStatus.Assigned))
+            return IssueWorkflowResult.Fail(IssueError.InvalidTransition(issue.Status, IssueStatus.Dismissed));
+
+        return IssueWorkflowResult.Ok(new CurationOutcome(
+            IssueStatus.Dismissed,
+            IssueDecisions.Dismiss,
+            WinningClaimId: "",
+            Value: null,
+            ValidTo: null,
+            TargetInstrumentId: null,
+            Publish: issue.Category == DqCategory.Identity));
+    }
+
+    private static IssueWorkflowResult FieldDecision(Issue issue, CurationChoice choice)
+    {
+        if (choice.TargetInstrumentId is not null)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                "Conflito de campo não escolhe instrumento."));
+
+        var claimId = BlankToNull(choice.ClaimId);
+        var value = CopyValue(choice.Value);
+        if (claimId is not null && value is not null)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                "Escolha um claim ou informe um valor."));
+        if (claimId is null && value is null)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                "Escolha um claim ou informe um valor."));
+
+        if (claimId is not null && !HasClaim(issue, claimId))
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                $"Claim '{claimId}' não está no conflito."));
+
+        return IssueWorkflowResult.Ok(new CurationOutcome(
+            IssueStatus.Resolved,
+            claimId is null ? IssueDecisions.InformValue : IssueDecisions.ChooseClaim,
+            claimId ?? "",
+            value,
+            choice.ValidTo,
+            TargetInstrumentId: null,
+            Publish: true));
+    }
+
+    private static IssueWorkflowResult IdentityDecision(Issue issue, CurationChoice choice)
+    {
+        if (BlankToNull(choice.ClaimId) is not null || CopyValue(choice.Value) is not null || choice.ValidTo is not null)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                "Conflito de identidade escolhe o instrumento alvo."));
+
+        var target = BlankToNull(choice.TargetInstrumentId);
+        if (target is null)
+            return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.TargetInstrumentId)));
+        if (!HasClaim(issue, target))
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                $"Instrumento '{target}' não está no conflito."));
+
+        return IssueWorkflowResult.Ok(new CurationOutcome(
+            IssueStatus.Resolved,
+            IssueDecisions.AssignInstrument,
+            WinningClaimId: "",
+            Value: null,
+            ValidTo: null,
+            target,
+            Publish: true));
+    }
+
+    private static bool HasClaim(Issue issue, string claimId) =>
+        issue.Claims.Any(claim => claim.ClaimId == claimId);
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static JsonElement? CopyValue(JsonElement? value)
+    {
+        if (value is not { } element)
+            return null;
+        if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return null;
+
+        return element.Clone();
+    }
+}
+
+public sealed record CurationChoice(
+    string? Actor,
+    string? ClaimId,
+    JsonElement? Value,
+    DateOnly? ValidTo,
+    string? TargetInstrumentId);
+
+public sealed record CurationOutcome(
+    IssueStatus Status,
+    string Decision,
+    string WinningClaimId,
+    JsonElement? Value,
+    DateOnly? ValidTo,
+    string? TargetInstrumentId,
+    bool Publish);
+
+public sealed record IssueWorkflowResult(CurationOutcome? Outcome, IssueError? Error)
+{
+    public bool IsSuccess => Error is null;
+
+    public static IssueWorkflowResult Ok(CurationOutcome outcome) => new(outcome, null);
+
+    public static IssueWorkflowResult Fail(IssueError error) => new(null, error);
+}

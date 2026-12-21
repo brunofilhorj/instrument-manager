@@ -1,0 +1,73 @@
+using System.Text.Json;
+using InstrumentManager.Contracts;
+using Npgsql;
+
+namespace InstrumentManager.Normalizer.Outbox;
+
+internal static class IdentityOutboxSql
+{
+    public const int BatchSize = 100;
+
+    public static async Task<IReadOnlyList<IdentityOutboxMessage>> LockPendingAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT event_id, type, schema_version, subject, occurred_at, correlation_id, causation_id, payload::text
+            FROM normalizer_outbox
+            WHERE published_at IS NULL
+            ORDER BY occurred_at, event_id
+            LIMIT {BatchSize}
+            FOR UPDATE SKIP LOCKED
+            """,
+            connection,
+            transaction);
+
+        var pending = new List<IdentityOutboxMessage>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            pending.Add(Read(reader));
+
+        return pending;
+    }
+
+    public static async Task MarkPublishedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        IReadOnlyList<IdentityOutboxMessage> published,
+        DateTimeOffset publishedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "UPDATE normalizer_outbox SET published_at = @publishedAt WHERE event_id = ANY(@eventIds)",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("publishedAt", publishedAt);
+        command.Parameters.AddWithValue("eventIds", published.Select(message => message.EventId).ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public static string TopicFor(string type) => type switch
+    {
+        EventTypes.DqConflictDetected => Topics.Dq,
+        _ => throw new InvalidOperationException($"Tipo '{type}' não sai pela outbox do Normalizer."),
+    };
+
+    private static IdentityOutboxMessage Read(NpgsqlDataReader reader)
+    {
+        using var payload = JsonDocument.Parse(reader.GetString(7));
+        var type = reader.GetString(1);
+        return new IdentityOutboxMessage(
+            reader.GetString(0),
+            type,
+            reader.GetInt32(2),
+            reader.GetString(3),
+            reader.GetFieldValue<DateTimeOffset>(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.IsDBNull(6) ? null : reader.GetString(6),
+            TopicFor(type),
+            payload.RootElement.Clone());
+    }
+}

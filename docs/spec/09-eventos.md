@@ -17,9 +17,9 @@
 | `raw.received` | Connectors | im.raw.received.v1; SourceId:BatchId | Landing | Envelope bruto, formato, hash |
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
 | `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`; ausente = `Field`), `Criticality`, `InstrumentKind` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
-| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor, quem decidiu |
+| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId` |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, RelatedProducts, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
@@ -36,6 +36,18 @@
 | `related-product.received` | Normalizer | im.related-products.received.v1 (interno); System:ProductId | RelatedProducts | Evento ou snapshot com as pernas já resolvidas |
 | `source.registered`, `policy.changed` | Admin.Api | im.admin.v1 (compactado); SourceId (perfil de fonte) ou `<Kind>/<Key>` (política) | Connectors, Master, hosts com Registry.Client | Configuração ativada completa e número da versão; `policy.changed` de `FieldPolicySet` dispara recálculo |
 | `RelatedProductEvent`, `RelatedProductSnapshot` | Sistemas de origem (entram por qualquer IInstrumentSource) | im.related-products.inbound.v1 (Avro) ou outro transporte com mapeador; System:ProductId | RelatedProducts | Veja o contrato de entrada abaixo |
+
+### Campos de `dq.conflict-detected` e `dq.resolved`
+
+Os dois eventos ganharam campos opcionais no schema `v2` (união com `null` e default `null`). Quem já gravou a `v1` continua legível.
+
+O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
+
+Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims` lista os instrumentos em disputa — `claimId` e o valor JSON são o `instrument_id`, `sourceId` é a fonte. A chave é o primeiro instrumento dessa lista. Quarentena sem instrumento (mapeamento que não chegou a uma linha) usa o id da quarentena como chave. `InstrumentKind` vem do pedido de resolução quando ele existe.
+
+`Value` em `dq.resolved` é o JSON informado pelo curador quando não escolhe um claim; nesse caso `WinningClaimId` vai vazio. `ValidTo` é a data de calendário em que o override expira. `TargetInstrumentId` é o instrumento escolhido numa decisão de identidade.
+
+A quarentena grava o evento na `normalizer_outbox`, na mesma transação da linha de quarentena. Os hosts compartilham o banco, mas não a tabela `outbox` do Master: a migração dele cria essa tabela sem `IF NOT EXISTS`. O Normalizer drena a própria outbox para o `im.dq.v1`. Sem Kafka (candidate fora do Kafka), o dreno vai para o log.
 
 ## Contratos em C#
 

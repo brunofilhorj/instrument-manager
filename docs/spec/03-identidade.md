@@ -22,7 +22,7 @@ Todo instrumento tem um identificador próprio (UUID v7, ordenado no tempo, com 
 5. **Quem pode acrescentar aliases.** Fontes autorizadas por tipo (`CanAddAliases`) acrescentam códigos a um instrumento já resolvido. Se o Pricing mandar o ISIN e o código interno, o código interno vira alias. Trocar ou remover um alias existente (ex.: mudança de ISIN) é campo ultracrítico: Held.
 6. **Proveniência.** A tabela de aliases é a projeção resolvida. Cada fonte continua gravando claims de identificador, o que preserva quem afirmou o quê e a regra de origem independente (UpstreamOrigin).
 7. **Hash sintético só como último recurso.** As entradas são normalizadas (CNPJ com 14 dígitos, decimais com escala fixa, datas sem fuso). Dois CDBs distintos com termos idênticos colidem, e uma correção de termo muda o hash. Por isso ele é alias de baixa confiança, o VENDOR_ID continua sendo a identidade dentro da fonte, e colisão ou mudança vai para a curadoria. O CDB do Inoa já tem código CETIP, então o hash cobre só os casos sem código.
-8. **Conflito vira quarentena.** Dois identificadores que apontam para instrumentos diferentes vão para a fila de curadoria, o mesmo fluxo de Pending e Held. Nada é mesclado nem sobrescrito sozinho.
+8. **Conflito vira quarentena.** Dois identificadores que apontam para instrumentos diferentes vão para a fila de curadoria, o mesmo fluxo de Pending e Held. Nada é mesclado nem sobrescrito sozinho. A quarentena emite `dq.conflict-detected` com categoria `Identity` (ver `09-eventos.md`).
 
 ## Pipeline de resolução
 

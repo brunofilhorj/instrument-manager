@@ -19,7 +19,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), cancellationToken);
+        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), null, [], cancellationToken);
     }
 
     public async Task<IdentityDecision> ResolveAsync(
@@ -53,12 +53,14 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                     resolution.Reason!,
                     resolution.InstrumentIds,
                     time.GetUtcNow(),
+                    request.Kind,
+                    identifiers,
                     cancellationToken);
                 return new IdentityDecision.Quarantined(quarantineId, resolution.Reason!, resolution.InstrumentIds);
             }
 
             if (resolution.IsMatch)
-                return await LinkAsync(source, identifiers, resolution.InstrumentId!.Value, cancellationToken);
+                return await LinkAsync(source, request.Kind, identifiers, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
             {
@@ -83,6 +85,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
     private async Task<IdentityDecision> LinkAsync(
         SourceCapabilities source,
+        InstrumentKind kind,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         Guid instrumentId,
         CancellationToken cancellationToken)
@@ -105,6 +108,8 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 reason,
                 [instrumentId],
                 time.GetUtcNow(),
+                kind,
+                identifiers,
                 cancellationToken);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
         }

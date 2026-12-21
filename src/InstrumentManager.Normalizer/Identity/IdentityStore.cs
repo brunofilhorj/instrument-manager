@@ -1,4 +1,6 @@
 using System.Text.Json;
+using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
 using Npgsql;
 using NpgsqlTypes;
@@ -137,26 +139,112 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         DateTimeOffset recordedAt,
+        InstrumentKind? kind,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
     {
         var quarantineId = Guid.CreateVersion7();
+        var parties = instrumentIds.Distinct().ToArray();
+        var (subject, conflict) = IdentityConflict.Create(quarantineId, source, reason, parties, kind);
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            INSERT INTO quarantine (quarantine_id, source_system, reason, instrument_ids, recorded_at)
-            VALUES (@quarantine_id, @source_system, @reason, @instrument_ids, @recorded_at)
-            """,
-            connection);
-        command.Parameters.AddWithValue("quarantine_id", quarantineId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
-        command.Parameters.AddWithValue("reason", reason);
-        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
-        {
-            Value = instrumentIds.Distinct().ToArray(),
-        });
-        command.Parameters.AddWithValue("recorded_at", recordedAt);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await InsertQuarantineAsync(
+            connection,
+            transaction,
+            quarantineId,
+            source,
+            reason,
+            parties,
+            recordedAt,
+            identifiers,
+            cancellationToken);
+        await InsertConflictAsync(connection, transaction, subject, conflict, recordedAt, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return quarantineId;
+    }
+
+    /// <summary>
+    /// Aplica <c>dq.resolved</c> de identidade: reatribui os aliases da quarentena ou só encerra o item.
+    /// Categoria que não é Identity não mexe nos aliases. A reentrega do mesmo <c>EventId</c> não aplica de novo.
+    /// </summary>
+    public async Task<IReadOnlyList<NormalizedIdentifier>> ApplyResolvedAsync(
+        EventEnvelope<DqResolved> envelope,
+        DateTimeOffset appliedAt,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        var resolved = envelope.Data;
+        ArgumentNullException.ThrowIfNull(resolved);
+        var eventId = Required(envelope.EventId, nameof(envelope.EventId));
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await TryBeginResolvedAsync(connection, transaction, eventId, appliedAt, cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return [];
+        }
+
+        if ((resolved.Category ?? DqCategory.Field) != DqCategory.Identity)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return [];
+        }
+
+        _ = Required(resolved.IssueId, nameof(resolved.IssueId));
+        var quarantine = await LockOpenQuarantineAsync(connection, transaction, resolved.InstrumentId, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Quarentena aberta não encontrada para o instrumento '{resolved.InstrumentId}'.");
+
+        IReadOnlyList<NormalizedIdentifier> touched = [];
+        if (IsAssign(resolved.Decision))
+        {
+            var target = ParseTarget(resolved.TargetInstrumentId);
+            if (quarantine.InstrumentIds.Length > 0 && !quarantine.InstrumentIds.Contains(target))
+            {
+                throw new InvalidOperationException(
+                    $"Instrumento '{target}' não está na quarentena '{quarantine.QuarantineId}'.");
+            }
+
+            var asOf = DateOnly.FromDateTime(appliedAt.UtcDateTime);
+            await AssignAliasesAsync(
+                connection,
+                transaction,
+                target,
+                quarantine.SourceSystem,
+                quarantine.Identifiers,
+                asOf,
+                cancellationToken);
+            touched = quarantine.Identifiers;
+            await MarkResolvedAsync(
+                connection,
+                transaction,
+                quarantine.QuarantineId,
+                resolved,
+                target,
+                appliedAt,
+                cancellationToken);
+        }
+        else if (IsDismiss(resolved.Decision))
+        {
+            await MarkResolvedAsync(
+                connection,
+                transaction,
+                quarantine.QuarantineId,
+                resolved,
+                targetInstrumentId: null,
+                appliedAt,
+                cancellationToken);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Decisão '{resolved.Decision}' não se aplica a conflito de identidade.");
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return touched;
     }
 
     public async Task<Guid> PendAsync(
@@ -187,6 +275,301 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("recorded_at", recordedAt);
         await command.ExecuteNonQueryAsync(cancellationToken);
         return pendingId;
+    }
+
+    private static async Task InsertQuarantineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid quarantineId,
+        SourceCapabilities source,
+        string reason,
+        Guid[] instrumentIds,
+        DateTimeOffset recordedAt,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO quarantine (
+                quarantine_id, source_system, reason, instrument_ids, recorded_at, identifiers)
+            VALUES (
+                @quarantine_id, @source_system, @reason, @instrument_ids, @recorded_at, @identifiers)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("quarantine_id", quarantineId);
+        command.Parameters.AddWithValue("source_system", source.SourceSystem);
+        command.Parameters.AddWithValue("reason", reason);
+        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+        {
+            Value = instrumentIds,
+        });
+        command.Parameters.AddWithValue("recorded_at", recordedAt);
+        command.Parameters.Add(new NpgsqlParameter("identifiers", NpgsqlDbType.Jsonb)
+        {
+            Value = SerializeIdentifiers(identifiers),
+        });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<bool> TryBeginResolvedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string eventId,
+        DateTimeOffset appliedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO normalizer_applied_dq_resolved (event_id, applied_at)
+            VALUES (@event_id, @applied_at)
+            ON CONFLICT (event_id) DO NOTHING
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("event_id", eventId);
+        command.Parameters.AddWithValue("applied_at", appliedAt);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    private static async Task<OpenQuarantine?> LockOpenQuarantineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string instrumentId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(instrumentId, out var key))
+            throw new InvalidOperationException($"InstrumentId '{instrumentId}' não é um UUID.");
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT quarantine_id, source_system, instrument_ids, identifiers::text
+            FROM quarantine
+            WHERE resolved_at IS NULL
+              AND (quarantine_id = @key OR @key = ANY (instrument_ids))
+            ORDER BY recorded_at DESC
+            LIMIT 1
+            FOR UPDATE
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("key", key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return null;
+
+        return new OpenQuarantine(
+            reader.GetGuid(0),
+            reader.GetString(1),
+            reader.GetFieldValue<Guid[]>(2),
+            DeserializeIdentifiers(reader.GetString(3)));
+    }
+
+    private static async Task AssignAliasesAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid targetInstrumentId,
+        string sourceSystem,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
+        DateOnly asOf,
+        CancellationToken cancellationToken)
+    {
+        foreach (var identifier in Distinct(identifiers))
+        {
+            var owners = await CurrentOwnersAsync(
+                connection, transaction, identifier, sourceSystem, cancellationToken);
+            if (owners.Any(owner => owner.InstrumentId == targetInstrumentId))
+                continue;
+
+            if (IdentifierTypes.Scope(identifier.Type) != IdentifierScope.Paper)
+            {
+                foreach (var owner in owners)
+                    await CloseAliasAsync(connection, transaction, owner.AliasId, asOf, cancellationToken);
+            }
+
+            await InsertAliasAsync(
+                connection,
+                transaction,
+                targetInstrumentId,
+                identifier with { ValidFrom = asOf, ValidTo = null },
+                sourceSystem,
+                cancellationToken);
+        }
+    }
+
+    private static async Task<IReadOnlyList<AliasOwner>> CurrentOwnersAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        NormalizedIdentifier identifier,
+        string sourceSystem,
+        CancellationToken cancellationToken)
+    {
+        var scoped = IdentifierTypes.Scope(identifier.Type) == IdentifierScope.Source;
+        await using var command = new NpgsqlCommand(
+            scoped
+                ? """
+                  SELECT alias_id, instrument_id
+                  FROM instrument_aliases
+                  WHERE id_type = @id_type AND id_value = @id_value
+                    AND source_system = @source_system AND valid_to IS NULL
+                  """
+                : """
+                  SELECT alias_id, instrument_id
+                  FROM instrument_aliases
+                  WHERE id_type = @id_type AND id_value = @id_value AND valid_to IS NULL
+                  """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("id_type", identifier.Type.ToString());
+        command.Parameters.AddWithValue("id_value", identifier.Value);
+        if (scoped)
+            command.Parameters.AddWithValue("source_system", sourceSystem);
+
+        var owners = new List<AliasOwner>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            owners.Add(new AliasOwner(reader.GetGuid(0), reader.GetGuid(1)));
+
+        return owners;
+    }
+
+    private static async Task CloseAliasAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid aliasId,
+        DateOnly validTo,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE instrument_aliases
+            SET valid_to = @valid_to
+            WHERE alias_id = @alias_id AND valid_to IS NULL
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("alias_id", aliasId);
+        command.Parameters.Add(new NpgsqlParameter("valid_to", NpgsqlDbType.Date) { Value = validTo });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task MarkResolvedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid quarantineId,
+        DqResolved resolved,
+        Guid? targetInstrumentId,
+        DateTimeOffset resolvedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE quarantine
+            SET resolved_at = @resolved_at,
+                issue_id = @issue_id,
+                decision = @decision,
+                target_instrument_id = @target_instrument_id
+            WHERE quarantine_id = @quarantine_id AND resolved_at IS NULL
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("quarantine_id", quarantineId);
+        command.Parameters.AddWithValue("resolved_at", resolvedAt);
+        command.Parameters.AddWithValue("issue_id", (object?)BlankToNull(resolved.IssueId) ?? DBNull.Value);
+        command.Parameters.AddWithValue("decision", resolved.Decision);
+        command.Parameters.AddWithValue("target_instrument_id", (object?)targetInstrumentId ?? DBNull.Value);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException($"Quarentena '{quarantineId}' já estava resolvida.");
+    }
+
+    private static bool IsAssign(string decision) =>
+        string.Equals(decision, "AssignInstrument", StringComparison.Ordinal);
+
+    private static bool IsDismiss(string decision) =>
+        string.Equals(decision, "Dismiss", StringComparison.Ordinal);
+
+    private static Guid ParseTarget(string? targetInstrumentId)
+    {
+        if (string.IsNullOrWhiteSpace(targetInstrumentId) || !Guid.TryParse(targetInstrumentId, out var target))
+            throw new InvalidOperationException("dq.resolved de identidade precisa do TargetInstrumentId.");
+
+        return target;
+    }
+
+    private static string Required(string? value, string name) =>
+        string.IsNullOrWhiteSpace(value)
+            ? throw new InvalidOperationException($"'{name}' é obrigatório no dq.resolved.")
+            : value;
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string SerializeIdentifiers(IReadOnlyList<NormalizedIdentifier> identifiers) =>
+        JsonSerializer.Serialize(Distinct(identifiers).Select(identifier => new StoredIdentifier(
+            identifier.Type.ToString(),
+            identifier.Value,
+            identifier.SourceSystem,
+            identifier.Venue,
+            identifier.ValidFrom,
+            identifier.ValidTo)));
+
+    private static IReadOnlyList<NormalizedIdentifier> DeserializeIdentifiers(string json)
+    {
+        var stored = JsonSerializer.Deserialize<StoredIdentifier[]>(json) ?? [];
+        return stored
+            .Select(identifier => new NormalizedIdentifier(
+                Enum.Parse<IdentifierType>(identifier.Type),
+                identifier.Value,
+                identifier.SourceSystem,
+                identifier.Venue,
+                identifier.ValidFrom,
+                identifier.ValidTo))
+            .ToArray();
+    }
+
+    private sealed record OpenQuarantine(
+        Guid QuarantineId,
+        string SourceSystem,
+        Guid[] InstrumentIds,
+        IReadOnlyList<NormalizedIdentifier> Identifiers);
+
+    private sealed record AliasOwner(Guid AliasId, Guid InstrumentId);
+
+    private sealed record StoredIdentifier(
+        string Type,
+        string Value,
+        string? SourceSystem,
+        string? Venue,
+        DateOnly? ValidFrom,
+        DateOnly? ValidTo);
+
+    private static async Task InsertConflictAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string subject,
+        DqConflictDetected conflict,
+        DateTimeOffset recordedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO normalizer_outbox (
+                event_id, type, schema_version, subject, occurred_at, payload)
+            VALUES (
+                @event_id, @type, @schema_version, @subject, @occurred_at, @payload)
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
+        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
+        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(EventTypes.DqConflictDetected).Version);
+        command.Parameters.AddWithValue("subject", subject);
+        command.Parameters.AddWithValue("occurred_at", recordedAt);
+        command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb)
+        {
+            Value = JsonSerializer.Serialize(conflict),
+        });
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<Guid?> FindSecurityAsync(

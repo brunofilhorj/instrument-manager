@@ -1,5 +1,6 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.ReadModel;
@@ -117,6 +118,72 @@ public sealed class CandidateApplier(
     }
 
     /// <summary>
+    /// Aplica <c>dq.resolved</c> de campo: grava o claim da curadoria com o valor e a validade e roda a survivorship.
+    /// Instrumento Pending que deixa de ter conflito crítico é publicado. Categoria que não é Field não mexe no cadastro.
+    /// </summary>
+    public async Task<CandidateApplyResult> ApplyResolvedAsync(
+        EventEnvelope<DqResolved> envelope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        var resolved = envelope.Data;
+        ArgumentNullException.ThrowIfNull(resolved);
+        var eventId = Required(envelope.EventId, nameof(envelope.EventId));
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await TryBeginResolvedAsync(connection, transaction, eventId, time.GetUtcNow(), cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
+        if ((resolved.Category ?? DqCategory.Field) != DqCategory.Field || !IsValueDecision(resolved.Decision))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new CandidateApplyResult(false, null);
+        }
+
+        if (!Guid.TryParse(resolved.InstrumentId, out var instrumentId))
+            throw new InvalidOperationException($"InstrumentId '{resolved.InstrumentId}' não é um UUID.");
+
+        var path = Required(resolved.Path, nameof(resolved.Path));
+        var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
+        var value = await CuratedValueAsync(connection, transaction, instrumentId, path, resolved, cancellationToken);
+        var asOf = time.GetUtcNow();
+        var inserted = await InsertCuratorshipClaimAsync(
+            connection, transaction, instrumentId, path, value, resolved.ValidTo, asOf, cancellationToken);
+        var policy = policies.Current;
+        var context = new ResolutionContext(
+            connection, transaction, instrument, policy, OutboxCause.ForResolution(envelope), asOf);
+        var paths = PathsToResolve(policy, instrument.Kind, [path]);
+        return await ResolveAndPublishAsync(
+            context,
+            paths,
+            inserted,
+            shadowPaths: [],
+            shadowSourceId: string.Empty,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Recalcula os instrumentos com claim da curadoria já vencido. Devolve quantos mudaram de valor ou de hold.
+    /// </summary>
+    public async Task<int> ExpireCuratorshipAsync(CancellationToken cancellationToken)
+    {
+        var asOf = time.GetUtcNow();
+        var due = await ExpiredInstrumentsAsync(asOf, cancellationToken);
+        var changed = 0;
+        foreach (var instrumentId in due)
+        {
+            if (await RecomputeExpiredAsync(instrumentId, asOf, cancellationToken))
+                changed++;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
     /// Resolve Active paths and persists their read model; Shadow comparisons only add DQ outbox entries.
     /// All changes are committed atomically for the instrument.
     /// </summary>
@@ -126,7 +193,8 @@ public sealed class CandidateApplier(
         bool hasNewActiveClaims,
         IReadOnlyList<string> shadowPaths,
         string shadowSourceId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool recompute = false)
     {
         var (connection, transaction, instrument, _, cause, asOf) = context;
         var instrumentId = instrument.InstrumentId;
@@ -146,7 +214,9 @@ public sealed class CandidateApplier(
             ? FieldResolution.Empty
             : await ResolveFieldsAsync(context, activeClaims, cancellationToken);
 
-        if (paths.Count == 0 || (!hasNewActiveClaims && resolution.Changes.Count == 0))
+        var quiet = paths.Count == 0 || (!hasNewActiveClaims && resolution.Changes.Count == 0);
+        if (quiet && !await OutcomeChangedAsync(
+                connection, transaction, instrumentId, resolution, recompute, cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             shadowMetrics.Record();
@@ -159,11 +229,19 @@ public sealed class CandidateApplier(
         if (pending && !published)
         {
             await SetStatusAsync(connection, transaction, instrumentId, nameof(InstrumentStatus.Pending), cancellationToken);
-            await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+            await EnqueueConflictsAsync(connection, transaction, cause, instrument, decisions, claims, context.Policy, asOf, cancellationToken);
             await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             shadowMetrics.Record();
             return new CandidateApplyResult(false, null);
+        }
+
+        if (!pending && instrument.Status == nameof(InstrumentStatus.Pending))
+        {
+            var restored = await RegisteredStatusAsync(connection, transaction, instrumentId, cancellationToken)
+                ?? nameof(InstrumentStatus.Active);
+            await SetStatusAsync(connection, transaction, instrumentId, restored, cancellationToken);
+            instrument = instrument with { Status = restored };
         }
 
         string? eventType = null;
@@ -180,7 +258,7 @@ public sealed class CandidateApplier(
                 cancellationToken);
         }
 
-        await EnqueueConflictsAsync(connection, transaction, cause, instrumentId, decisions, claims, asOf, cancellationToken);
+        await EnqueueConflictsAsync(connection, transaction, cause, instrument, decisions, claims, context.Policy, asOf, cancellationToken);
         await ProjectReadModelAsync(connection, transaction, instrumentId, decisions, asOf, cancellationToken);
         if (eventType is not null)
             await EnqueueStateAsync(connection, transaction, cause, instrumentId, asOf, cancellationToken);
@@ -522,6 +600,290 @@ public sealed class CandidateApplier(
             Enum.Parse<InstrumentKind>(reader.GetString(0)),
             reader.GetString(1));
     }
+
+    private async Task<bool> RecomputeExpiredAsync(
+        Guid instrumentId,
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        var heldBefore = await HeldPathsAsync(instrumentId, cancellationToken);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var instrument = await LockInstrumentAsync(connection, transaction, instrumentId, cancellationToken);
+        var expired = await ExpiredPathsAsync(connection, transaction, instrumentId, asOf, cancellationToken);
+        if (expired.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        var policy = policies.Current;
+        var context = new ResolutionContext(
+            connection, transaction, instrument, policy, OutboxCause.ForExpiry(instrumentId, asOf), asOf);
+        var paths = PathsToResolve(policy, instrument.Kind, expired);
+        var result = await ResolveAndPublishAsync(
+            context,
+            paths,
+            hasNewActiveClaims: false,
+            shadowPaths: [],
+            shadowSourceId: string.Empty,
+            cancellationToken,
+            recompute: true);
+        var heldAfter = await HeldPathsAsync(instrumentId, cancellationToken);
+        return result.Published || !heldBefore.SetEquals(heldAfter);
+    }
+
+    private async Task<HashSet<string>> HeldPathsAsync(Guid instrumentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT held_paths FROM instrument_read WHERE instrument_id = @instrument_id",
+            connection);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        var held = await command.ExecuteScalarAsync(cancellationToken) as string[] ?? [];
+        return held.ToHashSet(StringComparer.Ordinal);
+    }
+
+    private async Task<IReadOnlyList<Guid>> ExpiredInstrumentsAsync(
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT DISTINCT instrument_id
+            FROM claim
+            WHERE source_id = @source
+              AND mode = 'Active'
+              AND revoked = false
+              AND valid_to IS NOT NULL
+              AND valid_to < @day
+            ORDER BY instrument_id
+            """,
+            connection);
+        command.Parameters.AddWithValue("source", KnownSources.Curatorship);
+        command.Parameters.Add(Date("day", AsOfDate(asOf)));
+        var instruments = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            instruments.Add(reader.GetGuid(0));
+
+        return instruments;
+    }
+
+    private static async Task<IReadOnlyList<string>> ExpiredPathsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT DISTINCT path
+            FROM claim
+            WHERE instrument_id = @instrument_id
+              AND source_id = @source
+              AND mode = 'Active'
+              AND revoked = false
+              AND valid_to IS NOT NULL
+              AND valid_to < @day
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("source", KnownSources.Curatorship);
+        command.Parameters.Add(Date("day", AsOfDate(asOf)));
+        var paths = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            paths.Add(reader.GetString(0));
+
+        return paths;
+    }
+
+    private static async Task<bool> TryBeginResolvedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string eventId,
+        DateTimeOffset appliedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO applied_dq_resolved (event_id, applied_at)
+            VALUES (@event_id, @applied_at)
+            ON CONFLICT (event_id) DO NOTHING
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("event_id", eventId);
+        command.Parameters.AddWithValue("applied_at", appliedAt);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    private static async Task<JsonElement> CuratedValueAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string path,
+        DqResolved resolved,
+        CancellationToken cancellationToken)
+    {
+        var claimId = resolved.WinningClaimId?.Trim();
+        if (!string.IsNullOrEmpty(claimId))
+        {
+            if (!Guid.TryParse(claimId, out var id))
+                throw new InvalidOperationException($"WinningClaimId '{claimId}' não é um UUID.");
+
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT value::text
+                FROM claim
+                WHERE claim_id = @claim_id AND instrument_id = @instrument_id AND path = @path
+                """,
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("claim_id", id);
+            command.Parameters.AddWithValue("instrument_id", instrumentId);
+            command.Parameters.AddWithValue("path", path);
+            if (await command.ExecuteScalarAsync(cancellationToken) is not string json)
+                throw new InvalidOperationException($"Claim '{claimId}' não está no instrumento.");
+
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.Clone();
+        }
+
+        if (resolved.Value is { } value && value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            return value.Clone();
+
+        throw new InvalidOperationException("dq.resolved de campo precisa do claim vencedor ou do valor informado.");
+    }
+
+    private static async Task<bool> InsertCuratorshipClaimAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string path,
+        JsonElement value,
+        DateOnly? validTo,
+        DateTimeOffset asOf,
+        CancellationToken cancellationToken)
+    {
+        await using var existing = new NpgsqlCommand(
+            """
+            SELECT claim_id
+            FROM claim
+            WHERE instrument_id = @instrument_id
+              AND path = @path
+              AND source_id = @source_id
+              AND observed_at = @observed_at
+              AND value = @value
+              AND valid_to IS NOT DISTINCT FROM @valid_to
+              AND mode = 'Active'
+            """,
+            connection,
+            transaction);
+        existing.Parameters.AddWithValue("instrument_id", instrumentId);
+        existing.Parameters.AddWithValue("path", path);
+        existing.Parameters.AddWithValue("source_id", KnownSources.Curatorship);
+        existing.Parameters.AddWithValue("observed_at", asOf);
+        existing.Parameters.Add(Json("value", value));
+        existing.Parameters.Add(Date("valid_to", validTo));
+        if (await existing.ExecuteScalarAsync(cancellationToken) is Guid)
+            return false;
+
+        await using var insert = new NpgsqlCommand(
+            """
+            INSERT INTO claim (
+                claim_id, instrument_id, path, value, source_id,
+                observed_at, recorded_at, confidence, valid_from, valid_to, batch_id, mode)
+            VALUES (
+                @claim_id, @instrument_id, @path, @value, @source_id,
+                @observed_at, @recorded_at, @confidence, NULL, @valid_to, NULL, 'Active')
+            """,
+            connection,
+            transaction);
+        insert.Parameters.AddWithValue("claim_id", Guid.CreateVersion7());
+        insert.Parameters.AddWithValue("instrument_id", instrumentId);
+        insert.Parameters.AddWithValue("path", path);
+        insert.Parameters.Add(Json("value", value));
+        insert.Parameters.AddWithValue("source_id", KnownSources.Curatorship);
+        insert.Parameters.AddWithValue("observed_at", asOf);
+        insert.Parameters.AddWithValue("recorded_at", asOf);
+        insert.Parameters.AddWithValue("confidence", 1d);
+        insert.Parameters.Add(Date("valid_to", validTo));
+        await insert.ExecuteNonQueryAsync(cancellationToken);
+        return true;
+    }
+
+    private static async Task<bool> OutcomeChangedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        FieldResolution resolution,
+        bool recompute,
+        CancellationToken cancellationToken)
+    {
+        if (!recompute)
+            return false;
+
+        await using var command = new NpgsqlCommand(
+            "SELECT held_paths FROM instrument_read WHERE instrument_id = @instrument_id",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        var previous = await command.ExecuteScalarAsync(cancellationToken) as string[] ?? [];
+        var outcomes = resolution.Decisions.ToDictionary(
+            decision => decision.Path,
+            decision => decision.Result.Outcome,
+            StringComparer.Ordinal);
+        return !new HashSet<string>(previous, StringComparer.Ordinal)
+            .SetEquals(HeldFields.Next(previous, outcomes));
+    }
+
+    private static async Task<string?> RegisteredStatusAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT value::text
+            FROM resolved_field
+            WHERE instrument_id = @instrument_id AND path = @path AND valid_to IS NULL
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("path", StatusPath);
+        if (await command.ExecuteScalarAsync(cancellationToken) is not string json)
+            return null;
+
+        using var document = JsonDocument.Parse(json);
+        var value = document.RootElement;
+        if (value.ValueKind != JsonValueKind.String)
+            return null;
+        if (!Enum.TryParse<InstrumentStatus>(value.GetString(), out var status) || status == InstrumentStatus.Pending)
+            return null;
+
+        return status.ToString();
+    }
+
+    private static bool IsValueDecision(string? decision) =>
+        decision is "ChooseClaim" or "InformValue";
+
+    private static string Required(string? value, string name)
+    {
+        var trimmed = value?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            throw new InvalidOperationException($"'{name}' é obrigatório no dq.resolved.");
+
+        return trimmed;
+    }
+
+    private static DateOnly AsOfDate(DateTimeOffset asOf) => DateOnly.FromDateTime(asOf.DateTime);
 
     private async Task<bool> InsertClaimAsync(
         NpgsqlConnection connection,
@@ -958,9 +1320,10 @@ public sealed class CandidateApplier(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         OutboxCause cause,
-        Guid instrumentId,
+        InstrumentRow instrument,
         IReadOnlyList<FieldDecision> decisions,
         IReadOnlyDictionary<string, List<ClaimRecord>> claims,
+        FieldPolicySet policy,
         DateTimeOffset asOf,
         CancellationToken cancellationToken)
     {
@@ -968,6 +1331,7 @@ public sealed class CandidateApplier(
         foreach (var claim in claims.Values.SelectMany(path => path))
             byId[claim.ClaimId] = claim;
 
+        var instrumentId = instrument.InstrumentId.ToString();
         foreach (var decision in decisions)
         {
             if (decision.Result.Conflict is null)
@@ -989,16 +1353,22 @@ public sealed class CandidateApplier(
                 transaction,
                 cause,
                 EventTypes.DqConflictDetected,
-                instrumentId.ToString(),
+                instrumentId,
                 asOf,
                 new DqConflictDetected(
-                    instrumentId.ToString(),
+                    instrumentId,
                     decision.Path,
                     disputed,
-                    decision.Result.Conflict.Reason),
+                    decision.Result.Conflict.Reason,
+                    DqCategory.Field,
+                    CriticalityOf(policy, instrument.Kind, decision.Path),
+                    instrument.Kind.ToString()),
                 cancellationToken);
         }
     }
+
+    private static Criticality? CriticalityOf(FieldPolicySet policy, InstrumentKind kind, string path) =>
+        policy.Covers(kind) ? policy.PolicyFor(kind, path).Criticality : null;
 
     private static async Task EnqueueAsync<T>(
         NpgsqlConnection connection,
@@ -1016,13 +1386,14 @@ public sealed class CandidateApplier(
                 event_id, type, schema_version, subject, occurred_at,
                 correlation_id, causation_id, payload)
             VALUES (
-                @event_id, @type, 1, @subject, @occurred_at,
+                @event_id, @type, @schema_version, @subject, @occurred_at,
                 @correlation_id, @causation_id, @payload)
             """,
             connection,
             transaction);
         command.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
         command.Parameters.AddWithValue("type", type);
+        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(type).Version);
         command.Parameters.AddWithValue("subject", subject);
         command.Parameters.AddWithValue("occurred_at", occurredAt);
         command.Parameters.Add(new NpgsqlParameter("correlation_id", NpgsqlDbType.Text)

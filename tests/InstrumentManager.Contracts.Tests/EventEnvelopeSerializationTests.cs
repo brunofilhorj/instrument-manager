@@ -234,6 +234,9 @@ public class EventEnvelopeSerializationTests
         Assert.Equal(100.5m, back.Data.Claims[0].Value.GetDecimal());
         Assert.Equal("manual", back.Data.Claims[1].SourceId);
         Assert.Equal("tolerance", back.Data.Reason);
+        Assert.Equal(DqCategory.Field, back.Data.Category);
+        Assert.Null(back.Data.Criticality);
+        Assert.Null(back.Data.InstrumentKind);
 
         var resolved = new EventEnvelope<DqResolved>(
             "evt-dq-ok",
@@ -250,6 +253,23 @@ public class EventEnvelopeSerializationTests
         Assert.Equal("claim-a", done.Data.WinningClaimId);
         Assert.Equal("ops", done.Data.DecidedBy);
         Assert.Equal(conflict.EventId, done.CausationId);
+        Assert.Null(done.Data.Category);
+        Assert.Null(done.Data.Value);
+        Assert.Null(done.Data.ValidTo);
+    }
+
+    [Fact]
+    public void Conflict_json_written_before_optional_fields_defaults_category_to_field()
+    {
+        const string json =
+            """{"InstrumentId":"instr-1","Path":"name","Claims":[],"Reason":"divergência"}""";
+
+        var conflict = JsonSerializer.Deserialize<DqConflictDetected>(json, Json);
+
+        Assert.NotNull(conflict);
+        Assert.Equal(DqCategory.Field, conflict.Category);
+        Assert.Null(conflict.Criticality);
+        Assert.Null(conflict.InstrumentKind);
     }
 
     private static T RoundTrip<T>(T value)

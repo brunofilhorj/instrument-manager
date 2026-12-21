@@ -4,11 +4,20 @@ namespace InstrumentManager.Domain.Registry;
 
 /// <summary>
 /// Padrões do código, último degrau do fallback (Registry → última carregada → código).
-/// Reproduzem a Fase 0: Inoa ativo nas seis classes da fase, a semente de política,
-/// inbox de 7 dias, lotes e outbox guardados sem limpeza e nenhum escalonamento de curadoria.
+/// Inoa ativo nas seis classes da fase, com SLA de frescor de 26 h; a semente de política;
+/// inbox de 7 dias; lotes e outbox guardados sem limpeza; SLA de curadoria da tabela da Fase 1.
 /// </summary>
 public static class RegistryDefaults
 {
+    /// <summary>Papel avisado quando a issue ainda não tem responsável.</summary>
+    public const string CuratorRole = "curator";
+
+    /// <summary>Papel avisado nas etapas de responsável e de alerta.</summary>
+    public const string ApproverRole = "approver";
+
+    /// <summary>Frescor do Inoa: carga diária, com folga de duas horas, em tempo de dia útil.</summary>
+    public static readonly TimeSpan InoaFreshnessSla = TimeSpan.FromHours(26);
+
     public const int CandidateInboxDays = 7;
 
     public static IReadOnlyList<InstrumentKind> PhaseKinds { get; } =
@@ -24,7 +33,8 @@ public static class RegistryDefaults
     public static SourceProfile InoaProfile { get; } = new(
         KnownSources.Inoa,
         canCreateInstruments: true,
-        targets: [new SourceTarget(PhaseKinds, pathPrefixes: [], SourceMode.Active)]);
+        targets: [new SourceTarget(PhaseKinds, pathPrefixes: [], SourceMode.Active)],
+        freshnessSla: InoaFreshnessSla);
 
     public static SourceProfile NelogicaProfile { get; } = NelogicaProfileForEnvironment("Production");
 
@@ -44,7 +54,22 @@ public static class RegistryDefaults
 
     public static FieldPolicySet FieldPolicySet { get; } = new(FieldPolicySeed.Load());
 
-    public static CurationSla CurationSla { get; } = new(rules: []);
+    public static CurationSla CurationSla { get; } = new(
+    [
+        Rule(Criticality.Critical, TimeSpan.FromHours(2), TimeSpan.FromHours(4), TimeSpan.FromDays(1)),
+        Rule(Criticality.Normal, TimeSpan.FromDays(1), TimeSpan.FromDays(2), TimeSpan.FromDays(3)),
+        Rule(Criticality.Low, TimeSpan.FromDays(3), TimeSpan.FromDays(5), TimeSpan.FromDays(10)),
+    ]);
+
+    private static CurationSlaRule Rule(Criticality criticality, TimeSpan warning, TimeSpan owner, TimeSpan alert) =>
+        new(
+            criticality,
+            kinds: [],
+            [
+                new EscalationStep(EscalationStage.Warning, warning, [CuratorRole]),
+                new EscalationStep(EscalationStage.Owner, owner, [CuratorRole, ApproverRole]),
+                new EscalationStep(EscalationStage.Alert, alert, [CuratorRole, ApproverRole]),
+            ]);
 
     public static RetentionPolicy RetentionPolicy { get; } = new(
         sources: [],
