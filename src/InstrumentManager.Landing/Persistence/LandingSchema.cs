@@ -21,14 +21,23 @@ public static class LandingSchema
         await ExecuteAsync(connection, transaction, LandingMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
-        if (current < LandingMigrationV001.Version)
+        (int Version, string Name, string Sql)[] migrations =
+        [
+            (LandingMigrationV001.Version, LandingMigrationV001.Name, LandingMigrationV001.Up),
+            (LandingMigrationV002.Version, LandingMigrationV002.Name, LandingMigrationV002.Up),
+        ];
+
+        foreach (var migration in migrations)
         {
-            await ExecuteAsync(connection, transaction, LandingMigrationV001.Up, cancellationToken);
+            if (current >= migration.Version)
+                continue;
+
+            await ExecuteAsync(connection, transaction, migration.Sql, cancellationToken);
             await InsertVersionAsync(
                 connection,
                 transaction,
-                LandingMigrationV001.Version,
-                LandingMigrationV001.Name,
+                migration.Version,
+                migration.Name,
                 cancellationToken);
         }
 

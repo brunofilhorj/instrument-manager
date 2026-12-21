@@ -414,7 +414,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 6 — Retenção
 
-- [ ] T-25 — Landing marca mudança cadastral
+- [x] T-25 — Landing marca mudança cadastral
 
 **Objetivo:** Saber quais lotes mudaram o cadastro.
 

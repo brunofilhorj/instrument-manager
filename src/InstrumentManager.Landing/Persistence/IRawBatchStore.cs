@@ -12,4 +12,14 @@ public interface IRawBatchStore
     Task<RawBatch> SaveAsync(RawBatch batch, CancellationToken cancellationToken);
 
     Task<RawBatch?> FindAsync(string batchId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Hash cadastral do último lote da mesma fonte e chave, excluindo <paramref name="excludeBatchId"/>.
+    /// Nulo quando não há lote anterior ou o anterior ainda não tem hash.
+    /// </summary>
+    Task<string?> FindLatestCadastralHashAsync(
+        string sourceId,
+        string batchKey,
+        string excludeBatchId,
+        CancellationToken cancellationToken);
 }

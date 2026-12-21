@@ -167,6 +167,13 @@ public sealed class LandingHostTests(PostgresFixture postgres) : IDisposable
 
         public Task<RawBatch?> FindAsync(string batchId, CancellationToken cancellationToken) =>
             Task.FromResult<RawBatch?>(null);
+
+        public Task<string?> FindLatestCadastralHashAsync(
+            string sourceId,
+            string batchKey,
+            string excludeBatchId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
     }
 
     private sealed class StepPublisher(List<string> steps) : IRawStoredPublisher
