@@ -5,6 +5,7 @@ using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master;
 using InstrumentManager.Normalizer;
+using InstrumentManager.Normalizer.Persistence;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources.Inoa;
@@ -42,6 +43,8 @@ public sealed class ReprojectCommandTests(PostgresFixture postgres) : IAsyncLife
     public async Task Replaying_the_cdb_batch_does_not_add_resolved_fields_or_events()
     {
         await LandingSchema.ApplyAsync(_connectionString);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        await NormalizerSchema.ApplyAsync(_connectionString);
         var bytes = await File.ReadAllBytesAsync(Sample("cdb-cdbr260086u.json"));
         var storage = new LocalDiskRawStorage(_storage);
         var stored = await storage.PutAsync(bytes, CancellationToken.None);

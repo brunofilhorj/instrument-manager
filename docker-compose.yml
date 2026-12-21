@@ -93,7 +93,7 @@ services:
       - "127.0.0.1:4318:4318"
 
   landing:
-    # Os hosts migram o schema ao subir; se dois colidirem na primeira vez, o reinício encontra tudo migrado.
+    # Cada host migra o próprio schema ao subir. O Master espera os diários do Landing e do Normalizer.
     restart: on-failure
     build:
       context: .

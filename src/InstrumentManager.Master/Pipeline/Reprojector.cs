@@ -6,7 +6,6 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Normalizer.Identity;
 using SourceProfile = InstrumentManager.Normalizer.Identity.SourceCapabilities;
-using InstrumentManager.Normalizer.Persistence;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 using InstrumentManager.Sources.Nelogica;
@@ -153,10 +152,8 @@ public sealed class Reprojector(
 
     private async Task EnsureSchemaAsync(CancellationToken cancellationToken)
     {
+        await OwnerSchema.RequireAsync(dataSource, cancellationToken);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await LandingSchema.ApplyAsync(connection, cancellationToken);
-        await IdentitySchema.ApplyAsync(connection, cancellationToken);
-        await NormalizerSchema.ApplyAsync(connection, cancellationToken);
         await MasterSchema.ApplyAsync(connection, cancellationToken);
     }
 

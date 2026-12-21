@@ -17,6 +17,7 @@ public static class MasterSchema
     public static async Task ApplyAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SchemaMigrationLock.AcquireAsync(connection, transaction, "master_schema_migrations", cancellationToken);
         await ExecuteAsync(connection, transaction, MasterMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);

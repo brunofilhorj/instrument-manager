@@ -7,6 +7,8 @@ namespace InstrumentManager.Normalizer.Persistence;
 /// </summary>
 public static class NormalizerSchema
 {
+    public const int CurrentVersion = NormalizerMigrationV002.Version;
+
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
     {
         await using var connection = new NpgsqlConnection(connectionString);
@@ -17,6 +19,7 @@ public static class NormalizerSchema
     public static async Task ApplyAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SchemaMigrationLock.AcquireAsync(connection, transaction, SchemaJournal.Normalizer, cancellationToken);
         await ExecuteAsync(connection, transaction, NormalizerMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
