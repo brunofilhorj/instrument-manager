@@ -465,7 +465,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 8 — Admin.Web
 
-- [ ] T-28 — Admin.Web: fila e decisão de curadoria
+- [x] T-28 — Admin.Web: fila e decisão de curadoria
 
 **Objetivo:** Curador resolve conflito pela interface.
 
@@ -482,7 +482,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-29 — Admin.Web: perfil da fonte e aprovações
+- [x] T-29 — Admin.Web: perfil da fonte e aprovações
 
 **Objetivo:** Mudar modo de fonte com quatro olhos pela interface.
 

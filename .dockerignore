@@ -8,3 +8,6 @@ data
 **/data
 **/TestResults
 **/.DS_Store
+**/node_modules
+**/dist
+src/InstrumentManager.Admin.Web

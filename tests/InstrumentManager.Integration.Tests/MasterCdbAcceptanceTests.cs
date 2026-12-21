@@ -49,11 +49,12 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
 
         Assert.False(challenged.Published);
         Assert.Equal(110m, await OpenDecimalAsync(connection, instrumentId, RatePath));
-        Assert.True(await CountAsync(
+        // Só a taxa diverge. O indexador fica retido com ela, mas não abre conflito próprio.
+        Assert.Equal(1, await CountAsync(
             connection,
             "SELECT count(*) FROM outbox WHERE subject = @subject AND type = @type",
             instrumentId,
-            EventTypes.DqConflictDetected) >= 1);
+            EventTypes.DqConflictDetected));
         Assert.Equal(0, await CountAsync(
             connection,
             "SELECT count(*) FROM outbox WHERE subject = @subject AND type = @type",

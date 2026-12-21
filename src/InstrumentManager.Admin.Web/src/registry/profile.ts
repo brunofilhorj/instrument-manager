@@ -1,0 +1,56 @@
+import type { JsonValue } from '../curation/types';
+import type { SourceMode, SourceProfile, SourceTarget } from './types';
+
+/** `InstrumentKind` do Domain. */
+export const InstrumentKinds = ['Equity', 'Unit', 'BDR', 'FII', 'ETF', 'CDB', 'Fund'] as const;
+export const SourceModes: readonly SourceMode[] = ['Active', 'Shadow', 'Off'];
+
+const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla'];
+// `coversAll*` são derivados das listas: a carga inicial os grava, e os hosts os ignoram ao ler.
+const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'coversAllKinds', 'coversAllPaths'];
+
+/**
+ * O conteúdo como perfil, ou `null` quando ele foge da forma que a tela sabe mostrar. A API aceita outras grafias
+ * (`Mode`, `shadow`); nesses casos quem revisa vê o JSON inteiro, e não uma leitura que pode divergir da dos hosts.
+ */
+export function asSourceProfile(content: JsonValue): SourceProfile | null {
+  if (!isObject(content) || !hasOnly(content, ProfileFields)) return null;
+  const { sourceId, canCreateInstruments, targets, freshnessSla = null } = content;
+  const valid =
+    typeof sourceId === 'string' &&
+    typeof canCreateInstruments === 'boolean' &&
+    (freshnessSla === null || typeof freshnessSla === 'string') &&
+    Array.isArray(targets) &&
+    targets.every(isTarget);
+  return valid ? (content as unknown as SourceProfile) : null;
+}
+
+function isTarget(value: JsonValue): boolean {
+  if (!isObject(value) || !hasOnly(value, TargetFields)) return false;
+  return (
+    isTextList(value.kinds, InstrumentKinds) &&
+    isTextList(value.pathPrefixes) &&
+    SourceModes.some((mode) => mode === value.mode)
+  );
+}
+
+const isTextList = (value: JsonValue | undefined, allowed?: readonly string[]) =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string' && (!allowed || allowed.includes(item)));
+
+const isObject = (value: JsonValue): value is { [key: string]: JsonValue } =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasOnly = (value: object, fields: readonly string[]) => Object.keys(value).every((key) => fields.includes(key));
+
+export const describeKinds = (target: SourceTarget) => target.kinds.join(', ') || 'Todas as classes';
+export const describePaths = (target: SourceTarget) => target.pathPrefixes.join(', ') || 'Registro inteiro';
+
+/** `1.02:00:00` vira `26 h`. */
+export function describeSla(sla: string | null | undefined): string {
+  if (!sla) return 'Sem SLA';
+  const match = /^(?:(\d+)\.)?(\d{2}):(\d{2}):00$/.exec(sla);
+  if (!match) return sla;
+  const hours = Number(match[1] ?? 0) * 24 + Number(match[2]);
+  const minutes = Number(match[3]);
+  return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
+}

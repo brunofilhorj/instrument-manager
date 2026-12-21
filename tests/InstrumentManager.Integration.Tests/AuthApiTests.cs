@@ -1,9 +1,13 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using InstrumentManager.Auth;
 using InstrumentManager.Integration.Tests.Quality;
 using InstrumentManager.Integration.Tests.Registry;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
 
 namespace InstrumentManager.Integration.Tests;
 
@@ -78,5 +82,60 @@ public sealed class AuthApiTests(PostgresFixture postgres)
         using var response = await anonymous.GetAsync("/instruments/by-alias?idType=TICKER&idValue=NOPE3");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>O access token do Cognito não tem <c>aud</c>: traz <c>client_id</c> e os papéis em <c>cognito:groups</c>.</summary>
+    [Theory]
+    [InlineData("instrument-manager", HttpStatusCode.OK)]
+    [InlineData("other-client", HttpStatusCode.Unauthorized)]
+    public async Task Access_token_without_aud_is_accepted_only_for_the_expected_client_id(string clientId, HttpStatusCode expected)
+    {
+        await using var quality = new QualityApiFactory(await postgres.CreateIsolatedDatabaseAsync());
+        using var client = quality.CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CognitoShapedToken(quality.Services, clientId));
+
+        using var response = await client.GetAsync("/issues");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    /// <summary>O <c>client_id</c> certo não basta quando o token foi emitido para outra API ou é um id token.</summary>
+    [Theory]
+    [InlineData("instrument-manager", "access", HttpStatusCode.OK)]
+    [InlineData("https://other-api.example", "access", HttpStatusCode.Unauthorized)]
+    [InlineData("instrument-manager", "id", HttpStatusCode.Unauthorized)]
+    public async Task Token_with_aud_is_accepted_only_as_an_access_token_for_this_api(
+        string audience, string tokenUse, HttpStatusCode expected)
+    {
+        await using var quality = new QualityApiFactory(await postgres.CreateIsolatedDatabaseAsync());
+        using var client = quality.CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", CognitoShapedToken(quality.Services, "instrument-manager", audience, tokenUse));
+
+        using var response = await client.GetAsync("/issues");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    private static string CognitoShapedToken(
+        IServiceProvider services, string clientId, string? audience = null, string tokenUse = "access")
+    {
+        var options = services.GetRequiredService<AuthenticationOptions>();
+        var token = new JwtSecurityToken(
+            issuer: options.Authority,
+            audience: audience,
+            claims:
+            [
+                new Claim(JwtRegisteredClaimNames.Sub, "7f1c0a52-user"),
+                new Claim("client_id", clientId),
+                new Claim("token_use", tokenUse),
+                new Claim("cognito:groups", AuthRoles.Curator),
+                new Claim(AuthAudiences.ClaimType, AuthAudiences.Internal),
+            ],
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(
+                LocalTokenIssuer.SecurityKey(options.Local.SigningKey), SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }

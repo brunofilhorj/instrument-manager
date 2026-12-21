@@ -14,6 +14,7 @@ public static class RegistryWorkflow
             (RegistryVersionStatus.PendingApproval, RegistryVersionStatus.Rejected),
             (RegistryVersionStatus.Approved, RegistryVersionStatus.Active),
             (RegistryVersionStatus.Active, RegistryVersionStatus.Superseded),
+            (RegistryVersionStatus.Approved, RegistryVersionStatus.Superseded),
         };
 
     public static RegistryError? CheckTransition(RegistryVersionStatus from, RegistryVersionStatus to) =>

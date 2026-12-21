@@ -1,0 +1,43 @@
+import { describeKinds, describePaths, describeSla } from './profile';
+import type { SourceProfile } from './types';
+
+export function ProfileView({ profile }: { profile: SourceProfile }) {
+  return (
+    <>
+      <dl className="facts">
+        <div>
+          <dt>Cria instrumentos</dt>
+          <dd>{profile.canCreateInstruments ? 'Sim' : 'Não'}</dd>
+        </div>
+        <div>
+          <dt>SLA de frescor</dt>
+          <dd>{describeSla(profile.freshnessSla)}</dd>
+        </div>
+      </dl>
+      {profile.targets.length === 0 ? (
+        <p>Sem alvos: tudo o que a fonte envia é descartado.</p>
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Classes</th>
+                <th>Caminhos</th>
+                <th>Modo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {profile.targets.map((target, index) => (
+                <tr key={index}>
+                  <td>{describeKinds(target)}</td>
+                  <td>{describePaths(target)}</td>
+                  <td><span className={`badge mode-${target.mode}`}>{target.mode}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

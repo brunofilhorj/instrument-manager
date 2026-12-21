@@ -20,6 +20,9 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
 | [InstrumentManager.Query.Api](src/InstrumentManager.Query.Api/README.md) | Consulta por `instrument_id` e por alias. |
+| [InstrumentManager.Admin.Api](src/InstrumentManager.Admin.Api/README.md) | Registry da configuração, com aprovação por quatro olhos. |
+| InstrumentManager.Quality | Issues de curadoria, SLA, notificações e relatório Shadow. |
+| [InstrumentManager.Admin.Web](src/InstrumentManager.Admin.Web/README.md) | Interface de curadoria (React e TypeScript). |
 
 Testes: [Domain](tests/InstrumentManager.Domain.Tests/README.md), [Sources](tests/InstrumentManager.Sources.Tests/README.md) e [integração](tests/InstrumentManager.Integration.Tests/README.md).
 
@@ -56,6 +59,12 @@ dotnet test tests/InstrumentManager.Sources.Tests
 dotnet test tests/InstrumentManager.Contracts.Tests
 ```
 
+Da Admin.Web, com Node 24:
+
+```bash
+cd src/InstrumentManager.Admin.Web && npm ci && npm test && npm run build
+```
+
 O teste que cobre os critérios de saída da Fase 0 com os samples reais é o `PhaseZeroExitCriteriaTests`:
 
 ```bash
@@ -66,11 +75,14 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
 
-Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
+Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
 
 | Serviço | Endereço na máquina |
 | --- | --- |
 | Query API | `http://localhost:5181` |
+| Admin.Web | `http://localhost:5195` |
+| Admin.Api | `http://localhost:5191` |
+| Quality | `http://localhost:5193` |
 | PostgreSQL | `localhost:5433` |
 | Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
 | Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
@@ -104,6 +116,32 @@ O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a se
 ```bash
 docker compose down -v
 ```
+
+### Resolver um conflito pela Admin.Web
+
+O script cria um CDB novo com 110% do CDI pelo Inoa e 112% por uma fonte fictícia. Ele fica Pending e abre issue. O código CETIP precisa ser novo a cada vez; o script para e religa o Master.
+
+```bash
+./scripts/cdb-conflict.sh CDB126TESTE1
+```
+
+1. Abra `http://localhost:5195` e entre como `curator`.
+2. Na fila, abra `fixedIncome.indexPercent`, escolha `110` (inoa) e clique em Decidir.
+3. Em poucos segundos o CDB sai de Pending na Query API, com `indexPercent` 110 (o `TOKEN` é o do exemplo acima):
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE1"
+```
+
+O conflito segura o grupo da taxa inteiro, mas só `fixedIncome.indexPercent`, o campo que diverge, abre issue. A decisão libera os outros campos do grupo junto.
+
+### Mudar o modo de uma fonte pela Admin.Web
+
+1. Entre como `admin`, abra Fontes, escolha a fonte e clique em Propor mudança. Ajuste os alvos e o modo, informe o motivo e envie para aprovação.
+2. Saia e entre como `approver`. Em Aprovações, compare a proposta com o perfil vigente e aprove, ou rejeite com motivo.
+3. A versão aprovada aparece como vigente na página da fonte e em `GET /registry/items/SourceProfile/<fonte>/active` da Admin.Api.
+
+O Normalizer aplica o modo novo em poucos segundos, aos arquivos que chegarem depois. Com o Inoa em `Off`, por exemplo, um CDB novo não entra no cadastro. O que já foi ingerido não muda.
 
 ### Subir os hosts com dotnet run
 

@@ -1,11 +1,23 @@
 # Ambiente local: PostgreSQL, Landing, Normalizer, Master e Query API (Fase 0),
-# mais Kafka, Schema Registry e coletor OpenTelemetry (Fase 1).
+# mais Kafka, Schema Registry, coletor OpenTelemetry, Admin.Api, Quality e Admin.Web (Fase 1).
 # Um payload copiado para ./data/inbox/inoa vira instrumento consultável na Query API (http://localhost:5181).
+# A curadoria fica na Admin.Web (http://localhost:5195).
 
 # A senha do PostgreSQL vem do .env local (fora do Git). Crie com:
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
 # Sem GSS: a imagem do runtime não traz a libgssapi e o PostgreSQL local usa senha.
 x-database: &database "Host=postgres;Port=5432;Database=instrument_manager;Username=postgres;Password=${POSTGRES_PASSWORD:?crie o .env com POSTGRES_PASSWORD (ver README)};Gss Encryption Mode=Disable"
+
+# Registry (Admin.Api): perfis de fonte, políticas e SLA que o Normalizer, o Master e o Quality usam. As credenciais são
+# as do emissor local (appsettings.Local.json do Admin.Api) e só valem no ambiente Local. Enquanto o Admin.Api sobe,
+# o host usa o padrão do código e tenta de novo.
+x-registry:
+  address: &registry-address http://admin-api:8080/
+  token: &registry-token http://admin-api:8080/local/token
+  client: &registry-client im-registry
+  secret: &registry-secret local-registry-secret
+  copy: &registry-copy /tmp/registry
+  retry: &registry-retry "00:00:05"
 
 services:
   postgres:
@@ -126,10 +138,18 @@ services:
       Normalizer__CandidateTransport: Kafka
       Normalizer__Kafka__BootstrapServers: kafka:29092
       Normalizer__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Normalizer__Registry__BaseAddress: *registry-address
+      Normalizer__Registry__TokenEndpoint: *registry-token
+      Normalizer__Registry__ClientId: *registry-client
+      Normalizer__Registry__ClientSecret: *registry-secret
+      Normalizer__Registry__LocalCopyDirectory: *registry-copy
+      Normalizer__Registry__RetryInterval: *registry-retry
     volumes:
       # O Normalizer e o Master leem o payload que o Landing gravou: o volume é o mesmo nos três.
       - raw:/data/raw
     depends_on:
+      admin-api:
+        condition: service_started
       postgres:
         condition: service_healthy
       kafka-init:
@@ -150,9 +170,17 @@ services:
       Master__Kafka__Enabled: "true"
       Master__Kafka__BootstrapServers: kafka:29092
       Master__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Master__Registry__BaseAddress: *registry-address
+      Master__Registry__TokenEndpoint: *registry-token
+      Master__Registry__ClientId: *registry-client
+      Master__Registry__ClientSecret: *registry-secret
+      Master__Registry__LocalCopyDirectory: *registry-copy
+      Master__Registry__RetryInterval: *registry-retry
     volumes:
       - raw:/data/raw
     depends_on:
+      admin-api:
+        condition: service_started
       postgres:
         condition: service_healthy
       kafka-init:
@@ -175,6 +203,75 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  admin-api:
+    restart: on-failure
+    build:
+      context: .
+      args:
+        PROJECT: InstrumentManager.Admin.Api
+    environment:
+      ConnectionStrings__Admin: *database
+      Admin__Kafka__Enabled: "true"
+      Admin__Kafka__BootstrapServers: kafka:29092
+      Admin__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      ASPNETCORE_ENVIRONMENT: Local
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:5191:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+
+  quality:
+    # Consome im.dq.v1, mantém as issues e as notificações e publica o dq.resolved que o Master aplica.
+    restart: on-failure
+    build:
+      context: .
+      args:
+        PROJECT: InstrumentManager.Quality
+    environment:
+      ConnectionStrings__Quality: *database
+      Quality__Kafka__Enabled: "true"
+      Quality__Kafka__BootstrapServers: kafka:29092
+      Quality__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Quality__Registry__BaseAddress: *registry-address
+      Quality__Registry__TokenEndpoint: *registry-token
+      Quality__Registry__ClientId: *registry-client
+      Quality__Registry__ClientSecret: *registry-secret
+      Quality__Registry__LocalCopyDirectory: *registry-copy
+      Quality__Registry__RetryInterval: *registry-retry
+      ASPNETCORE_ENVIRONMENT: Local
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:5193:8080"
+    depends_on:
+      admin-api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+
+  admin-web:
+    restart: on-failure
+    build:
+      context: src/InstrumentManager.Admin.Web
+    environment:
+      AUTH_MODE: local
+      QUALITY_URL: http://quality:8080
+      ADMIN_URL: http://admin-api:8080
+    ports:
+      - "127.0.0.1:5195:8080"
+    depends_on:
+      - quality
+      - admin-api
 
 volumes:
   postgres-data:

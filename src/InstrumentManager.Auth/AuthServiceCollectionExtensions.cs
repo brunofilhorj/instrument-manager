@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace InstrumentManager.Auth;
@@ -91,16 +93,28 @@ public static class AuthServiceCollectionExtensions
         jwt.Authority = options.Authority;
     }
 
-    // Access token do Cognito traz client_id no lugar de aud.
+    // Access token do Cognito traz client_id no lugar de aud. O JwtBearer entrega JsonWebToken;
+    // JwtSecurityToken só aparece quando o host troca o validador.
     private static bool AudienceMatches(IEnumerable<string>? audiences, SecurityToken token, string expected)
     {
-        if (audiences is not null && audiences.Contains(expected, StringComparer.Ordinal))
-            return true;
+        var claims = token switch
+        {
+            JsonWebToken jwt => jwt.Claims,
+            JwtSecurityToken jwt => jwt.Claims,
+            _ => [],
+        };
+        // O id token do Cognito traz o app client em aud, mas identifica o usuário na tela, não autoriza a API.
+        if (claims.Any(claim => claim.Type == "token_use" && claim.Value == "id"))
+            return false;
 
-        return token is System.IdentityModel.Tokens.Jwt.JwtSecurityToken jwt
-            && jwt.Claims.Any(claim =>
-                (claim.Type == "client_id" || claim.Type == "aud")
-                && string.Equals(claim.Value, expected, StringComparison.Ordinal));
+        // Com aud presente, só ele vale: client_id diz quem pediu o token, não para qual API.
+        var declared = audiences?.ToArray() ?? [];
+        if (declared.Length > 0)
+            return declared.Contains(expected, StringComparer.Ordinal);
+
+        return claims.Any(claim =>
+            claim.Type == "client_id"
+            && string.Equals(claim.Value, expected, StringComparison.Ordinal));
     }
 
     private static void ConfigurePolicies(AuthorizationOptions auth)

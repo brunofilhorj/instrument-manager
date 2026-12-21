@@ -1,0 +1,128 @@
+import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { detail, issue } from '../test/issues';
+import { problem, renderApp, stubApi, type RecordedCall } from '../test/renderApp';
+import type { Issue } from './types';
+
+const Url = '/api/quality/issues/issue-1';
+
+/** API de uma issue: cada comando devolve o detalhe com a mudança indicada. */
+function stubIssue(initial: Partial<Issue>, commands: Record<string, (call: RecordedCall) => unknown> = {}) {
+  return stubApi({
+    [`GET ${Url}`]: () => detail(initial),
+    'GET /api/quality/issues': () => [issue(initial)],
+    ...Object.fromEntries(Object.entries(commands).map(([name, handler]) => [`POST ${Url}/${name}`, handler])),
+  });
+}
+
+const bodyOf = (calls: RecordedCall[], command: string) => calls.find((call) => call.path === `${Url}/${command}`)?.body;
+
+test('choosing a claim with validity sends the decision and shows the result', async () => {
+  const calls = stubIssue({}, {
+    decide: () =>
+      detail({ status: 'Resolved', decision: 'ChooseClaim', decidedBy: 'curator', winningClaimId: 'claim-110', validTo: '2099-06-30' }),
+  });
+  renderApp('/issues/issue-1', 'curator');
+
+  const decide = await screen.findByRole('button', { name: 'Decidir' });
+  expect(decide).toBeDisabled();
+  await userEvent.click(screen.getByRole('radio', { name: /110 inoa/ }));
+  fireEvent.change(screen.getByLabelText(/Válida até/), { target: { value: '2099-06-30' } });
+  await userEvent.click(decide);
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Claim escolhido por curator: 110 (inoa), válida até 30/06/2099');
+  expect(bodyOf(calls, 'decide')).toEqual({ claimId: 'claim-110', validTo: '2099-06-30' });
+  expect(screen.queryByRole('button', { name: 'Decidir' })).not.toBeInTheDocument();
+});
+
+test('an informed value keeps the numeric type of the claims', async () => {
+  const calls = stubIssue({}, {
+    decide: () => detail({ status: 'Resolved', decision: 'InformValue', decidedBy: 'curator', decisionValue: 110.5 }),
+  });
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: 'Informar outro valor' }));
+  await userEvent.type(screen.getByLabelText('Valor'), '1.000,5');
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('separador de milhar');
+  expect(bodyOf(calls, 'decide')).toBeUndefined();
+
+  await userEvent.clear(screen.getByLabelText('Valor'));
+  await userEvent.type(screen.getByLabelText('Valor'), '110,5');
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Valor informado por curator: 110.5');
+  expect(bodyOf(calls, 'decide')).toEqual({ value: 110.5 });
+});
+
+test('an identity conflict chooses the target instrument, without value or validity', async () => {
+  const calls = stubIssue(
+    { category: 'Identity', path: 'identity', claims: [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }] },
+    { decide: () => detail({ category: 'Identity', status: 'Resolved', decision: 'AssignInstrument', targetInstrumentId: 'instrument-a' }) },
+  );
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: /instrument-a/ }));
+  expect(screen.queryByLabelText(/Válida até/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: 'Informar outro valor' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+
+  await screen.findByRole('status');
+  expect(bodyOf(calls, 'decide')).toEqual({ targetInstrumentId: 'instrument-a' });
+});
+
+test('a late source can only be dismissed, after confirmation', async () => {
+  const calls = stubIssue(
+    { category: 'SourceFreshness', path: 'freshness', claims: [] },
+    { dismiss: () => detail({ category: 'SourceFreshness', claims: [], status: 'Dismissed', decision: 'Dismiss', decidedBy: 'curator' }) },
+  );
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+  expect(screen.queryByRole('button', { name: 'Decidir' })).not.toBeInTheDocument();
+  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar descarte' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Descartada por curator');
+});
+
+test('assigns the issue to the signed-in curator', async () => {
+  const calls = stubIssue({}, { assign: () => detail({ status: 'Assigned', assignee: 'curator' }) });
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Atribuir a mim' }));
+
+  expect(await screen.findByText('Atribuída')).toBeInTheDocument();
+  expect(bodyOf(calls, 'assign')).toEqual({ assignee: 'curator' });
+  expect(screen.queryByRole('button', { name: 'Atribuir a mim' })).not.toBeInTheDocument();
+});
+
+test('when someone else decided first, shows the reason and the current state', async () => {
+  let decided = false;
+  stubApi({
+    [`GET ${Url}`]: () => detail(decided ? { status: 'Resolved', decision: 'ChooseClaim', decidedBy: 'ana', winningClaimId: 'claim-112' } : {}),
+    [`POST ${Url}/decide`]: () => {
+      decided = true;
+      return problem(409, 'Transição de Resolved para Resolved não é permitida.', 'issue.invalid-transition');
+    },
+  });
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: /110 inoa/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Claim escolhido por ana: 112 (outro)');
+  expect(screen.getByRole('alert')).toHaveTextContent('não é permitida');
+});
+
+test('a past validity is not accepted', async () => {
+  const calls = stubIssue({});
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: /110 inoa/ }));
+  fireEvent.change(screen.getByLabelText(/Válida até/), { target: { value: '2020-01-01' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+
+  expect(screen.getByLabelText(/Válida até/)).toBeInvalid();
+  expect(bodyOf(calls, 'decide')).toBeUndefined();
+});

@@ -1,0 +1,68 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { ApiProvider } from './api/ApiProvider';
+import { ApiError } from './api/http';
+import { AuthProvider, useSession } from './auth/AuthProvider';
+import { CallbackPage } from './auth/CallbackPage';
+import type { AuthGateway } from './auth/gateway';
+import { RequireRole, RequireSession } from './auth/guards';
+import { LoginPage } from './auth/LoginPage';
+import { CallbackPath } from './auth/oidcGateway';
+import { hasAnyRole } from './auth/session';
+import { IssueDetailPage } from './curation/IssueDetailPage';
+import { IssueQueuePage } from './curation/IssueQueuePage';
+import { AppLayout } from './layout/AppLayout';
+import { ApprovalsPage } from './registry/ApprovalsPage';
+import { SourceListPage } from './registry/SourceListPage';
+import { SourceProfilePage } from './registry/SourceProfilePage';
+import { Approvals, Curation, Sections, Sources } from './sections';
+
+export function App({ gateway }: { gateway: AuthGateway }) {
+  const [queries] = useState(createQueryClient);
+  return (
+    <QueryClientProvider client={queries}>
+      <AuthProvider gateway={gateway}>
+        <ApiProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path={CallbackPath} element={<CallbackPage />} />
+            <Route element={<RequireSession />}>
+              <Route element={<AppLayout />}>
+                <Route index element={<Home />} />
+                <Route path={Curation.path} element={<RequireRole roles={Curation.roles}><Outlet /></RequireRole>}>
+                  <Route index element={<IssueQueuePage />} />
+                  <Route path=":issueId" element={<IssueDetailPage />} />
+                </Route>
+                <Route path={Sources.path} element={<RequireRole roles={Sources.roles}><Outlet /></RequireRole>}>
+                  <Route index element={<SourceListPage />} />
+                  <Route path=":sourceId" element={<SourceProfilePage />} />
+                </Route>
+                <Route path={Approvals.path} element={<RequireRole roles={Approvals.roles}><ApprovalsPage /></RequireRole>} />
+                <Route path="*" element={<p>Página não encontrada.</p>} />
+              </Route>
+            </Route>
+          </Routes>
+        </ApiProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+/** Leva à primeira área que o papel alcança. */
+function Home() {
+  const session = useSession();
+  const section = Sections.find(({ roles }) => hasAnyRole(session, roles));
+  return section ? <Navigate to={section.path} replace /> : <p>Nenhuma área disponível para o seu papel.</p>;
+}
+
+function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Erro 4xx não melhora repetindo.
+        retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2,
+      },
+    },
+  });
+}

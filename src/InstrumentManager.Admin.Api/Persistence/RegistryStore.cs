@@ -175,7 +175,9 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
     }
 
     /// <summary>
-    /// Esqueleto comum das transições: trava a versão, confere a transição e a regra extra, aplica.
+    /// Esqueleto comum das transições: trava o item e a versão, confere a transição e a regra extra, aplica.
+    /// O item vem primeiro porque ativar mexe em outras versões dele: na ordem inversa, o job de vigência e uma
+    /// aprovação simultânea esperariam um pelo outro.
     /// Ator em branco é falha antes de abrir a transação.
     /// </summary>
     private Task<RegistryResult> MoveAsync(
@@ -191,6 +193,7 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
 
         return InTransactionAsync(async (connection, transaction) =>
         {
+            await RegistryItemSql.LockByVersionAsync(connection, transaction, versionId, cancellationToken);
             var version = await RegistryVersionSql.LockAsync(connection, transaction, versionId, cancellationToken);
             if (version is null)
                 return RegistryResult.Failure(RegistryError.VersionNotFound(versionId));
@@ -218,16 +221,23 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
         return reviewed;
     }
 
-    // O item é travado antes de mexer na Active, para que duas ativações do mesmo item não corram juntas.
+    // O item já vem travado do MoveAsync, para que duas ativações do mesmo item não corram juntas.
     // O evento entra na mesma transação: versão Active sem evento (ou o contrário) não acontece.
     private static async Task<RegistryVersion> ActivateLockedAsync(TransitionStep step, string actor, CancellationToken cancellationToken)
     {
         var (connection, transaction, approved, now) = step;
-        await RegistryItemSql.LockAsync(connection, transaction, approved.ItemId, cancellationToken);
-
         var supersededId = await RegistryVersionSql.SupersedeActiveAsync(connection, transaction, approved.ItemId, now, cancellationToken);
         if (supersededId is Guid previous)
-            await AuditSupersededAsync(step, previous, actor, approved.Number, cancellationToken);
+            await AuditSupersededAsync(
+                step, previous, RegistryVersionStatus.Active, actor, $"Substituída pela versão {approved.Number}.", cancellationToken);
+
+        // A agendada foi escrita sem conhecer esta versão e, ao entrar em vigor, a desfaria.
+        var scheduled = await RegistryVersionSql.SupersedeScheduledBeforeAsync(
+            connection, transaction, approved.ItemId, approved.Number, now, cancellationToken);
+        foreach (var cancelled in scheduled)
+            await AuditSupersededAsync(
+                step, cancelled, RegistryVersionStatus.Approved, actor,
+                $"Cancelada antes da vigência: a versão {approved.Number}, mais nova, entrou em vigor.", cancellationToken);
 
         await RegistryVersionSql.MarkActiveAsync(connection, transaction, approved.VersionId, now, cancellationToken);
         var active = approved with { Status = RegistryVersionStatus.Active };
@@ -236,14 +246,19 @@ public sealed class RegistryStore(NpgsqlDataSource dataSource, TimeProvider cloc
         return active;
     }
 
-    private static Task AuditSupersededAsync(TransitionStep step, Guid previousId, string actor, int replacedBy, CancellationToken cancellationToken) =>
+    private static Task AuditSupersededAsync(
+        TransitionStep step,
+        Guid previousId,
+        RegistryVersionStatus from,
+        string actor,
+        string reason,
+        CancellationToken cancellationToken) =>
         RegistryAuditSql.InsertAsync(
             step.Connection,
             step.Transaction,
             step.Version.ItemId,
             new RegistryAuditEntry(
-                previousId, RegistryAuditAction.Superseded, actor, RegistryVersionStatus.Active,
-                RegistryVersionStatus.Superseded, $"Substituída pela versão {replacedBy}.", step.Now),
+                previousId, RegistryAuditAction.Superseded, actor, from, RegistryVersionStatus.Superseded, reason, step.Now),
             cancellationToken);
 
     /// <summary>Audita a mudança de <c>step.Version</c> (o estado anterior) para <paramref name="changed"/>.</summary>

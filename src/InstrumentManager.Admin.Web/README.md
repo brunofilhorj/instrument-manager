@@ -1,0 +1,68 @@
+# InstrumentManager.Admin.Web
+
+Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, as aprovações pendentes do Registry e a central de notificações.
+
+## Quando usar
+
+Para resolver conflitos de campo e de identidade, ver os avisos do SLA e mudar o modo de uma fonte com quatro olhos. As notificações servem a qualquer usuário interno; o resto depende do papel:
+
+| Área | Papéis |
+| --- | --- |
+| Curadoria | `curator` |
+| Fontes | `reader`, `admin` e `approver` leem; só `admin` propõe. O relatório Shadow não aparece para `reader`. |
+| Aprovações | `approver` revisa; `admin` acompanha. Quem propôs não revisa. |
+
+## Quando não usar
+
+Nenhuma regra mora aqui. A tela esconde o que o papel não alcança, mas quem autoriza e valida é a API. Política de campo se edita pela Admin.Api.
+
+## Desenvolvimento
+
+Precisa do Node 24. O `npm run dev` abre em `http://localhost:5195` e encaminha `/api/quality` para `localhost:5193` e `/api/admin` para `localhost:5191`, as portas do Quality e da Admin.Api no compose e no `dotnet run`. No compose, pare antes o serviço `admin-web`, que usa a mesma porta.
+
+```bash
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+O `npm run build` inclui o typecheck.
+
+## Estrutura
+
+- `src/sections.ts`: itens do menu e papéis de cada área. Área nova entra aqui e em `App.tsx`, com `RequireRole`.
+- `src/auth`: sessão, papéis e os dois provedores (`localGateway`, `oidcGateway`). `useSession().subject` é o nome que as APIs gravam como autor, revisor ou responsável.
+- `src/api`: `useApi()` devolve um cliente por API (`quality`, `admin`), já com o Bearer. Falha vira `ApiError`, com o `code` do `ProblemDetails`; `401` volta ao login.
+- `src/curation`, `src/registry` e `src/notifications`: as telas.
+- `src/test`: `renderApp` monta a aplicação com um papel, e `stubApi` responde por rota.
+
+Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de SLA é filtrada na tela, sobre a resposta.
+
+Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita só alvos e modo, e cada versão substitui o perfil inteiro.
+
+O visual segue o [diagrama de fluxo de dados](../../docs/diagrams/fluxo-de-dados.html): mesma paleta, painéis e caixas, com tema claro e escuro conforme o sistema. As cores ficam em variáveis no início de `src/styles.css`. As fontes IBM Plex vão na imagem, porque a CSP só aceita recursos da própria origem.
+
+A cobertura do relatório Shadow vem do Quality, que só conhece os caminhos com evento de divergência. Os campos que a fonte não trouxe estão na métrica `master.shadow.coverage`.
+
+## Configuração da imagem
+
+A tela lê `/config.json` ao abrir, então a mesma imagem serve a todos os ambientes. O nginx monta esse arquivo e encaminha as APIs pela mesma origem, sem CORS.
+
+| Variável | Uso |
+| --- | --- |
+| `AUTH_MODE` | `local` (emissor local, só no compose) ou `oidc`. Sem padrão: a imagem não sobe sem ela. |
+| `QUALITY_URL`, `ADMIN_URL` | Endereço interno das APIs |
+| `OIDC_AUTHORITY` | Issuer do user pool, igual ao `Authentication:Authority` das APIs |
+| `OIDC_CLIENT_ID` | App client da Admin.Web |
+| `OIDC_SCOPE` | Padrão `openid` |
+| `OIDC_LOGOUT_ENDPOINT` | `https://<domínio do user pool>/logout`. Sem ela, sair só esquece a sessão no navegador. |
+
+## O que o Cognito precisa ter
+
+O user pool ainda não existe, então o login por OIDC só foi exercitado com um provedor simulado. Ao criá-lo:
+
+- App client público (sem segredo), com authorization code e PKCE. Callback em `https://<host>/auth/callback` e logout em `https://<host>/`.
+- Grupos `reader`, `curator`, `approver` e `admin`.
+- Claim `audience` com valor `internal` no access token. O Cognito não a emite sozinho: exige um gatilho de pre token generation que personalize o access token. Sem ela as APIs respondem `403`.
+- `Authentication:Audience` das APIs igual ao id desse app client, porque o access token traz `client_id` no lugar de `aud`. A opção aceita um valor só: enquanto for assim, um app client de serviço (client credentials) com outro id é recusado pela mesma API.

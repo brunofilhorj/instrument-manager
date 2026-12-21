@@ -57,17 +57,23 @@ internal static class RegistryItemSql
         return await command.ExecuteScalarAsync(cancellationToken) as Guid?;
     }
 
-    public static async Task LockAsync(
+    /// <summary>Trava o item da versão. Versão inexistente não trava nada.</summary>
+    public static async Task LockByVersionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        Guid itemId,
+        Guid versionId,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT 1 FROM registry_item WHERE item_id = @itemId FOR UPDATE",
+            """
+            SELECT 1
+            FROM registry_item
+            WHERE item_id = (SELECT item_id FROM registry_version WHERE version_id = @versionId)
+            FOR UPDATE
+            """,
             connection,
             transaction);
-        command.Parameters.AddWithValue("itemId", itemId);
+        command.Parameters.AddWithValue("versionId", versionId);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
