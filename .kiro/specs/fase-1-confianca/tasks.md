@@ -365,7 +365,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-22 — Master aplica a decisão de campo
+- [x] T-22 — Master aplica a decisão de campo
 
 **Objetivo:** A decisão da curadoria chega ao cadastro.
 

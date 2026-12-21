@@ -21,4 +21,15 @@ public sealed record OutboxCause(string CausationId, string? CorrelationId)
     /// </summary>
     public static OutboxCause ForFieldPolicy(int version) =>
         new($"{RegistryItems.FieldPolicySet.Key}@{version}", CorrelationId: null);
+
+    /// <summary>A decisão de curadoria que o Master está aplicando.</summary>
+    public static OutboxCause ForResolution(EventEnvelope<DqResolved> resolution)
+    {
+        ArgumentNullException.ThrowIfNull(resolution);
+        return new OutboxCause(resolution.EventId, resolution.CorrelationId);
+    }
+
+    /// <summary>A expiração de um override, sem lote de origem.</summary>
+    public static OutboxCause ForExpiry(Guid instrumentId, DateTimeOffset asOf) =>
+        new($"curation-expiry:{instrumentId:D}:{asOf:O}", CorrelationId: null);
 }
