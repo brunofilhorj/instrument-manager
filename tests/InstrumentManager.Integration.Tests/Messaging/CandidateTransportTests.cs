@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Messaging;
 using InstrumentManager.Normalizer.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,7 +58,7 @@ public sealed class CandidateTransportTests(PostgresFixture postgres, KafkaFixtu
         await hosts.InitializeAsync();
         await hosts.LandAsync("batch-cdb", "inoa", "cdb-cdbr260086u.json");
         await hosts.RunAsync();
-        var handler = hosts.Master.Services.GetRequiredService<IEventHandler<InstrumentCandidate>>();
+        var handler = hosts.Master.Services.GetRequiredService<KafkaCandidateHandler>();
         var applied = await AppliedCandidateAsync(connectionString);
         // Outra observação: aplicada de verdade, viraria claims novos.
         var changed = applied with { Data = applied.Data with { ObservedAt = applied.Data.ObservedAt.AddDays(1) } };

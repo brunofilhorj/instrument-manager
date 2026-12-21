@@ -26,19 +26,24 @@ public static class MessagingServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registra um consumidor com o próprio handler. O host pode ter vários com o mesmo <typeparamref name="TData"/>,
+    /// um por tópico.
+    /// </summary>
     public static IServiceCollection AddKafkaConsumer<TData, THandler>(
         this IServiceCollection services,
         KafkaConsumerOptions options)
         where THandler : class, IEventHandler<TData>
     {
         services.AddSingleton(options);
-        services.TryAddSingleton<IEventHandler<TData>, THandler>();
+        services.TryAddSingleton<THandler>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DeadLetterMonitor>());
-        services.AddHostedService(provider => new KafkaConsumerHost<TData>(
+        // AddHostedService descartaria em silêncio o segundo consumidor do mesmo TData.
+        services.AddSingleton<IHostedService>(provider => new KafkaConsumerHost<TData>(
             provider.GetRequiredService<KafkaOptions>(),
             options,
             provider.GetRequiredService<IEventSerializer<TData>>(),
-            provider.GetRequiredService<IEventHandler<TData>>(),
+            provider.GetRequiredService<THandler>(),
             provider.GetRequiredService<DeadLetterPublisher>(),
             provider.GetRequiredService<ILogger<KafkaConsumerHost<TData>>>()));
         return services;
