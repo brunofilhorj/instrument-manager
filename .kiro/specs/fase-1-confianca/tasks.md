@@ -346,7 +346,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-21 — Quality: issues e API de curadoria
+- [x] T-21 — Quality: issues e API de curadoria
 
 **Objetivo:** Conflito vira issue com ciclo de vida.
 
