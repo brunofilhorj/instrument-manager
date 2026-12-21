@@ -52,7 +52,6 @@ public static class QualityServiceCollectionExtensions
         services.AddSingleton<NotificationStore>();
         services.AddSingleton<INotifier>(provider => provider.GetRequiredService<NotificationStore>());
         services.AddSingleton<DqEventHandler>();
-        services.AddSingleton<IEventHandler<object>>(provider => provider.GetRequiredService<DqEventHandler>());
         services.AddSingleton<QualitySlaMetrics>();
         services.AddSingleton<SlaJob>();
         AddOutboxPublisher(services, configuration);
