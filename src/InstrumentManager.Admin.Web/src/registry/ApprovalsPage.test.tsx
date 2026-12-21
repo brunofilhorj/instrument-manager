@@ -86,3 +86,14 @@ test('when someone else reviewed first, shows the reason and refreshes the list'
   expect(await screen.findByText('Nenhuma mudança aguardando aprovação.')).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('não é permitida');
 });
+
+test('the reviewer sees that a scheduled version will replace the proposal', async () => {
+  const scheduled = version({ versionId: 'version-3', version: 3, status: 'Approved', effectiveFrom: '2099-06-30T15:00:00+00:00' });
+  stubApi({
+    'GET /api/admin/registry/items': () => [nelogicaItem],
+    'GET /api/admin/registry/items/SourceProfile/nelogica/versions': () => [version(), proposal(), scheduled],
+  });
+  renderApp('/approvals', 'approver');
+
+  expect(await screen.findByText(/A versão 3 já está aprovada e passa a valer em 30\/06\/2099/)).toBeInTheDocument();
+});

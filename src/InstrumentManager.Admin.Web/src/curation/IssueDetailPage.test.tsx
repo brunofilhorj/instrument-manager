@@ -114,3 +114,15 @@ test('when someone else decided first, shows the reason and the current state', 
   expect(await screen.findByRole('status')).toHaveTextContent('Claim escolhido por ana: 112 (outro)');
   expect(screen.getByRole('alert')).toHaveTextContent('não é permitida');
 });
+
+test('a past validity is not accepted', async () => {
+  const calls = stubIssue({});
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: /110 inoa/ }));
+  fireEvent.change(screen.getByLabelText(/Válida até/), { target: { value: '2020-01-01' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+
+  expect(screen.getByLabelText(/Válida até/)).toBeInvalid();
+  expect(bodyOf(calls, 'decide')).toBeUndefined();
+});

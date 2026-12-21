@@ -30,3 +30,9 @@ test('JSON needs to be valid and not null', () => {
   expect(parseValue('json', 'CDI').ok).toBe(false);
   expect(parseValue('json', 'null').ok).toBe(false);
 });
+
+test('JSON numbers that the browser would round are rejected, but digits inside text are not', () => {
+  expect(parseValue('json', '{"rate":110.12345678901234567}').ok).toBe(false);
+  expect(parseValue('json', '[1.2345678901234567e2]').ok).toBe(false);
+  expect(parseValue('json', '{"rate":110.5,"id":"12345678901234567890"}').ok).toBe(true);
+});

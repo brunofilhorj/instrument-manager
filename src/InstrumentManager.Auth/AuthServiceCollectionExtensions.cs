@@ -97,15 +97,21 @@ public static class AuthServiceCollectionExtensions
     // JwtSecurityToken só aparece quando o host troca o validador.
     private static bool AudienceMatches(IEnumerable<string>? audiences, SecurityToken token, string expected)
     {
-        if (audiences is not null && audiences.Contains(expected, StringComparer.Ordinal))
-            return true;
-
         var claims = token switch
         {
             JsonWebToken jwt => jwt.Claims,
             JwtSecurityToken jwt => jwt.Claims,
             _ => [],
         };
+        // O id token do Cognito traz o app client em aud, mas identifica o usuário na tela, não autoriza a API.
+        if (claims.Any(claim => claim.Type == "token_use" && claim.Value == "id"))
+            return false;
+
+        // Com aud presente, só ele vale: client_id diz quem pediu o token, não para qual API.
+        var declared = audiences?.ToArray() ?? [];
+        if (declared.Length > 0)
+            return declared.Contains(expected, StringComparer.Ordinal);
+
         return claims.Any(claim =>
             claim.Type == "client_id"
             && string.Equals(claim.Value, expected, StringComparison.Ordinal));

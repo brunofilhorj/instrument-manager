@@ -8,6 +8,7 @@ import { VersionStatusLabels } from './labels';
 import { asSourceProfile } from './profile';
 import { ProposalForm } from './ProposalForm';
 import { useRegistryCommand, useSourceVersions } from './queries';
+import { ScheduledNotice } from './ScheduledNotice';
 import { ShadowReportView } from './ShadowReportView';
 import type { RegistryVersion } from './types';
 
@@ -31,6 +32,7 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
   const active = versions.find((version) => version.status === 'Active');
   const profile = active && asSourceProfile(active.content);
   const pending = versions.filter((version) => version.status === 'PendingApproval');
+  const scheduled = versions.filter((version) => version.status === 'Approved');
   const canPropose = hasAnyRole(session, ['admin']);
 
   return (
@@ -57,6 +59,7 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
           perfil inteiro, então a última aprovada desfaz a outra.
         </p>
       )}
+      {proposing && <ScheduledNotice versions={scheduled} />}
       {proposing && active && profile && (
         // A versão vigente mudou: a proposta partia de outro perfil.
         <ProposalForm

@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
+import { nelogicaItem } from './test/registry';
 import { problem, renderApp, stubApi } from './test/renderApp';
 
 test('asks for login and returns to the requested page with the token', async () => {
@@ -38,4 +39,18 @@ test('after signing out the next user starts at the home page', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'approver' }));
 
   expect(await screen.findByRole('heading', { name: 'Fontes' })).toBeInTheDocument();
+});
+
+test('after signing out the next user does not see what the previous one loaded', async () => {
+  let answer: () => unknown = () => [nelogicaItem];
+  stubApi({ 'GET /api/admin/registry/items': () => answer() });
+  renderApp('/sources', 'admin');
+  expect(await screen.findByRole('link', { name: 'nelogica' })).toBeInTheDocument();
+
+  answer = () => problem(500, 'indisponível');
+  await userEvent.click(screen.getByRole('button', { name: 'Sair' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'approver' }));
+
+  expect(await screen.findByRole('heading', { name: 'Fontes' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'nelogica' })).not.toBeInTheDocument();
 });

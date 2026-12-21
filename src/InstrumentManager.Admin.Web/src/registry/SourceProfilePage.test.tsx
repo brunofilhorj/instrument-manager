@@ -9,8 +9,8 @@ const VersionsUrl = '/api/admin/registry/items/SourceProfile/nelogica/versions';
 const emptyReport: ShadowReport = { sourceId: 'nelogica', divergenceCount: 0, coveredPaths: [], divergencesByPath: [] };
 
 /** Registry de uma fonte: a proposta vira rascunho e o envio, pendente. */
-function stubSource(report = emptyReport, submit?: () => Response) {
-  let versions: RegistryVersion[] = [version()];
+function stubSource(report = emptyReport, submit?: () => Response, others: RegistryVersion[] = []) {
+  let versions: RegistryVersion[] = [version(), ...others];
   return stubApi({
     'GET /api/admin/registry/items': () => [nelogicaItem, { ...nelogicaItem, itemId: 'sla', kind: 'CurationSla', key: 'default' }],
     [`GET ${VersionsUrl}`]: () => versions,
@@ -124,4 +124,17 @@ test('a reader sees the profile without the Shadow report, which the API would r
   expect(await screen.findByRole('heading', { name: 'Perfil vigente (versão 1)' })).toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Relatório Shadow' })).not.toBeInTheDocument();
   expect(calls.some((call) => call.path.includes('/shadow/'))).toBe(false);
+});
+
+test('warns about pending and scheduled versions before proposing', async () => {
+  stubSource(emptyReport, undefined, [
+    proposal(),
+    proposal({ versionId: 'version-3', version: 3, status: 'Approved', effectiveFrom: '2099-06-30T15:00:00+00:00' }),
+  ]);
+  renderApp('/sources/nelogica', 'admin');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Propor mudança' }));
+
+  expect(screen.getByText(/Já há versão aguardando aprovação \(2\)/)).toBeInTheDocument();
+  expect(screen.getByText(/A versão 3 já está aprovada e passa a valer em 30\/06\/2099/)).toBeInTheDocument();
 });

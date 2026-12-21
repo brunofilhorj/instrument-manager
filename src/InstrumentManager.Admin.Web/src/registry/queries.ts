@@ -26,6 +26,8 @@ export function useSourceVersions(sourceId: string) {
 export interface PendingApproval {
   proposed: RegistryVersion;
   active: RegistryVersion | null;
+  /** Já aprovadas, à espera da vigência. */
+  scheduled: RegistryVersion[];
 }
 
 /** A API não lista pendências; elas saem das versões de cada item. O Registry tem poucos itens. */
@@ -43,9 +45,10 @@ export function usePendingApprovals() {
 
 function pendingOf(versions: RegistryVersion[]): PendingApproval[] {
   const active = versions.find((version) => version.status === 'Active') ?? null;
+  const scheduled = versions.filter((version) => version.status === 'Approved');
   return versions
     .filter((version) => version.status === 'PendingApproval')
-    .map((proposed) => ({ proposed, active }));
+    .map((proposed) => ({ proposed, active, scheduled }));
 }
 
 const listVersions = (admin: HttpClient, kind: RegistryItemKind, key: string) =>

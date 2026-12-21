@@ -100,15 +100,36 @@ public sealed class AuthApiTests(PostgresFixture postgres)
         Assert.Equal(expected, response.StatusCode);
     }
 
-    private static string CognitoShapedToken(IServiceProvider services, string clientId)
+    /// <summary>O <c>client_id</c> certo não basta quando o token foi emitido para outra API ou é um id token.</summary>
+    [Theory]
+    [InlineData("instrument-manager", "access", HttpStatusCode.OK)]
+    [InlineData("https://other-api.example", "access", HttpStatusCode.Unauthorized)]
+    [InlineData("instrument-manager", "id", HttpStatusCode.Unauthorized)]
+    public async Task Token_with_aud_is_accepted_only_as_an_access_token_for_this_api(
+        string audience, string tokenUse, HttpStatusCode expected)
+    {
+        await using var quality = new QualityApiFactory(await postgres.CreateIsolatedDatabaseAsync());
+        using var client = quality.CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", CognitoShapedToken(quality.Services, "instrument-manager", audience, tokenUse));
+
+        using var response = await client.GetAsync("/issues");
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    private static string CognitoShapedToken(
+        IServiceProvider services, string clientId, string? audience = null, string tokenUse = "access")
     {
         var options = services.GetRequiredService<AuthenticationOptions>();
         var token = new JwtSecurityToken(
             issuer: options.Authority,
+            audience: audience,
             claims:
             [
                 new Claim(JwtRegisteredClaimNames.Sub, "7f1c0a52-user"),
                 new Claim("client_id", clientId),
+                new Claim("token_use", tokenUse),
                 new Claim("cognito:groups", AuthRoles.Curator),
                 new Claim(AuthAudiences.ClaimType, AuthAudiences.Internal),
             ],

@@ -141,6 +141,8 @@ O conflito segura o grupo da taxa inteiro, então aparece também uma issue de `
 2. Saia e entre como `approver`. Em Aprovações, compare a proposta com o perfil vigente e aprove, ou rejeite com motivo.
 3. A versão aprovada aparece como vigente na página da fonte e em `GET /registry/items/SourceProfile/<fonte>/active` da Admin.Api.
 
+No compose, a mudança para aí: Normalizer, Master e Quality ainda não estão ligados ao Registry e seguem com o perfil padrão do código. O modo aprovado não altera a ingestão local.
+
 ### Subir os hosts com dotnet run
 
 Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. O Normalizer aplica identidade e `candidate_inbox`; o Master espera esses diários e aplica só o schema de escrita. No `dotnet run`, suba Landing e Normalizer antes do Master.

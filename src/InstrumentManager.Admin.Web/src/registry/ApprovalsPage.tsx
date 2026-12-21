@@ -5,6 +5,7 @@ import { formatDateTime } from '../format';
 import { ContentView } from './ContentView';
 import { KindLabels } from './labels';
 import { usePendingApprovals, useRegistryCommand, type PendingApproval } from './queries';
+import { ScheduledNotice } from './ScheduledNotice';
 import type { RegistryVersion } from './types';
 
 type Review = (outcome: 'approve' | 'reject', reason: string) => void;
@@ -44,7 +45,7 @@ function describeReview(version: RegistryVersion): string {
 
 function PendingCard({ pending, busy, onReview }: { pending: PendingApproval; busy: boolean; onReview: Review }) {
   const session = useSession();
-  const { proposed, active } = pending;
+  const { proposed, active, scheduled } = pending;
   const title = `${KindLabels[proposed.kind]}: ${proposed.key}, versão ${proposed.version}`;
   return (
     <article className="card" aria-label={title}>
@@ -54,6 +55,7 @@ function PendingCard({ pending, busy, onReview }: { pending: PendingApproval; bu
         <small> {proposed.author} · {formatDateTime(proposed.createdAt)}</small>
       </p>
       {proposed.effectiveFrom && <p>Vigência a partir de {formatDateTime(proposed.effectiveFrom)}.</p>}
+      <ScheduledNotice versions={scheduled} />
       <div className="comparison">
         <section aria-label="Vigente">
           <h3>{active ? `Vigente (versão ${active.version})` : 'Nenhuma versão vigente'}</h3>

@@ -7,6 +7,7 @@ export type ParsedValue = { ok: true; value: JsonValue } | { ok: false; error: s
 
 const IsoDate = /^\d{4}-\d{2}-\d{2}$/;
 const MaxExactDigits = 15;
+const PrecisionError = `Use até ${MaxExactDigits} dígitos por número: acima disso o navegador arredonda.`;
 
 /** Claims de tipos diferentes, objetos ou nenhum claim pedem JSON explícito. */
 export function valueKindOf(claims: readonly DisputedClaim[]): ValueKind {
@@ -41,14 +42,20 @@ export function parseValue(kind: ValueKind, raw: string): ParsedValue {
 function parseNumber(text: string): ParsedValue {
   if (!/^-?\d+([.,]\d+)?$/.test(text))
     return { ok: false, error: 'Use só dígitos e um separador decimal, sem separador de milhar.' };
-  if (text.replace(/\D/g, '').replace(/^0+/, '').length > MaxExactDigits)
-    return { ok: false, error: `Use até ${MaxExactDigits} dígitos: acima disso o navegador arredonda.` };
+  if (losesPrecision(text)) return { ok: false, error: PrecisionError };
   return { ok: true, value: Number(text.replace(',', '.')) };
 }
+
+const losesPrecision = (digits: string) => digits.replace(/\D/g, '').replace(/^0+/, '').length > MaxExactDigits;
+
+/** Mantissas dos números do JSON; dígitos dentro de texto não contam. */
+const numbersIn = (json: string) => json.replace(/"(?:\\.|[^"\\])*"/g, '""').match(/\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g) ?? [];
 
 function parseJson(text: string): ParsedValue {
   try {
     const value = JSON.parse(text) as JsonValue;
+    if (numbersIn(text).some((number) => losesPrecision(number.split(/[eE]/)[0] ?? '')))
+      return { ok: false, error: PrecisionError };
     return value === null ? { ok: false, error: 'O valor não pode ser nulo.' } : { ok: true, value };
   } catch {
     return { ok: false, error: 'JSON inválido. Texto vai entre aspas.' };
