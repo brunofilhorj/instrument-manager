@@ -208,6 +208,36 @@ internal static class RegistryVersionSql
         return await command.ExecuteScalarAsync(cancellationToken) as Guid?;
     }
 
+    /// <summary>Cancela as aprovadas de número menor que ainda esperavam a vigência e devolve quais foram.</summary>
+    public static async Task<IReadOnlyList<Guid>> SupersedeScheduledBeforeAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid itemId,
+        int number,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE registry_version
+            SET status = 'Superseded', superseded_at = @now
+            WHERE item_id = @itemId AND status = 'Approved' AND version < @number
+            RETURNING version_id
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("itemId", itemId);
+        command.Parameters.AddWithValue("number", number);
+        command.Parameters.AddWithValue("now", now);
+
+        var superseded = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            superseded.Add(reader.GetGuid(0));
+
+        return superseded;
+    }
+
     private static async Task<RegistryVersion?> ReadSingleAsync(NpgsqlCommand command, CancellationToken cancellationToken)
     {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

@@ -1334,7 +1334,8 @@ public sealed class CandidateApplier(
         var instrumentId = instrument.InstrumentId.ToString();
         foreach (var decision in decisions)
         {
-            if (decision.Result.Conflict is null)
+            // Retido só por causa do grupo: a dúvida é do outro campo, que emite o próprio conflito.
+            if (decision.Result.Conflict is null or { IsGroupHold: true })
                 continue;
             if (decision.Result.Outcome is not (ResolutionOutcome.Held or ResolutionOutcome.Pending))
                 continue;

@@ -122,6 +122,83 @@ public sealed class RegistryWorkflowTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Newer_version_taking_effect_cancels_the_older_scheduled_one()
+    {
+        await using var bed = await RegistryTestBed.CreateAsync(postgres);
+        var effectiveFrom = RegistryTestBed.Start.AddDays(3);
+        var scheduled = await ApprovedAsync(bed, effectiveFrom);
+
+        var newer = await ApprovedAsync(bed, effectiveFrom: null);
+        bed.Clock.Now = effectiveFrom;
+        var late = await bed.Store.ActivateAsync(scheduled.VersionId);
+
+        Assert.Equal(RegistryVersionStatus.Active, newer.Status);
+        Assert.Equal(RegistryVersionStatus.Superseded, (await bed.Store.GetVersionAsync(scheduled.VersionId))!.Status);
+        Assert.Empty(await bed.Store.ListDueAsync());
+        Assert.Equal("registry.invalid-transition", late.Error?.Code);
+        Assert.Equal(newer.VersionId, (await bed.ActiveInoaProfileAsync()).VersionId);
+        var cancelled = Assert.Single(
+            await bed.Store.ListAuditAsync(newer.ItemId),
+            entry => entry.VersionId == scheduled.VersionId && entry.Action == RegistryAuditAction.Superseded);
+        Assert.Equal(RegistryVersionStatus.Approved, cancelled.FromStatus);
+        Assert.Contains($"versão {newer.Number}", cancelled.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Scheduled_versions_in_sequence_both_take_effect()
+    {
+        await using var bed = await RegistryTestBed.CreateAsync(postgres);
+        var first = await ApprovedAsync(bed, RegistryTestBed.Start.AddDays(3));
+        var second = await ApprovedAsync(bed, RegistryTestBed.Start.AddDays(5));
+
+        bed.Clock.Now = RegistryTestBed.Start.AddDays(3);
+        RegistryTestBed.Succeeded(await bed.Store.ActivateAsync(first.VersionId));
+        Assert.Equal(RegistryVersionStatus.Approved, (await bed.Store.GetVersionAsync(second.VersionId))!.Status);
+
+        bed.Clock.Now = RegistryTestBed.Start.AddDays(5);
+        RegistryTestBed.Succeeded(await bed.Store.ActivateAsync(second.VersionId));
+        Assert.Equal(second.VersionId, (await bed.ActiveInoaProfileAsync()).VersionId);
+    }
+
+    [Fact]
+    public async Task Scheduled_version_newer_than_the_one_taking_effect_is_kept()
+    {
+        await using var bed = await RegistryTestBed.CreateAsync(postgres);
+        var older = await bed.PendingAsync(RegistryTestBed.InoaProfileChange("alice"));
+        var scheduled = await ApprovedAsync(bed, RegistryTestBed.Start.AddDays(3));
+
+        RegistryTestBed.Succeeded(await bed.Store.ApproveAsync(older.VersionId, "bob"));
+
+        Assert.Equal(RegistryVersionStatus.Approved, (await bed.Store.GetVersionAsync(scheduled.VersionId))!.Status);
+    }
+
+    /// <summary>O job de vigência e a aprovação da mais nova ao mesmo tempo: nenhum trava o outro e a mais nova vale.</summary>
+    [Fact]
+    public async Task Activation_job_racing_a_newer_approval_leaves_the_newer_version_active()
+    {
+        await using var bed = await RegistryTestBed.CreateAsync(postgres);
+        for (var round = 1; round <= 10; round++)
+        {
+            var due = bed.Clock.Now.AddHours(1);
+            var scheduled = await ApprovedAsync(bed, due);
+            var pending = await bed.PendingAsync(RegistryTestBed.InoaProfileChange("alice"));
+            bed.Clock.Now = due;
+
+            var approval = bed.Store.ApproveAsync(pending.VersionId, "bob");
+            await Task.WhenAll(approval, bed.Store.ActivateAsync(scheduled.VersionId));
+
+            RegistryTestBed.Succeeded(await approval);
+            Assert.Equal(pending.VersionId, (await bed.ActiveInoaProfileAsync()).VersionId);
+        }
+    }
+
+    private static async Task<RegistryVersion> ApprovedAsync(RegistryTestBed bed, DateTimeOffset? effectiveFrom)
+    {
+        var pending = await bed.PendingAsync(RegistryTestBed.InoaProfileChange("alice", effectiveFrom));
+        return RegistryTestBed.Succeeded(await bed.Store.ApproveAsync(pending.VersionId, "bob"));
+    }
+
+    [Fact]
     public async Task Proposal_with_content_the_domain_rejects_is_not_stored()
     {
         await using var bed = await RegistryTestBed.CreateAsync(postgres);

@@ -49,7 +49,7 @@ A survivorship roda por instrumento e por campo, sempre sobre os claims. É uma 
 
 Todo o resto começa como Normal ou Low. A lista vira configuração no Registry e é revista com a curadoria.
 
-Campos que só fazem sentido juntos formam um grupo: indexer, rate e spread; expiry e strike; lotSize e tickSize. O hold vale para o grupo inteiro, para nunca publicar uma combinação incoerente. A Query API mostra o valor atual com um marcador de mudança pendente e há SLA de curadoria com escalonamento.
+Campos que só fazem sentido juntos formam um grupo: indexer, rate e spread; expiry e strike; lotSize e tickSize. O hold vale para o grupo inteiro, para nunca publicar uma combinação incoerente. Só o campo que diverge ou falha na validação emite `dq.conflict-detected` e abre issue; os que ficam retidos por causa do grupo são liberados junto com ele. A Query API mostra o valor atual com um marcador de mudança pendente e há SLA de curadoria com escalonamento.
 
 ## Interface C#
 

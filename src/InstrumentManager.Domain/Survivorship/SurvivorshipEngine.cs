@@ -163,7 +163,7 @@ public sealed class SurvivorshipEngine : ISurvivorshipEngine
         {
             Outcome = outcome,
             Next = null,
-            Conflict = new ConflictInfo("grupo", result.WinningClaimIds),
+            Conflict = new ConflictInfo(ConflictInfo.GroupReason, result.WinningClaimIds),
         };
     }
 

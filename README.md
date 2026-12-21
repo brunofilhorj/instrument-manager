@@ -133,7 +133,7 @@ O script cria um CDB novo com 110% do CDI pelo Inoa e 112% por uma fonte fictíc
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE1"
 ```
 
-O conflito segura o grupo da taxa inteiro, então aparece também uma issue de `fixedIncome.indexer`, com motivo `grupo`. Decidir `indexPercent` já publica o CDB; a outra continua aberta até alguém a encerrar.
+O conflito segura o grupo da taxa inteiro, mas só `fixedIncome.indexPercent`, o campo que diverge, abre issue. A decisão libera os outros campos do grupo junto.
 
 ### Mudar o modo de uma fonte pela Admin.Web
 
