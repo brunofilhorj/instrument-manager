@@ -38,21 +38,21 @@ export function stubApi(routes: Record<string, Handler>) {
   return calls;
 }
 
-export function sessionFor(role: Role): Session {
+export function sessionFor(role: Role, ...others: Role[]): Session {
   return {
     accessToken: `token-${role}`,
     subject: role,
     displayName: role,
-    roles: [role],
+    roles: [role, ...others],
     expiresAt: Date.now() + 3_600_000,
   };
 }
 
-/** A aplicação inteira, já com a sessão do papel (ou sem sessão). O login local aceita qualquer papel. */
-export function renderApp(path: string, role?: Role) {
+/** A aplicação inteira, já com a sessão do papel (ou sem sessão). O nome do usuário é o do primeiro papel. */
+export function renderApp(path: string, role?: Role, ...others: Role[]) {
   const gateway: LocalGateway = {
     mode: 'local',
-    restore: async () => (role ? sessionFor(role) : null),
+    restore: async () => (role ? sessionFor(role, ...others) : null),
     signIn: async (user) => sessionFor(user as Role),
     signOut: async () => undefined,
     clear: async () => undefined,

@@ -1,10 +1,16 @@
 # InstrumentManager.Admin.Web
 
-Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue e a central de notificações.
+Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, as aprovações pendentes do Registry e a central de notificações.
 
 ## Quando usar
 
-Para resolver conflitos de campo e de identidade e ver os avisos do SLA. A curadoria exige o papel `curator`; as notificações, qualquer usuário interno.
+Para resolver conflitos de campo e de identidade, ver os avisos do SLA e mudar o modo de uma fonte com quatro olhos. As notificações servem a qualquer usuário interno; o resto depende do papel:
+
+| Área | Papéis |
+| --- | --- |
+| Curadoria | `curator` |
+| Fontes | `reader`, `admin` e `approver` leem; só `admin` propõe. O relatório Shadow não aparece para `reader`. |
+| Aprovações | `approver` revisa; `admin` acompanha. Quem propôs não revisa. |
 
 ## Quando não usar
 
@@ -28,10 +34,14 @@ O `npm run build` inclui o typecheck.
 - `src/sections.ts`: itens do menu e papéis de cada área. Área nova entra aqui e em `App.tsx`, com `RequireRole`.
 - `src/auth`: sessão, papéis e os dois provedores (`localGateway`, `oidcGateway`). `useSession().subject` é o nome que as APIs gravam como autor, revisor ou responsável.
 - `src/api`: `useApi()` devolve um cliente por API (`quality`, `admin`), já com o Bearer. Falha vira `ApiError`, com o `code` do `ProblemDetails`; `401` volta ao login.
-- `src/curation` e `src/notifications`: as telas.
+- `src/curation`, `src/registry` e `src/notifications`: as telas.
 - `src/test`: `renderApp` monta a aplicação com um papel, e `stubApi` responde por rota.
 
 Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de SLA é filtrada na tela, sobre a resposta.
+
+Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita só alvos e modo, e cada versão substitui o perfil inteiro.
+
+A cobertura do relatório Shadow vem do Quality, que só conhece os caminhos com evento de divergência. Os campos que a fonte não trouxe estão na métrica `master.shadow.coverage`.
 
 ## Configuração da imagem
 

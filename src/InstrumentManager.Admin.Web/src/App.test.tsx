@@ -31,11 +31,11 @@ test('goes back to login when the API rejects the token', async () => {
 });
 
 test('after signing out the next user starts at the home page', async () => {
-  stubApi({ 'GET /api/quality/issues': () => [] });
+  stubApi({ 'GET /api/quality/issues': () => [], 'GET /api/admin/registry/items': () => [] });
   renderApp('/issues', 'curator');
 
   await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
   await userEvent.click(await screen.findByRole('button', { name: 'approver' }));
 
-  expect(await screen.findByText('Nenhuma área disponível para o seu papel.')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Fontes' })).toBeInTheDocument();
 });

@@ -135,6 +135,12 @@ curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-ali
 
 O conflito segura o grupo da taxa inteiro, então aparece também uma issue de `fixedIncome.indexer`, com motivo `grupo`. Decidir `indexPercent` já publica o CDB; a outra continua aberta até alguém a encerrar.
 
+### Mudar o modo de uma fonte pela Admin.Web
+
+1. Entre como `admin`, abra Fontes, escolha a fonte e clique em Propor mudança. Ajuste os alvos e o modo, informe o motivo e envie para aprovação.
+2. Saia e entre como `approver`. Em Aprovações, compare a proposta com o perfil vigente e aprove, ou rejeite com motivo.
+3. A versão aprovada aparece como vigente na página da fonte e em `GET /registry/items/SourceProfile/<fonte>/active` da Admin.Api.
+
 ### Subir os hosts com dotnet run
 
 Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. O Normalizer aplica identidade e `candidate_inbox`; o Master espera esses diários e aplica só o schema de escrita. No `dotnet run`, suba Landing e Normalizer antes do Master.

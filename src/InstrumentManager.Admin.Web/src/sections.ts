@@ -9,4 +9,8 @@ export interface Section {
 /** Itens do menu e papéis de cada área. A rota usa a mesma lista no `RequireRole`. */
 export const Curation: Section = { path: '/issues', label: 'Curadoria', roles: ['curator'] };
 
-export const Sections: readonly Section[] = [Curation];
+export const Sources: Section = { path: '/sources', label: 'Fontes', roles: ['admin', 'approver', 'reader'] };
+/** O `admin` acompanha o que propôs; só o `approver` revisa. */
+export const Approvals: Section = { path: '/approvals', label: 'Aprovações', roles: ['approver', 'admin'] };
+
+export const Sections: readonly Section[] = [Curation, Sources, Approvals];

@@ -82,6 +82,17 @@ td small { display: block; }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
 .history { margin: 0; padding-left: 1.2rem; }
 
+.mode-Active { background: #d3ecd9; }
+.mode-Shadow { background: #fdf0c8; }
+.decision .target { border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem; width: 100%; }
+.target > label { display: grid; gap: 0.2rem; font-size: 0.9rem; }
+.target > button { justify-self: start; }
+.kinds { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; margin: 1rem 0; }
+.comparison h3 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+.json { max-height: 24rem; overflow: auto; margin: 0; font-size: 0.8rem; }
+details summary { cursor: pointer; padding: 0.4rem 0; overflow-wrap: anywhere; }
+
 .notifications { position: relative; }
 .notification-panel {
   position: absolute;
