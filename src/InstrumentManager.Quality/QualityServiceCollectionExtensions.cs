@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Messaging;
@@ -28,10 +29,11 @@ public static class QualityServiceCollectionExtensions
     /// API de curadoria, consumidor de <c>im.dq.v1</c>, outbox de <c>dq.resolved</c> e o job de SLA e frescor.
     /// Com <c>Quality:Kafka:Enabled</c>, o consumidor e a outbox usam o Kafka; sem ele, a outbox vai para o log.
     /// </summary>
-    public static IServiceCollection AddQuality(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddQuality(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         var environmentName = configuration["DOTNET_ENVIRONMENT"]
             ?? configuration["ASPNETCORE_ENVIRONMENT"]
@@ -39,6 +41,7 @@ public static class QualityServiceCollectionExtensions
 
         services.AddProblemDetails();
         services.AddOpenApi();
+        services.AddInstrumentManagerAuth(configuration, environment);
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddSingleton(TimeProvider.System);
         AddRegistry(services, configuration, environmentName);

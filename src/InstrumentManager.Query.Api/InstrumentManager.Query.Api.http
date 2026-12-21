@@ -1,17 +1,28 @@
 @InstrumentManager.Query.Api_HostAddress = http://localhost:5181
 
+# @name login
+POST {{InstrumentManager.Query.Api_HostAddress}}/local/token
+Content-Type: application/json
+
+{ "user": "reader" }
+
+###
+
 GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U
 Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
 
 ###
 
 GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=ISIN&idValue=BRENBRACNOR2&asOf=2026-12-01
 Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
 
 ###
 
 # fields por caminho ("fixedIncome.indexer") em vez de aninhado.
 GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U
 Accept: application/vnd.instrument-manager.flat+json
+Authorization: Bearer {{login.response.body.access_token}}
 
 ###

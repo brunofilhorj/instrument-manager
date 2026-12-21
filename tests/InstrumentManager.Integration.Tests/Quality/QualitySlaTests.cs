@@ -25,6 +25,7 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
     private AdjustableTime _clock = null!;
     private QualityApiFactory _api = null!;
     private HttpClient _client = null!;
+    private HttpClient _approver = null!;
 
     public async Task InitializeAsync()
     {
@@ -32,11 +33,13 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         _clock = new AdjustableTime(MondayMorning);
         _api = new QualityApiFactory(_connectionString, _clock);
         _client = _api.CreateClient();
+        _approver = _api.CreateClientFor("approver");
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
+        _approver.Dispose();
         await _api.DisposeAsync();
     }
 
@@ -50,39 +53,41 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
 
         await Job.RunOnceAsync(CancellationToken.None);
-        Assert.Equal(0, (await NotificationsAsync("curator")).GetArrayLength());
+        Assert.Equal(0, (await NotificationsAsync()).GetArrayLength());
         Assert.Null((await GetAsync($"/issues/{issueId}")).GetProperty("issue").GetProperty("slaStage").GetString());
 
         _clock.UtcNow = MondayMorning.AddHours(2);
         await Job.RunOnceAsync(CancellationToken.None);
-        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], Subjects(await NotificationsAsync("curator")));
-        Assert.Equal(0, (await NotificationsAsync("approver")).GetArrayLength());
+        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], Subjects(await NotificationsAsync()));
+        Assert.Equal(0, (await ApproverNotificationsAsync()).GetArrayLength());
         Assert.Equal("Warning", await StageAsync(issueId));
 
-        await PostAsync($"/issues/{issueId}/assign", new { actor = "ana", assignee = "bruno" });
+        await PostAsync($"/issues/{issueId}/assign", new { assignee = "curator" });
 
         _clock.UtcNow = MondayMorning.AddHours(4);
         await Job.RunOnceAsync(CancellationToken.None);
         Assert.Equal(
-            ["Issue " + issueId + " reached the owner SLA stage."],
-            Subjects(await NotificationsAsync(user: "bruno")));
-        Assert.Equal(["Issue " + issueId + " reached the owner SLA stage."], Subjects(await NotificationsAsync("approver")));
+            [
+                "Issue " + issueId + " reached the owner SLA stage.",
+                "Issue " + issueId + " reached the warning SLA stage.",
+            ],
+            Subjects(await NotificationsAsync()).Order());
+        Assert.Equal(["Issue " + issueId + " reached the owner SLA stage."], Subjects(await ApproverNotificationsAsync()));
         Assert.Equal("Owner", await StageAsync(issueId));
 
         _clock.UtcNow = MondayMorning.AddDays(1);
         await Job.RunOnceAsync(CancellationToken.None);
         await Job.RunOnceAsync(CancellationToken.None);
 
-        var curator = Subjects(await NotificationsAsync("curator"));
-        var assignee = Subjects(await NotificationsAsync(user: "bruno"));
-        var approver = Subjects(await NotificationsAsync("approver"));
-        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], curator);
+        var curator = Subjects(await NotificationsAsync());
+        var approver = Subjects(await ApproverNotificationsAsync());
         Assert.Equal(
             [
                 "Issue " + issueId + " reached the alert SLA stage.",
                 "Issue " + issueId + " reached the owner SLA stage.",
+                "Issue " + issueId + " reached the warning SLA stage.",
             ],
-            assignee.Order());
+            curator.Order());
         Assert.Equal(
             [
                 "Issue " + issueId + " reached the alert SLA stage.",
@@ -106,8 +111,8 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         await Job.RunOnceAsync(CancellationToken.None);
 
         Assert.Equal("Alert", await StageAsync(issueId));
-        Assert.Equal(3, (await NotificationsAsync("curator")).GetArrayLength());
-        Assert.Equal(2, (await NotificationsAsync("approver")).GetArrayLength());
+        Assert.Equal(3, (await NotificationsAsync()).GetArrayLength());
+        Assert.Equal(2, (await ApproverNotificationsAsync()).GetArrayLength());
     }
 
     [Fact]
@@ -183,10 +188,13 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
     private async Task<string?> StageAsync(Guid issueId) =>
         (await GetAsync($"/issues/{issueId}")).GetProperty("issue").GetProperty("slaStage").GetString();
 
-    private Task<JsonElement> NotificationsAsync(string? role = null, string? user = null)
+    private Task<JsonElement> NotificationsAsync() => GetAsync("/notifications");
+
+    private async Task<JsonElement> ApproverNotificationsAsync()
     {
-        var query = user is not null ? $"user={user}" : $"role={role}";
-        return GetAsync("/notifications?" + query);
+        using var response = await _approver.GetAsync("/notifications");
+        response.EnsureSuccessStatusCode();
+        return Json(await response.Content.ReadAsStringAsync());
     }
 
     private static EventEnvelope<object> Conflict(string eventId, string instrumentId, string path) =>

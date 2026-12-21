@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Quality.Notifications;
 
 namespace InstrumentManager.Quality.Endpoints;
@@ -10,9 +11,9 @@ public static class NotificationEndpoints
 {
     public static IEndpointRouteBuilder MapNotificationEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var notifications = endpoints.MapGroup("/notifications");
+        var notifications = endpoints.MapGroup("/notifications").RequireAuthorization(AuthPolicies.Internal);
         notifications.MapGet("/", ListAsync).WithName("ListNotifications")
-            .Produces<IReadOnlyList<Notification>>().ProducesProblem(StatusCodes.Status400BadRequest);
+            .Produces<IReadOnlyList<Notification>>();
         notifications.MapPost("/{notificationId:guid}/read", MarkReadAsync).WithName("MarkNotificationRead")
             .Produces<Notification>().ProducesProblem(StatusCodes.Status404NotFound);
         return endpoints;
@@ -20,19 +21,11 @@ public static class NotificationEndpoints
 
     private static async Task<IResult> ListAsync(
         NotificationStore store,
-        string? user,
-        string[]? role,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
-        var recipient = string.IsNullOrWhiteSpace(user) ? null : user.Trim();
-        var roles = (role ?? [])
-            .Where(item => !string.IsNullOrWhiteSpace(item))
-            .Select(item => item.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (recipient is null && roles.Length == 0)
-            return NotificationProblems.For(NotificationError.MissingAudience());
-
+        var recipient = CallerIdentity.Name(context.User);
+        var roles = CallerIdentity.Roles(context.User);
         return Results.Ok(await store.ListAsync(recipient, roles, cancellationToken));
     }
 

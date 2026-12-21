@@ -35,6 +35,7 @@ public sealed class FieldPolicyRecalculationAcceptanceTests(PostgresFixture post
     private string _adminConnectionString = string.Empty;
     private AdminApiFactory _api = null!;
     private HttpClient _client = null!;
+    private HttpClient _approver = null!;
 
     public async Task InitializeAsync()
     {
@@ -42,11 +43,13 @@ public sealed class FieldPolicyRecalculationAcceptanceTests(PostgresFixture post
         _adminConnectionString = await postgres.CreateIsolatedDatabaseAsync();
         _api = new AdminApiFactory(_adminConnectionString);
         _client = _api.CreateClient();
+        _approver = _api.CreateApproverClient();
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
+        _approver.Dispose();
         await _api.DisposeAsync();
         _localCopies.Dispose();
     }
@@ -99,10 +102,10 @@ public sealed class FieldPolicyRecalculationAcceptanceTests(PostgresFixture post
     private async Task<int> ActivateSourceOrderAsync(IHost master, params string[] sourceOrder)
     {
         var content = JsonSerializer.SerializeToElement(RegistryConfigs.SeedWithSourceOrder(sourceOrder), RegistryContent.Options);
-        var draft = await PostAsync($"{FieldPolicyItem}/versions", new { content, author = "alice", reason = "Prioridade das fontes." }, HttpStatusCode.Created);
+        var draft = await PostAsync($"{FieldPolicyItem}/versions", new { content, reason = "Prioridade das fontes." }, HttpStatusCode.Created);
         var versionId = draft.GetProperty("versionId").GetGuid();
-        await PostAsync($"/registry/versions/{versionId}/submit", new { actor = "alice" }, HttpStatusCode.OK);
-        var active = await PostAsync($"/registry/versions/{versionId}/approve", new { reviewer = "bob", reason = "Ok." }, HttpStatusCode.OK);
+        await PostAsync($"/registry/versions/{versionId}/submit", new { }, HttpStatusCode.OK);
+        var active = await PostAsync(_approver, $"/registry/versions/{versionId}/approve", new { reason = "Ok." }, HttpStatusCode.OK);
         Assert.Equal("Active", active.GetProperty("status").GetString());
 
         await DeliverLatestPolicyChangedAsync(master);
@@ -162,9 +165,12 @@ public sealed class FieldPolicyRecalculationAcceptanceTests(PostgresFixture post
         return subjects;
     }
 
-    private async Task<JsonElement> PostAsync(string path, object body, HttpStatusCode expected)
+    private Task<JsonElement> PostAsync(string path, object body, HttpStatusCode expected) =>
+        PostAsync(_client, path, body, expected);
+
+    private static async Task<JsonElement> PostAsync(HttpClient client, string path, object body, HttpStatusCode expected)
     {
-        using var response = await _client.PostAsJsonAsync(path, body);
+        using var response = await client.PostAsJsonAsync(path, body);
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == expected, $"{path}: {(int)response.StatusCode} {text}");
         using var document = JsonDocument.Parse(text);

@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Query.Api.Instruments;
 using Npgsql;
 
@@ -7,12 +8,15 @@ public static class QueryServiceCollectionExtensions
 {
     public const string ConnectionStringName = "Query";
 
-    public static IServiceCollection AddQueryApi(this IServiceCollection services)
+    public static IServiceCollection AddQueryApi(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         services.AddProblemDetails();
         services.AddOpenApi();
+        services.AddInstrumentManagerAuth(configuration, environment);
         services.AddSingleton(provider => NpgsqlDataSource.Create(ConnectionString(provider.GetRequiredService<IConfiguration>())));
         services.AddSingleton<InstrumentReadStore>();
         return services;

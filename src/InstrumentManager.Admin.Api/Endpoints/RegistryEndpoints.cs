@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InstrumentManager.Admin.Api.Persistence;
 using InstrumentManager.Admin.Api.Registry;
+using InstrumentManager.Auth;
 
 namespace InstrumentManager.Admin.Api.Endpoints;
 
@@ -8,6 +9,7 @@ namespace InstrumentManager.Admin.Api.Endpoints;
 /// API do Registry (requisito 7.1): itens, versões, a Active de cada item, a trilha de auditoria e o fluxo
 /// propor → enviar → aprovar ou rejeitar. A ativação acontece na aprovação ou, com vigência futura, pelo job.
 /// O item é endereçado por tipo e chave (<c>/registry/items/SourceProfile/inoa</c>); a versão, pelo id.
+/// Autenticar é obrigatório: propor exige <c>admin</c>, aprovar exige <c>approver</c>, e o autor vem do token.
 /// </summary>
 public static class RegistryEndpoints
 {
@@ -22,26 +24,35 @@ public static class RegistryEndpoints
     private static void MapItems(RouteGroupBuilder items)
     {
         items.MapGet("/", ListItemsAsync).WithName("ListRegistryItems")
+            .RequireAuthorization(AuthPolicies.ReadRegistry)
             .Produces<IReadOnlyList<RegistryItem>>();
         items.MapGet("/{kind}/{key}/versions", ListVersionsAsync).WithName("ListRegistryVersions")
+            .RequireAuthorization(AuthPolicies.ReadRegistry)
             .Produces<IReadOnlyList<RegistryVersionResponse>>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
         items.MapGet("/{kind}/{key}/active", GetActiveAsync).WithName("GetActiveRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ReadRegistry)
             .Produces<RegistryVersionResponse>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
         items.MapGet("/{kind}/{key}/audit", ListAuditAsync).WithName("ListRegistryAudit")
+            .RequireAuthorization(AuthPolicies.ReadRegistry)
             .Produces<IReadOnlyList<RegistryAuditEntry>>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
         items.MapPost("/{kind}/{key}/versions", ProposeAsync).WithName("ProposeRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ProposeRegistry)
             .Produces<RegistryVersionResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
     private static void MapVersions(RouteGroupBuilder versions)
     {
         versions.MapGet("/{versionId:guid}", GetVersionAsync).WithName("GetRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ReadRegistry)
             .Produces<RegistryVersionResponse>().Produces(StatusCodes.Status404NotFound);
         versions.MapPost("/{versionId:guid}/submit", SubmitAsync).WithName("SubmitRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ProposeRegistry)
             .Produces<RegistryVersionResponse>().ProducesProblem(StatusCodes.Status409Conflict);
         versions.MapPost("/{versionId:guid}/approve", ApproveAsync).WithName("ApproveRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ApproveRegistry)
             .Produces<RegistryVersionResponse>().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict);
         versions.MapPost("/{versionId:guid}/reject", RejectAsync).WithName("RejectRegistryVersion")
+            .RequireAuthorization(AuthPolicies.ApproveRegistry)
             .Produces<RegistryVersionResponse>().ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict);
     }
 
@@ -75,6 +86,7 @@ public static class RegistryEndpoints
         string kind,
         string key,
         ProposeVersionRequest request,
+        HttpContext context,
         RegistryStore store,
         CancellationToken cancellationToken)
     {
@@ -84,7 +96,7 @@ public static class RegistryEndpoints
             return RegistryProblems.For(RegistryError.MissingField(nameof(request.Content)));
 
         var proposal = new RegistryProposal(
-            itemKind, key, request.Content.GetRawText(), request.Author ?? string.Empty, request.Reason ?? string.Empty, request.EffectiveFrom);
+            itemKind, key, request.Content.GetRawText(), CallerIdentity.Name(context.User), request.Reason ?? string.Empty, request.EffectiveFrom);
         var result = await store.ProposeAsync(proposal, cancellationToken);
         return result.IsSuccess
             ? Results.Created($"/registry/versions/{result.Version!.VersionId}", RegistryVersionResponse.From(result.Version))
@@ -99,24 +111,26 @@ public static class RegistryEndpoints
 
     private static async Task<IResult> SubmitAsync(
         Guid versionId,
-        SubmitVersionRequest request,
+        HttpContext context,
         RegistryStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.SubmitAsync(versionId, request.Actor ?? string.Empty, cancellationToken));
+        ToResponse(await store.SubmitAsync(versionId, CallerIdentity.Name(context.User), cancellationToken));
 
     private static async Task<IResult> ApproveAsync(
         Guid versionId,
         ReviewVersionRequest request,
+        HttpContext context,
         RegistryStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.ApproveAsync(versionId, request.Reviewer ?? string.Empty, request.Reason, cancellationToken));
+        ToResponse(await store.ApproveAsync(versionId, CallerIdentity.Name(context.User), request.Reason, cancellationToken));
 
     private static async Task<IResult> RejectAsync(
         Guid versionId,
         ReviewVersionRequest request,
+        HttpContext context,
         RegistryStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.RejectAsync(versionId, request.Reviewer ?? string.Empty, request.Reason ?? string.Empty, cancellationToken));
+        ToResponse(await store.RejectAsync(versionId, CallerIdentity.Name(context.User), request.Reason ?? string.Empty, cancellationToken));
 
     private static IResult ToResponse(RegistryResult result) =>
         result.IsSuccess ? Results.Ok(RegistryVersionResponse.From(result.Version!)) : RegistryProblems.For(result.Error!);

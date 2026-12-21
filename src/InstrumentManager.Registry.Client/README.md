@@ -28,6 +28,9 @@ builder.Services
         {
             BaseAddress = new Uri("http://admin-api:8080/"),
             LocalCopyDirectory = "/var/lib/instrument-manager/registry",
+            TokenEndpoint = new Uri("http://admin-api:8080/local/token"),
+            ClientId = "im-registry",
+            ClientSecret = "local-registry-secret",
         },
         KafkaOptions.From(builder.Configuration.GetSection("Normalizer:Kafka")))
     .AddRegistryConfig(RegistryItems.InoaProfile)

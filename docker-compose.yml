@@ -168,6 +168,7 @@ services:
         PROJECT: InstrumentManager.Query.Api
     environment:
       ConnectionStrings__Query: *database
+      ASPNETCORE_ENVIRONMENT: Local
       ASPNETCORE_URLS: http://+:8080
     ports:
       - "5181:8080"

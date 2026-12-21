@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using InstrumentManager.Admin.Api.Endpoints;
 using InstrumentManager.Admin.Api.Registry;
+using InstrumentManager.Auth;
 using InstrumentManager.Domain;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InstrumentManager.Integration.Tests.Registry;
 
@@ -15,30 +18,35 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
 
     private AdminApiFactory _api = null!;
     private HttpClient _client = null!;
+    private HttpClient _approver = null!;
 
     public async Task InitializeAsync()
     {
         _api = new AdminApiFactory(await postgres.CreateIsolatedDatabaseAsync());
         _client = _api.CreateClient();
+        _approver = _api.CreateApproverClient();
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
+        _approver.Dispose();
         await _api.DisposeAsync();
     }
 
     [Fact]
     public async Task Propose_submit_and_approve_by_another_person_activates_the_version()
     {
-        var draft = await ProposeInoaChangeAsync("alice");
-        var pending = await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { actor = "alice" });
-        var active = await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reviewer = "bob", reason = "Ok." });
+        var draft = await ProposeInoaChangeAsync();
+        var pending = await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { });
+        var active = await PostAsync(_approver, $"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reason = "Ok." });
 
         Assert.Equal("Draft", draft.GetProperty("status").GetString());
         Assert.Equal("PendingApproval", pending.GetProperty("status").GetString());
         Assert.Equal("Active", active.GetProperty("status").GetString());
         Assert.Equal(2, active.GetProperty("version").GetInt32());
+        Assert.Equal("admin", draft.GetProperty("author").GetString());
+        Assert.Equal("approver", active.GetProperty("approver").GetString());
         var current = await GetAsync($"{InoaItem}/active");
         Assert.Equal(draft.GetProperty("versionId").GetGuid(), current.GetProperty("versionId").GetGuid());
         Assert.Equal("Shadow", current.GetProperty("content").GetProperty("targets")[1].GetProperty("mode").GetString());
@@ -47,9 +55,9 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     [Fact]
     public async Task Audit_and_versions_show_the_whole_history_of_the_item()
     {
-        var draft = await ProposeInoaChangeAsync("alice");
-        await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { actor = "alice" });
-        await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/reject", new { reviewer = "bob", reason = "Cedo demais." });
+        var draft = await ProposeInoaChangeAsync();
+        await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { });
+        await PostAsync(_approver, $"/registry/versions/{draft.GetProperty("versionId")}/reject", new { reason = "Cedo demais." });
 
         var versions = await GetAsync($"{InoaItem}/versions");
         var audit = await GetAsync($"{InoaItem}/audit");
@@ -76,11 +84,17 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     [Fact]
     public async Task Author_approving_own_change_is_forbidden()
     {
-        var draft = await ProposeInoaChangeAsync("alice");
-        await PostAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { actor = "alice" });
+        using var bothRoles = ClientWithRoles("admin", AuthRoles.Admin, AuthRoles.Approver);
+        var proposal = RegistryTestBed.InoaProfileChange("admin");
+        using var created = await bothRoles.PostAsJsonAsync(
+            $"{InoaItem}/versions", new { content = Json(proposal.Content), reason = proposal.Reason });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var draft = await BodyAsync(created);
+        using var submitted = await bothRoles.PostAsJsonAsync($"/registry/versions/{draft.GetProperty("versionId")}/submit", new { });
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
 
-        using var response = await _client.PostAsJsonAsync(
-            $"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reviewer = "ALICE" });
+        using var response = await bothRoles.PostAsJsonAsync(
+            $"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reason = "Eu mesmo." });
 
         await AssertProblemAsync(response, HttpStatusCode.Forbidden, RegistryError.FourEyesCode);
     }
@@ -88,10 +102,10 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     [Fact]
     public async Task Approving_a_draft_is_a_conflict()
     {
-        var draft = await ProposeInoaChangeAsync("alice");
+        var draft = await ProposeInoaChangeAsync();
 
-        using var response = await _client.PostAsJsonAsync(
-            $"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reviewer = "bob" });
+        using var response = await _approver.PostAsJsonAsync(
+            $"/registry/versions/{draft.GetProperty("versionId")}/approve", new { reason = "Cedo." });
 
         await AssertProblemAsync(response, HttpStatusCode.Conflict, RegistryError.InvalidTransitionCode);
     }
@@ -101,7 +115,7 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     {
         using var response = await _client.PostAsJsonAsync(
             $"{InoaItem}/versions",
-            new { content = Json("""{"sourceId":"nelogica","canCreateInstruments":false,"targets":[]}"""), author = "alice", reason = "Teste." });
+            new { content = Json("""{"sourceId":"nelogica","canCreateInstruments":false,"targets":[]}"""), reason = "Teste." });
 
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, RegistryError.InvalidContentCode);
     }
@@ -117,16 +131,16 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     [Fact]
     public async Task Unknown_version_is_not_found()
     {
-        using var response = await _client.PostAsJsonAsync($"/registry/versions/{Guid.CreateVersion7()}/submit", new { actor = "alice" });
+        using var response = await _client.PostAsJsonAsync($"/registry/versions/{Guid.CreateVersion7()}/submit", new { });
 
         await AssertProblemAsync(response, HttpStatusCode.NotFound, RegistryError.VersionNotFoundCode);
     }
 
-    private async Task<JsonElement> ProposeInoaChangeAsync(string author)
+    private async Task<JsonElement> ProposeInoaChangeAsync()
     {
-        var proposal = RegistryTestBed.InoaProfileChange(author);
+        var proposal = RegistryTestBed.InoaProfileChange("admin");
         using var response = await _client.PostAsJsonAsync(
-            $"{InoaItem}/versions", new { content = Json(proposal.Content), author, reason = proposal.Reason });
+            $"{InoaItem}/versions", new { content = Json(proposal.Content), reason = proposal.Reason });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await BodyAsync(response);
@@ -134,9 +148,11 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
         return created;
     }
 
-    private async Task<JsonElement> PostAsync(string path, object body)
+    private Task<JsonElement> PostAsync(string path, object body) => PostAsync(_client, path, body);
+
+    private static async Task<JsonElement> PostAsync(HttpClient client, string path, object body)
     {
-        using var response = await _client.PostAsJsonAsync(path, body);
+        using var response = await client.PostAsJsonAsync(path, body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await BodyAsync(response);
     }
@@ -146,6 +162,16 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
         using var response = await _client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await BodyAsync(response);
+    }
+
+    private HttpClient ClientWithRoles(string name, params string[] roles)
+    {
+        var token = _api.Services.GetRequiredService<LocalTokenIssuer>()
+            .Issue(new LocalUser(name, roles, AuthAudiences.Internal))
+            .AccessToken;
+        var client = _api.CreateAnonymousClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)

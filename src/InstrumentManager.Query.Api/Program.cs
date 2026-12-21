@@ -1,17 +1,20 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Query.Api;
 using InstrumentManager.Query.Api.Instruments;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddQueryApi();
+builder.Services.AddQueryApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 
 app.UseHttpsRedirection();
+app.UseInstrumentManagerAuth();
+app.MapInstrumentManagerAuth();
 app.MapInstrumentEndpoints();
 
 app.Run();

@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Quality.Shadow;
 
 namespace InstrumentManager.Quality.Endpoints;
@@ -11,6 +12,7 @@ public static class ShadowReportEndpoints
     public static IEndpointRouteBuilder MapShadowReportEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/shadow/sources/{sourceId}", ReportAsync).WithName("GetShadowSourceReport")
+            .RequireAuthorization(AuthPolicies.ReadShadow)
             .Produces<ShadowSourceReport>();
         return endpoints;
     }
