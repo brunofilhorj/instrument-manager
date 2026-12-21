@@ -141,7 +141,7 @@ O conflito segura o grupo da taxa inteiro, mas só `fixedIncome.indexPercent`, o
 2. Saia e entre como `approver`. Em Aprovações, compare a proposta com o perfil vigente e aprove, ou rejeite com motivo.
 3. A versão aprovada aparece como vigente na página da fonte e em `GET /registry/items/SourceProfile/<fonte>/active` da Admin.Api.
 
-No compose, a mudança para aí: Normalizer, Master e Quality ainda não estão ligados ao Registry e seguem com o perfil padrão do código. O modo aprovado não altera a ingestão local.
+O Normalizer aplica o modo novo em poucos segundos, aos arquivos que chegarem depois. Com o Inoa em `Off`, por exemplo, um CDB novo não entra no cadastro. O que já foi ingerido não muda.
 
 ### Subir os hosts com dotnet run
 
