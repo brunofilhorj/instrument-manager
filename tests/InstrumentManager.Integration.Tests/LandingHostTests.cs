@@ -155,6 +155,9 @@ public sealed class LandingHostTests(PostgresFixture postgres) : IDisposable
 
         public Task<ReadOnlyMemory<byte>> GetAsync(string objectUri, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task DeleteAsync(string objectUri, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StepBatches(List<string> steps) : IRawBatchStore
@@ -167,6 +170,22 @@ public sealed class LandingHostTests(PostgresFixture postgres) : IDisposable
 
         public Task<RawBatch?> FindAsync(string batchId, CancellationToken cancellationToken) =>
             Task.FromResult<RawBatch?>(null);
+
+        public Task<string?> FindLatestCadastralHashAsync(
+            string sourceId,
+            string batchKey,
+            string excludeBatchId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task<IReadOnlyList<RawBatch>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<RawBatch>>([]);
+
+        public Task DeleteAsync(string batchId, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<int> CountByHashAsync(string contentHash, CancellationToken cancellationToken) =>
+            Task.FromResult(0);
     }
 
     private sealed class StepPublisher(List<string> steps) : IRawStoredPublisher

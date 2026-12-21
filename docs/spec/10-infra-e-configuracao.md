@@ -74,10 +74,10 @@ Decidido na implementação do `InstrumentManager.Registry.Client` (T-13):
 
 Decidido na ligação dos hosts (T-14):
 
-- **Seção por host.** `Master:Registry` e `Normalizer:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
+- **Seção por host.** `Master:Registry`, `Normalizer:Registry` e `Landing:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
 - **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0, dos testes e do compose enquanto o Admin.Api não sobe nele. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
 - **Reload só com Kafka no host.** O Master consome o `im.admin.v1` quando já usa o Kafka (`Master:Kafka:Enabled` ou candidate pelo Kafka), e o Normalizer quando o candidate vai pelo Kafka. Sem Kafka, o host fica com a versão da subida.
-- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox`). Normalizer: o perfil do Inoa; o perfil da Nelogica entra quando o Normalizer passar a processá-la, com o padrão definido pelo host. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
+- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: o perfil do Inoa; o perfil da Nelogica entra quando o Normalizer passar a processá-la, com o padrão definido pelo host. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
 - **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.
 
 ### Recálculo por mudança de política (Fase 1)

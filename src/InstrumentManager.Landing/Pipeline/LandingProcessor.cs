@@ -31,6 +31,7 @@ public sealed class LandingProcessor(
 
         var storedObject = await storage.PutAsync(payload, cancellationToken);
         var recordedAt = time.GetUtcNow();
+        var (cadastralHash, cadastralChange) = await MarkCadastralAsync(received.Data, payload, cancellationToken);
         var batch = await batches.SaveAsync(
             new RawBatch(
                 received.Data.BatchId,
@@ -39,7 +40,9 @@ public sealed class LandingProcessor(
                 hash,
                 storedObject.ObjectUri,
                 storedObject.Size,
-                recordedAt),
+                recordedAt,
+                cadastralHash,
+                cadastralChange),
             cancellationToken);
 
         var stored = new EventEnvelope<RawStored>(
@@ -54,6 +57,25 @@ public sealed class LandingProcessor(
 
         await publisher.PublishAsync(stored, cancellationToken);
         return stored;
+    }
+
+    private async Task<(string? Hash, bool? Change)> MarkCadastralAsync(
+        RawReceived received,
+        byte[] payload,
+        CancellationToken cancellationToken)
+    {
+        var cadastralHash = CadastralHasher.TryHash(received.SourceId, payload);
+        if (cadastralHash is null)
+            return (null, null);
+
+        var previous = await batches.FindLatestCadastralHashAsync(
+            received.SourceId,
+            RawBatchKey.FromBatchId(received.BatchId),
+            received.BatchId,
+            cancellationToken);
+        var changed = previous is null
+            || !string.Equals(previous, cadastralHash, StringComparison.Ordinal);
+        return (cadastralHash, changed);
     }
 
     private static async Task<byte[]> ReadPayloadAsync(RawReceived received, CancellationToken cancellationToken)

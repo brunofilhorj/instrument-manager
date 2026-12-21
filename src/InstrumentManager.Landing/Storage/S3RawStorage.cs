@@ -32,6 +32,13 @@ public sealed class S3RawStorage : IRawStorage
         throw NotWired();
     }
 
+    public Task DeleteAsync(string objectUri, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = HashFromUri(objectUri);
+        throw NotWired();
+    }
+
     private string HashFromUri(string objectUri)
     {
         var prefix = $"s3://{Bucket}/";

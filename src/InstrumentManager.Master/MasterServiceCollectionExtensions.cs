@@ -37,12 +37,14 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton<CandidateApplier>();
         services.AddSingleton<CandidateInbox>();
         services.AddSingleton<CandidateInboxCleaner>();
+        services.AddSingleton<OutboxCleaner>();
         AddOutboxPublisher(services, configuration);
         services.AddSingleton<OutboxDispatcher>();
         services.AddHostedService<MasterDatabaseInitializer>();
         AddCandidateTransport(services, configuration);
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<CandidateInboxRetentionWorker>();
+        services.AddHostedService<OutboxRetentionWorker>();
         services.AddHostedService<CuratorshipExpiryWorker>();
         AddFieldPolicyRecalculation(services);
         return services;

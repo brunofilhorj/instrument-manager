@@ -5,7 +5,8 @@ namespace InstrumentManager.Domain.Registry;
 /// <summary>
 /// Padrões do código, último degrau do fallback (Registry → última carregada → código).
 /// Inoa ativo nas seis classes da fase, com SLA de frescor de 26 h; a semente de política;
-/// inbox de 7 dias; lotes e outbox guardados sem limpeza; SLA de curadoria da tabela da Fase 1.
+/// inbox de 7 dias; lotes 24 meses com mudança cadastral e 30 dias sem; outbox guardada sem limpeza;
+/// SLA de curadoria da tabela da Fase 1.
 /// </summary>
 public static class RegistryDefaults
 {
@@ -19,6 +20,12 @@ public static class RegistryDefaults
     public static readonly TimeSpan InoaFreshnessSla = TimeSpan.FromHours(26);
 
     public const int CandidateInboxDays = 7;
+
+    /// <summary>24 meses, em dias, para lote que mudou o hash cadastral.</summary>
+    public const int BatchWithCadastralChangeDays = 730;
+
+    /// <summary>Lote sem mudança cadastral.</summary>
+    public const int BatchWithoutCadastralChangeDays = 30;
 
     public static IReadOnlyList<InstrumentKind> PhaseKinds { get; } =
     [
@@ -72,7 +79,11 @@ public static class RegistryDefaults
             ]);
 
     public static RetentionPolicy RetentionPolicy { get; } = new(
-        sources: [],
+        sources:
+        [
+            new SourceRetention(KnownSources.Inoa, BatchWithCadastralChangeDays, BatchWithoutCadastralChangeDays),
+            new SourceRetention(KnownSources.Nelogica, BatchWithCadastralChangeDays, BatchWithoutCadastralChangeDays),
+        ],
         CandidateInboxDays,
         outboxDays: RetentionDays.KeepAll);
 }

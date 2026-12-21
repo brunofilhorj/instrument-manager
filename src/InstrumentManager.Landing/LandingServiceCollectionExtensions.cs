@@ -1,7 +1,10 @@
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Intake;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Pipeline;
+using InstrumentManager.Landing.Retention;
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 using InstrumentManager.Sources.Nelogica;
@@ -11,6 +14,9 @@ namespace InstrumentManager.Landing;
 
 public static class LandingServiceCollectionExtensions
 {
+    /// <summary>Seção do Registry no Landing. Sem <c>BaseAddress</c>, valem os padrões do código.</summary>
+    public const string RegistrySection = "Landing:Registry";
+
     public static IServiceCollection AddLanding(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -25,6 +31,7 @@ public static class LandingServiceCollectionExtensions
             throw new InvalidOperationException("Landing:StoragePath ausente.");
 
         services.AddSingleton(TimeProvider.System);
+        AddRegistry(services, configuration);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IRawBatchStore, RawBatchStore>();
@@ -34,10 +41,31 @@ public static class LandingServiceCollectionExtensions
         services.AddSingleton<IRawStoredPublisher>(provider => provider.GetRequiredService<RawStoredChannel>());
         services.AddSingleton<LandingProcessor>();
         services.AddSingleton<LandingPump>();
+        services.AddSingleton<CurrentClaimBatches>();
+        services.AddSingleton<LandingRetentionCleaner>();
         services.AddHostedService<LandingDatabaseInitializer>();
         services.AddHostedService<LandingWorker>();
+        services.AddHostedService<LandingRetentionWorker>();
         AddDirectoryIntake(services, configuration);
         return services;
+    }
+
+    /// <summary>
+    /// Retenção por fonte vem do Registry. Sem <c>BaseAddress</c>, o padrão do código
+    /// (24 meses com mudança cadastral, 30 dias sem). O Landing não consome Kafka nesta fase.
+    /// </summary>
+    private static void AddRegistry(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
+        if (options is null)
+        {
+            services.AddRegistryCodeDefault(RegistryItems.RetentionPolicy);
+            return;
+        }
+
+        services
+            .AddRegistryClient(options)
+            .AddRegistryConfig(RegistryItems.RetentionPolicy);
     }
 
     /// <summary>
