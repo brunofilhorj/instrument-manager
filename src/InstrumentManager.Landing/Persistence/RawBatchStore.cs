@@ -1,3 +1,4 @@
+using InstrumentManager.Landing.Storage;
 using Npgsql;
 
 namespace InstrumentManager.Landing.Persistence;
@@ -120,6 +121,49 @@ public sealed class RawBatchStore(NpgsqlDataSource dataSource) : IRawBatchStore
             batches.Add(Read(reader));
 
         return batches;
+    }
+
+    public async Task<IReadOnlyList<RawBatch>> ListAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT {Columns}
+            FROM raw_batches
+            ORDER BY recorded_at, batch_id
+            """,
+            connection);
+
+        var batches = new List<RawBatch>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            batches.Add(Read(reader));
+
+        return batches;
+    }
+
+    public async Task DeleteAsync(string batchId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(batchId))
+            throw new ArgumentException("BatchId vazio.", nameof(batchId));
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "DELETE FROM raw_batches WHERE batch_id = @batch_id",
+            connection);
+        command.Parameters.AddWithValue("batch_id", batchId.Trim());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<int> CountByHashAsync(string contentHash, CancellationToken cancellationToken)
+    {
+        var hash = ContentHash.Normalize(contentHash);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM raw_batches WHERE content_hash = @content_hash",
+            connection);
+        command.Parameters.AddWithValue("content_hash", hash);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     private static async Task<RawBatch?> FindAsync(

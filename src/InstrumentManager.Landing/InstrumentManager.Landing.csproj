@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
     <ProjectReference Include="..\InstrumentManager.Sources\InstrumentManager.Sources.csproj" />
   </ItemGroup>
 </Project>

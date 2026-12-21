@@ -429,7 +429,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-26 — Retenção por fonte
+- [x] T-26 — Retenção por fonte
 
 **Objetivo:** Armazenamento com prazo, sem perder auditoria.
 

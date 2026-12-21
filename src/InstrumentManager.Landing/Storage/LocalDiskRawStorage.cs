@@ -30,6 +30,16 @@ public sealed class LocalDiskRawStorage : IRawStorage
         return await ExistingAsync(path, hash, content, cancellationToken);
     }
 
+    public Task DeleteAsync(string objectUri, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var path = PathInsideRoot(objectUri);
+        if (File.Exists(path))
+            File.Delete(path);
+
+        return Task.CompletedTask;
+    }
+
     public async Task<ReadOnlyMemory<byte>> GetAsync(string objectUri, CancellationToken cancellationToken)
     {
         var path = PathInsideRoot(objectUri);

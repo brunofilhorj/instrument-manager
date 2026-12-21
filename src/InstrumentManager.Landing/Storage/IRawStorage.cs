@@ -13,4 +13,9 @@ public interface IRawStorage
     Task<RawObject> PutAsync(ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
 
     Task<ReadOnlyMemory<byte>> GetAsync(string objectUri, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Apaga o objeto. Ausente não é erro: a retenção pode repetir a limpeza.
+    /// </summary>
+    Task DeleteAsync(string objectUri, CancellationToken cancellationToken);
 }

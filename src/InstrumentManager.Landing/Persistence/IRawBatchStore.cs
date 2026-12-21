@@ -22,4 +22,10 @@ public interface IRawBatchStore
         string batchKey,
         string excludeBatchId,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RawBatch>> ListAsync(CancellationToken cancellationToken);
+
+    Task DeleteAsync(string batchId, CancellationToken cancellationToken);
+
+    Task<int> CountByHashAsync(string contentHash, CancellationToken cancellationToken);
 }

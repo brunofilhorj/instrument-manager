@@ -48,13 +48,18 @@ public class RegistryDefaultsTests
     }
 
     [Fact]
-    public void RetentionPolicy_KeepsTheSevenDayInboxAndEverythingElse()
+    public void RetentionPolicy_KeepsTheSevenDayInboxAndThePhaseOneBatchDeadlines()
     {
         var retention = RegistryDefaults.RetentionPolicy;
+        var inoa = retention.ForSource(KnownSources.Inoa);
+        var nelogica = retention.ForSource(KnownSources.Nelogica);
 
         Assert.Equal(7, retention.CandidateInboxDays);
         Assert.Equal(0, retention.OutboxDays);
-        Assert.Equal(SourceRetention.KeepAll(KnownSources.Inoa), retention.ForSource(KnownSources.Inoa));
+        Assert.Equal(RegistryDefaults.BatchWithCadastralChangeDays, inoa.BatchWithCadastralChangeDays);
+        Assert.Equal(RegistryDefaults.BatchWithoutCadastralChangeDays, inoa.BatchWithoutCadastralChangeDays);
+        Assert.Equal(inoa.BatchWithCadastralChangeDays, nelogica.BatchWithCadastralChangeDays);
+        Assert.Equal(inoa.BatchWithoutCadastralChangeDays, nelogica.BatchWithoutCadastralChangeDays);
     }
 
     [Fact]
