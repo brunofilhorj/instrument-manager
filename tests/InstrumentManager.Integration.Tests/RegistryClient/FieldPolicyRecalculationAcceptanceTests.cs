@@ -5,8 +5,10 @@ using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Integration.Tests.Registry;
+using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Master;
 using InstrumentManager.Master.Pipeline;
+using InstrumentManager.Normalizer.Persistence;
 using InstrumentManager.Registry.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,6 +92,9 @@ public sealed class FieldPolicyRecalculationAcceptanceTests(PostgresFixture post
         builder.Services.AddMaster(builder.Configuration);
         var host = builder.Build();
 
+        await LandingSchema.ApplyAsync(_connectionString);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        await NormalizerSchema.ApplyAsync(_connectionString);
         await host.Services.GetServices<IHostedService>().OfType<MasterDatabaseInitializer>().Single().StartAsync(CancellationToken.None);
         await host.Services.GetRequiredService<RegistryConfigCatalog>().LoadAllAsync(CancellationToken.None);
         return host;

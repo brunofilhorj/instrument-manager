@@ -107,7 +107,7 @@ docker compose down -v
 
 ### Subir os hosts com dotnet run
 
-Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. As migrações são idempotentes e o Master aplica também os schemas de identidade e do Normalizer, então a ordem de subida não importa.
+Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. O Normalizer aplica identidade e `candidate_inbox`; o Master espera esses diários e aplica só o schema de escrita. No `dotnet run`, suba Landing e Normalizer antes do Master.
 
 ```bash
 docker run -d --name im-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=instrument_manager -p 5432:5432 postgres:16-alpine

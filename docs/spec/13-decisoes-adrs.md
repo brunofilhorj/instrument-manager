@@ -152,6 +152,14 @@ Prioridade, frescor e confiança definidos no Source Registry, com override audi
 
 *Trade-off:* Exige curadoria inicial, mas dá resultado explicável.
 
+## Cada host migra o próprio schema
+
+Landing, Normalizer e Master compartilham o PostgreSQL, mas cada um aplica só o diário que lhe cabe. O Normalizer é dono de `schema_migrations` (identidade) e de `normalizer_schema_migrations`. O Master espera essas versões, e a do Landing, antes de aplicar `master_schema_migrations`. A migração pega `pg_advisory_xact_lock` no nome do diário, para duas réplicas do mesmo host não criarem as mesmas tabelas juntas.
+
+*Descartado:* O Master aplicar também identidade e Normalizer para a ordem de subida não importar. Job único de migração no pipeline, fora do processo do host.
+
+*Trade-off:* Deploy independente deixa de misturar DDL de outro serviço. Em troca, o Master não fica pronto enquanto Landing e Normalizer não tiverem migrado. Migração de identidade entra em expand/contract: o Normalizer publica primeiro.
+
 ## Candidate por inbox no PostgreSQL na Fase 0
 
 O Normalizer grava cada `instrument.candidate` numa tabela `candidate_inbox` do PostgreSQL. O Master lê dessa tabela os candidates que ainda não processou. O envelope é o mesmo do tópico `im.instrument.candidate.v1`. É o mesmo padrão que o Normalizer já usa para ler `raw_batches`. Quando o Kafka entrar, só troca o adaptador dos dois lados: o envelope e os hosts não mudam.

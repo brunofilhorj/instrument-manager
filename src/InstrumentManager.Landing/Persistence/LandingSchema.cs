@@ -8,6 +8,9 @@ namespace InstrumentManager.Landing.Persistence;
 /// </summary>
 public static class LandingSchema
 {
+    public const int CurrentVersion = LandingMigrationV002.Version;
+    public const string JournalTable = "landing_schema_migrations";
+
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
     {
         await using var connection = new NpgsqlConnection(connectionString);
@@ -18,6 +21,7 @@ public static class LandingSchema
     public static async Task ApplyAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SchemaMigrationLock.AcquireAsync(connection, transaction, JournalTable, cancellationToken);
         await ExecuteAsync(connection, transaction, LandingMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);

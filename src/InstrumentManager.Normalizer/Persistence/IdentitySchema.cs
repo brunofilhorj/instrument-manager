@@ -6,6 +6,7 @@ public static class IdentitySchema
 {
     public const string GlobalActiveIndex = "ux_instrument_aliases_global_active";
     public const string SourceActiveIndex = "ux_instrument_aliases_source_active";
+    public const int CurrentVersion = IdentityMigrationV004.Version;
 
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
     {
@@ -17,6 +18,7 @@ public static class IdentitySchema
     public static async Task ApplyAsync(NpgsqlConnection connection, CancellationToken cancellationToken = default)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SchemaMigrationLock.AcquireAsync(connection, transaction, SchemaJournal.Identity, cancellationToken);
         await ExecuteAsync(connection, transaction, IdentityMigrationV001.Journal, cancellationToken);
 
         var current = await CurrentVersionAsync(connection, transaction, cancellationToken);
