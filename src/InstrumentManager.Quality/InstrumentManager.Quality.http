@@ -1,0 +1,21 @@
+@InstrumentManager.Quality_HostAddress = http://localhost:5193
+
+# @name login
+POST {{InstrumentManager.Quality_HostAddress}}/local/token
+Content-Type: application/json
+
+{ "user": "curator" }
+
+###
+
+GET {{InstrumentManager.Quality_HostAddress}}/issues
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+GET {{InstrumentManager.Quality_HostAddress}}/notifications
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+###

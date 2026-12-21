@@ -76,7 +76,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Equal(EventTypes.DqResolved, payload.Type);
         Assert.Equal("ChooseClaim", payload.Body.GetProperty("Decision").GetString());
         Assert.Equal("claim-110", payload.Body.GetProperty("WinningClaimId").GetString());
-        Assert.Equal("bruno", payload.Body.GetProperty("DecidedBy").GetString());
+        Assert.Equal("curator", payload.Body.GetProperty("DecidedBy").GetString());
         Assert.Equal("Field", payload.Body.GetProperty("Category").GetString());
         Assert.Equal(issueId.ToString(), payload.Body.GetProperty("IssueId").GetString());
         Assert.Equal("2027-06-30", payload.Body.GetProperty("ValidTo").GetString());
@@ -210,20 +210,18 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
     public async Task Notifications_list_the_user_and_their_roles_and_mark_as_read()
     {
         var store = _api.Services.GetRequiredService<NotificationStore>();
-        var userId = await store.NotifyAsync(new NotificationDraft("alice", null, "Sua issue", null), CancellationToken.None);
+        var userId = await store.NotifyAsync(new NotificationDraft("curator", null, "Sua issue", null), CancellationToken.None);
         await store.NotifyAsync(new NotificationDraft(null, "curator", "Fila crítica", null), CancellationToken.None);
         await store.NotifyAsync(new NotificationDraft("bob", null, "De outro", null), CancellationToken.None);
 
-        var visible = await GetAsync("/notifications?user=alice&role=curator");
+        var visible = await GetAsync("/notifications");
         var marked = await PostAsync($"/notifications/{userId}/read", new { });
         var again = await PostAsync($"/notifications/{userId}/read", new { });
-        using var missingAudience = await _client.GetAsync("/notifications");
         using var unknown = await _client.PostAsync($"/notifications/{Guid.CreateVersion7()}/read", null);
 
         Assert.Equal(["Fila crítica", "Sua issue"], visible.EnumerateArray().Select(item => item.GetProperty("subject").GetString()).Order());
         Assert.False(string.IsNullOrEmpty(marked.GetProperty("readAt").GetString()));
         Assert.Equal(marked.GetProperty("readAt").GetString(), again.GetProperty("readAt").GetString());
-        await AssertProblemAsync(missingAudience, HttpStatusCode.BadRequest, NotificationError.MissingAudienceCode);
         await AssertProblemAsync(unknown, HttpStatusCode.NotFound, NotificationError.NotFoundCode);
     }
 

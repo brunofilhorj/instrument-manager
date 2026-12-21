@@ -92,10 +92,11 @@ docker compose up -d --build
 mkdir -p data/inbox/inoa && cp samples/inoa/cdb-cdbr260086u.json data/inbox/inoa/
 ```
 
-Em poucos segundos o CDB está na Query API:
+Em poucos segundos o CDB está na Query API. No compose o ambiente é `Local`: peça um token e use-o na chamada.
 
 ```bash
-curl "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U"
+TOKEN=$(curl -s -X POST http://localhost:5181/local/token -H "Content-Type: application/json" -d '{"user":"reader"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U"
 ```
 
 O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume. Um arquivo só é lido de novo se o conteúdo mudar. Para zerar o banco e os payloads gravados:
@@ -132,7 +133,7 @@ ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Ma
 ConnectionStrings__Query="$IM_DB" dotnet run --project src/InstrumentManager.Query.Api --launch-profile http
 ```
 
-A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta.
+A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. As três APIs (Query, Admin.Api e Quality) exigem JWT. No ambiente `Local` (launch profile `http` e compose), `POST /local/token` com `{ "user": "reader" | "curator" | "approver" | "admin" }` devolve o Bearer. Sem credencial a resposta é `401`; papel insuficiente ou audiência `partner:…` é `403`. Em dev, stag e prod o emissor é o Amazon Cognito (`Authentication:Authority` e `Authentication:Audience`); o token precisa da claim `audience` (`internal` ou `partner:<id>`) e dos papéis como grupos. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta.
 
 Para recalcular o consolidado a partir de um lote do Landing:
 

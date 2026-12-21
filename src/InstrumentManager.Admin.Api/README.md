@@ -4,7 +4,7 @@ Registry da configuração: perfis de fonte, política de campo, SLA de curadori
 
 ## Quando usar
 
-Para propor, revisar e ativar configuração que os hosts leem. Toda mudança tem autor, motivo e data; quem propõe não aprova.
+Para propor, revisar e ativar configuração que os hosts leem. Toda mudança tem autor, motivo e data; quem propõe não aprova. A API exige JWT: leitura com `reader`, `admin` ou `approver`; propor e enviar com `admin`; aprovar ou rejeitar com `approver`. Autor e revisor vêm do token.
 
 ## Quando não usar
 

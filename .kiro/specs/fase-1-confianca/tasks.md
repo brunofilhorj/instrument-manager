@@ -447,7 +447,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 7 — Segurança e audiência
 
-- [ ] T-27 — Autenticação, audiência e papéis nas APIs
+- [x] T-27 — Autenticação, audiência e papéis nas APIs
 
 **Objetivo:** Nenhuma API aberta, parceiro previsto desde já.
 

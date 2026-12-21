@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using InstrumentManager.Auth;
 using InstrumentManager.Admin.Api.Activation;
 using InstrumentManager.Admin.Api.Outbox;
 using InstrumentManager.Admin.Api.Persistence;
@@ -13,13 +14,15 @@ public static class AdminServiceCollectionExtensions
 
     public const string KafkaSection = "Admin:Kafka";
 
-    public static IServiceCollection AddAdminApi(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddAdminApi(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         services.AddProblemDetails();
         services.AddOpenApi();
+        services.AddInstrumentManagerAuth(configuration, environment);
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(provider => NpgsqlDataSource.Create(ConnectionString(provider.GetRequiredService<IConfiguration>())));

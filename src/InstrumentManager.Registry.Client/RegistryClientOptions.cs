@@ -26,6 +26,18 @@ public sealed record RegistryClientOptions
     /// </summary>
     public string ConsumerGroupPrefix { get; init; } = "registry-client";
 
+    /// <summary>Token endpoint do Cognito ou do emissor local. Sem ele, a chamada ao Admin.Api sai sem Bearer.</summary>
+    public Uri? TokenEndpoint { get; init; }
+
+    public string? ClientId { get; init; }
+
+    public string? ClientSecret { get; init; }
+
+    public bool HasClientCredentials =>
+        TokenEndpoint is not null
+        && !string.IsNullOrWhiteSpace(ClientId)
+        && !string.IsNullOrWhiteSpace(ClientSecret);
+
     /// <summary>
     /// Lê a seção do host (por exemplo, <c>Master:Registry</c>): <c>BaseAddress</c>, <c>LocalCopyDirectory</c> e,
     /// opcionais, <c>RequestTimeout</c>, <c>RetryInterval</c> (<c>hh:mm:ss</c>) e <c>ConsumerGroupPrefix</c>.
@@ -45,6 +57,9 @@ public sealed record RegistryClientOptions
             ConsumerGroupPrefix = string.IsNullOrWhiteSpace(section[nameof(ConsumerGroupPrefix)])
                 ? options.ConsumerGroupPrefix
                 : section[nameof(ConsumerGroupPrefix)]!,
+            TokenEndpoint = TokenEndpointOf(section),
+            ClientId = BlankToNull(section[nameof(ClientId)]),
+            ClientSecret = BlankToNull(section[nameof(ClientSecret)]),
         };
     }
 
@@ -57,6 +72,20 @@ public sealed record RegistryClientOptions
         string.IsNullOrWhiteSpace(section["LocalCopyDirectory"])
             ? throw new InvalidOperationException($"{section.Path}:LocalCopyDirectory ausente.")
             : section["LocalCopyDirectory"]!;
+
+    private static Uri? TokenEndpointOf(IConfigurationSection section)
+    {
+        var configured = section[nameof(TokenEndpoint)];
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+
+        return Uri.TryCreate(configured, UriKind.Absolute, out var address)
+            ? address
+            : throw new InvalidOperationException($"{section.Path}:TokenEndpoint '{configured}' inválido. Use um endereço absoluto.");
+    }
+
+    private static string? BlankToNull(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static TimeSpan? TimeSpanOf(IConfigurationSection section, string name)
     {

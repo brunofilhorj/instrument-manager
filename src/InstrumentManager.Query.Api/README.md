@@ -6,7 +6,7 @@ O desenho está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md).
 
 ## Quando usar
 
-Para consultar por `instrument_id` ou por alias (ticker, ISIN, código CETIP, CNPJ). `include` pede faceta. A audiência (`internal` ou `partner:id`) entra na autorização desde o primeiro endpoint.
+Para consultar por `instrument_id` ou por alias (ticker, ISIN, código CETIP, CNPJ). `include` pede faceta. Toda chamada leva JWT com audiência `internal` e papel `reader`. Sem credencial é `401`; parceiro ou papel insuficiente é `403`. No ambiente `Local`, o token sai de `POST /local/token`.
 
 ## Quando não usar
 

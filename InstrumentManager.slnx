@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/InstrumentManager.Admin.Api/InstrumentManager.Admin.Api.csproj" />
+    <Project Path="src/InstrumentManager.Auth/InstrumentManager.Auth.csproj" />
     <Project Path="src/InstrumentManager.Contracts/InstrumentManager.Contracts.csproj" />
     <Project Path="src/InstrumentManager.Domain/InstrumentManager.Domain.csproj" />
     <Project Path="src/InstrumentManager.Landing/InstrumentManager.Landing.csproj" />

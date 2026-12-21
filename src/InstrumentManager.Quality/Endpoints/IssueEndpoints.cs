@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Quality.Issues;
 
@@ -11,7 +12,7 @@ public static class IssueEndpoints
 {
     public static IEndpointRouteBuilder MapIssueEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var issues = endpoints.MapGroup("/issues");
+        var issues = endpoints.MapGroup("/issues").RequireAuthorization(AuthPolicies.Curate);
         issues.MapGet("/", ListAsync).WithName("ListIssues")
             .Produces<IReadOnlyList<Issue>>().ProducesValidationProblem();
         issues.MapGet("/{issueId:guid}", GetAsync).WithName("GetIssue")
@@ -59,26 +60,28 @@ public static class IssueEndpoints
     private static async Task<IResult> AssignAsync(
         Guid issueId,
         AssignIssueRequest request,
+        HttpContext context,
         IssueStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.AssignAsync(issueId, request.Actor, request.Assignee, cancellationToken));
+        ToResponse(await store.AssignAsync(issueId, CallerIdentity.Name(context.User), request.Assignee, cancellationToken));
 
     private static async Task<IResult> DecideAsync(
         Guid issueId,
         DecideIssueRequest request,
+        HttpContext context,
         IssueStore store,
         CancellationToken cancellationToken) =>
         ToResponse(await store.DecideAsync(
             issueId,
-            new CurationChoice(request.Actor, request.ClaimId, request.Value, request.ValidTo, request.TargetInstrumentId),
+            new CurationChoice(CallerIdentity.Name(context.User), request.ClaimId, request.Value, request.ValidTo, request.TargetInstrumentId),
             cancellationToken));
 
     private static async Task<IResult> DismissAsync(
         Guid issueId,
-        DismissIssueRequest request,
+        HttpContext context,
         IssueStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.DismissAsync(issueId, request.Actor, cancellationToken));
+        ToResponse(await store.DismissAsync(issueId, CallerIdentity.Name(context.User), cancellationToken));
 
     private static IResult ToResponse(IssueCommandResult result) =>
         result.IsSuccess ? Results.Ok(result.Detail) : IssueProblems.For(result.Error!);

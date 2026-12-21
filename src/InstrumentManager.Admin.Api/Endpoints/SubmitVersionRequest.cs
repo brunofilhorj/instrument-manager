@@ -1,4 +1,4 @@
 namespace InstrumentManager.Admin.Api.Endpoints;
 
-/// <summary>Corpo do envio para aprovação: quem envia. Vem no corpo até a autenticação (T-27).</summary>
-public sealed record SubmitVersionRequest(string? Actor);
+/// <summary>O envio para aprovação não tem corpo: quem envia vem do token.</summary>
+public sealed record SubmitVersionRequest;

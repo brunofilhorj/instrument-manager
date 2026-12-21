@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\InstrumentManager.Auth\InstrumentManager.Auth.csproj" />
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
   </ItemGroup>

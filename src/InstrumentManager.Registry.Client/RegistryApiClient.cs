@@ -14,7 +14,11 @@ public sealed class RegistryApiClient(HttpClient http) : IDisposable
     public static RegistryApiClient For(RegistryClientOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return new RegistryApiClient(new HttpClient { BaseAddress = options.BaseAddress, Timeout = options.RequestTimeout });
+        HttpMessageHandler handler = new HttpClientHandler();
+        if (options.HasClientCredentials)
+            handler = new ClientCredentialsHandler(options, handler);
+
+        return new RegistryApiClient(new HttpClient(handler) { BaseAddress = options.BaseAddress, Timeout = options.RequestTimeout });
     }
 
     /// <summary>A versão Active, ou <c>null</c> se o item não existe no Registry.</summary>

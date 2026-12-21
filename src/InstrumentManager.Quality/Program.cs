@@ -1,17 +1,20 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Quality;
 using InstrumentManager.Quality.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddQuality(builder.Configuration);
+builder.Services.AddQuality(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 
 app.UseHttpsRedirection();
+app.UseInstrumentManagerAuth();
+app.MapInstrumentManagerAuth();
 app.MapIssueEndpoints();
 app.MapShadowReportEndpoints();
 app.MapNotificationEndpoints();

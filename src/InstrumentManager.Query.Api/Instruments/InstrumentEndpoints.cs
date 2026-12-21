@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Domain;
 using Microsoft.Net.Http.Headers;
 
@@ -12,16 +13,20 @@ public static class InstrumentEndpoints
 {
     public static IEndpointRouteBuilder MapInstrumentEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var instruments = endpoints.MapGroup("/instruments");
+        var instruments = endpoints.MapGroup("/instruments").RequireAuthorization(AuthPolicies.Read);
         instruments.MapGet("/by-alias", GetByAliasAsync)
             .WithName("GetInstrumentsByAlias")
             .Produces<AliasLookupView>(StatusCodes.Status200OK, FieldLayouts.NestedMediaType, FieldLayouts.FlatMediaType)
             .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status406NotAcceptable);
         instruments.MapGet("/{instrumentId:guid}", GetByIdAsync)
             .WithName("GetInstrumentById")
             .Produces<InstrumentView>(StatusCodes.Status200OK, FieldLayouts.NestedMediaType, FieldLayouts.FlatMediaType)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status406NotAcceptable);
         return endpoints;
