@@ -381,7 +381,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-23 — Normalizer aplica a decisão de identidade
+- [x] T-23 — Normalizer aplica a decisão de identidade
 
 **Objetivo:** Conflito de identidade resolvido sem mescla automática.
 

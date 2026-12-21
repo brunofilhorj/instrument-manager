@@ -19,7 +19,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), null, cancellationToken);
+        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), null, [], cancellationToken);
     }
 
     public async Task<IdentityDecision> ResolveAsync(
@@ -54,6 +54,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                     resolution.InstrumentIds,
                     time.GetUtcNow(),
                     request.Kind,
+                    identifiers,
                     cancellationToken);
                 return new IdentityDecision.Quarantined(quarantineId, resolution.Reason!, resolution.InstrumentIds);
             }
@@ -108,6 +109,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 [instrumentId],
                 time.GetUtcNow(),
                 kind,
+                identifiers,
                 cancellationToken);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
         }
