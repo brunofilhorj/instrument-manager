@@ -1,0 +1,40 @@
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+  server_tokens off;
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy same-origin always;
+  # https: em connect-src cobre o discovery e o endpoint de token do Cognito.
+  add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https:; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+  # A URL vai numa variável para o nginx resolver o nome a cada pedido: a API pode subir depois ou trocar de IP.
+  location /api/quality/ {
+    set $quality ${QUALITY_URL};
+    rewrite ^/api/quality(/.*)$ $1 break;
+    proxy_pass $quality;
+  }
+
+  location /api/admin/ {
+    set $admin ${ADMIN_URL};
+    rewrite ^/api/admin(/.*)$ $1 break;
+    proxy_pass $admin;
+  }
+
+  location = /config.json {
+    alias /etc/nginx/conf.d/config.json;
+    expires -1;
+  }
+
+  location /assets/ {
+    expires 1y;
+    try_files $uri =404;
+  }
+
+  # Rotas da tela.
+  location / {
+    expires -1;
+    try_files $uri /index.html;
+  }
+}

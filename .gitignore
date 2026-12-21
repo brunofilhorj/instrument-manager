@@ -27,6 +27,6 @@ appsettings.*.local.json
 # Dados locais dos hosts e do docker compose (payloads e diretório de entrada)
 data/
 
-# Node (Admin.Web futuro)
+# Node (Admin.Web)
 node_modules/
 dist/

@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace InstrumentManager.Auth;
@@ -91,16 +93,22 @@ public static class AuthServiceCollectionExtensions
         jwt.Authority = options.Authority;
     }
 
-    // Access token do Cognito traz client_id no lugar de aud.
+    // Access token do Cognito traz client_id no lugar de aud. O JwtBearer entrega JsonWebToken;
+    // JwtSecurityToken só aparece quando o host troca o validador.
     private static bool AudienceMatches(IEnumerable<string>? audiences, SecurityToken token, string expected)
     {
         if (audiences is not null && audiences.Contains(expected, StringComparer.Ordinal))
             return true;
 
-        return token is System.IdentityModel.Tokens.Jwt.JwtSecurityToken jwt
-            && jwt.Claims.Any(claim =>
-                (claim.Type == "client_id" || claim.Type == "aud")
-                && string.Equals(claim.Value, expected, StringComparison.Ordinal));
+        var claims = token switch
+        {
+            JsonWebToken jwt => jwt.Claims,
+            JwtSecurityToken jwt => jwt.Claims,
+            _ => [],
+        };
+        return claims.Any(claim =>
+            claim.Type == "client_id"
+            && string.Equals(claim.Value, expected, StringComparison.Ordinal));
     }
 
     private static void ConfigurePolicies(AuthorizationOptions auth)
