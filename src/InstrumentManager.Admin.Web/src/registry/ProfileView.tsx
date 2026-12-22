@@ -1,4 +1,4 @@
-import { describeAliasTypes, describeKinds, describePaths, describeSla } from './profile';
+import { describeAliasTypes, describeKinds, describePaths, describePendingTtl, describeSla } from './profile';
 import type { SourceProfile } from './types';
 
 export function ProfileView({ profile }: { profile: SourceProfile }) {
@@ -16,6 +16,10 @@ export function ProfileView({ profile }: { profile: SourceProfile }) {
         <div>
           <dt>SLA de frescor</dt>
           <dd>{describeSla(profile.freshnessSla)}</dd>
+        </div>
+        <div>
+          <dt>Espera pelo instrumento</dt>
+          <dd>{describePendingTtl(profile)}</dd>
         </div>
       </dl>
       {profile.targets.length === 0 ? (

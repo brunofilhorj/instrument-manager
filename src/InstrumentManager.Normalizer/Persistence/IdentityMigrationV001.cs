@@ -108,15 +108,34 @@ public static class IdentityMigrationV001
                 ON quarantine (recorded_at)
                 WHERE resolved_at IS NULL;
 
+            -- Item à espera do instrumento que cita, um por chave. payload é o que se tenta de novo.
+            -- Alias novo igual a uma das alias_keys soma em marks; a linha volta a ser tentada enquanto marks > checked_marks.
             CREATE TABLE pending_references (
                 pending_id uuid PRIMARY KEY,
                 source_system text NOT NULL,
-                kind text NOT NULL,
+                item_type text NOT NULL,
+                item_key text NOT NULL,
+                kind text NULL,
                 identifiers jsonb NOT NULL,
+                alias_keys text[] NOT NULL,
+                payload jsonb NOT NULL,
+                required boolean NOT NULL,
+                observed_at timestamptz NOT NULL,
                 recorded_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL,
+                expired_at timestamptz NULL,
+                marks bigint NOT NULL DEFAULT 0,
+                checked_marks bigint NOT NULL DEFAULT 0,
+                trace_parent text NULL,
+                CONSTRAINT uq_pending_item UNIQUE (source_system, item_type, item_key),
                 CONSTRAINT ck_pending_source CHECK (length(btrim(source_system)) > 0),
-                CONSTRAINT ck_pending_kind CHECK (length(btrim(kind)) > 0)
+                CONSTRAINT ck_pending_item_type CHECK (length(btrim(item_type)) > 0),
+                CONSTRAINT ck_pending_item_key CHECK (length(btrim(item_key)) > 0),
+                CONSTRAINT ck_pending_identifiers CHECK (jsonb_typeof(identifiers) = 'array'),
+                CONSTRAINT ck_pending_payload CHECK (jsonb_typeof(payload) = 'object')
             );
+
+            CREATE INDEX ix_pending_alias_keys ON pending_references USING gin (alias_keys);
 
             -- Outbox do conflito de identidade. O prefixo existe porque o Normalizer e o Master usam o mesmo banco.
             -- trace_parent é o traceparent W3C do span que gravou a linha; sem tracing, nulo.

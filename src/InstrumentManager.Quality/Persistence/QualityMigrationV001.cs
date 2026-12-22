@@ -48,7 +48,7 @@ public static class QualityMigrationV001
             CONSTRAINT ck_issue_cause CHECK (length(btrim(cause_event_id)) > 0),
             CONSTRAINT ck_issue_decided_by CHECK (decided_by IS NULL OR length(btrim(decided_by)) > 0),
             CONSTRAINT ck_issue_decision CHECK (
-                decision IS NULL OR decision IN ('ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss')),
+                decision IS NULL OR decision IN ('ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss', 'Cleared')),
             CONSTRAINT ck_issue_target CHECK (
                 target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0),
             CONSTRAINT ck_issue_sla_stage CHECK (

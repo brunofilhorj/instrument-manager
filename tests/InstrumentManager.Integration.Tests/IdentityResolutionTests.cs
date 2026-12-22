@@ -137,7 +137,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
     public async Task Price_source_does_not_create_an_instrument()
     {
         await using var resolver = await ResolverAsync();
-        var decision = Assert.IsType<IdentityDecision.Unresolved>(await resolver.ResolveAsync(
+        Assert.IsType<IdentityDecision.Unresolved>(await resolver.ResolveAsync(
             Line("FANTASMA3", "SEC-FANTASMA", null, null),
             RegistryDefaults.NelogicaProfile));
 
@@ -145,10 +145,6 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         Assert.Equal(0, await CountAsync(
             connection,
             "SELECT COUNT(*) FROM instrument_aliases WHERE id_value = 'SEC-FANTASMA'"));
-        Assert.Equal(1, await CountAsync(
-            connection,
-            "SELECT COUNT(*) FROM pending_references WHERE pending_id = @id",
-            ("id", decision.PendingId)));
     }
 
     [Fact]
@@ -158,7 +154,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         var existing = Assert.IsType<IdentityDecision.Resolved>(
             await resolver.ResolveAsync(VendorInstrument("SHARED-ID", "INOA3"), RegistryDefaults.InoaProfile));
 
-        var pending = Assert.IsType<IdentityDecision.Unresolved>(
+        Assert.IsType<IdentityDecision.Unresolved>(
             await resolver.ResolveAsync(
                 VendorInstrument("SHARED-ID", "NLOG3"),
                 RegistryDefaults.NelogicaProfile));
@@ -170,10 +166,6 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         Assert.Equal(0, await CountAsync(
             connection,
             "SELECT count(*) FROM instrument_aliases WHERE id_type = 'VENDOR_ID' AND id_value = 'SHARED-ID' AND source_system = 'nelogica'"));
-        Assert.Equal(1, await CountAsync(
-            connection,
-            "SELECT count(*) FROM pending_references WHERE pending_id = @id",
-            ("id", pending.PendingId)));
         Assert.NotEqual(Guid.Empty, existing.InstrumentId);
     }
 

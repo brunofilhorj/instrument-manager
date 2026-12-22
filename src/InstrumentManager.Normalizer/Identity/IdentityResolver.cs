@@ -62,10 +62,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 return await LinkAsync(source, request.Kind, request.Name, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
-            {
-                var pendingId = await _store.PendAsync(source, request, identifiers, time.GetUtcNow(), cancellationToken);
-                return new IdentityDecision.Unresolved(pendingId);
-            }
+                return new IdentityDecision.Unresolved();
 
             try
             {
@@ -133,6 +130,13 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             is IdentityDecision.Resolved
             ? found
             : new ReferenceMatch.Quarantined();
+    }
+
+    /// <summary>Drops what the cache knows about the identifiers, for the next search to read the database.</summary>
+    public Task ForgetAsync(IReadOnlyList<NormalizedIdentifier> identifiers, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identifiers);
+        return InvalidateAsync(identifiers, cancellationToken);
     }
 
     /// <summary>A vendor id only means something inside the source that gave it.</summary>

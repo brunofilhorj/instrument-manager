@@ -38,8 +38,8 @@ public static class IssueWorkflow
     }
 
     /// <summary>
-    /// Descartar encerra a issue. Só o conflito de identidade publica <c>dq.resolved</c>:
-    /// o Normalizer precisa saber que a quarentena foi dispensada, sem instrumento alvo.
+    /// Descartar encerra a issue. Só o conflito de identidade e a referência pendente publicam <c>dq.resolved</c>:
+    /// o Normalizer precisa saber que a quarentena foi dispensada, ou que o item não espera mais o instrumento.
     /// </summary>
     public static IssueWorkflowResult Dismiss(Issue issue, string? actor)
     {
@@ -56,7 +56,7 @@ public static class IssueWorkflow
             Value: null,
             ValidTo: null,
             TargetInstrumentId: null,
-            Publish: issue.Category == DqCategory.Identity));
+            Publish: issue.Category is DqCategory.Identity or DqCategory.PendingReference));
     }
 
     private static IssueWorkflowResult FieldDecision(Issue issue, CurationChoice choice)

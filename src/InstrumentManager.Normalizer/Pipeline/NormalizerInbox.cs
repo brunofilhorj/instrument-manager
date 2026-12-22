@@ -1,9 +1,6 @@
-using System.Text.Json;
 using InstrumentManager.Contracts;
-using InstrumentManager.Contracts.Avro;
-using InstrumentManager.Telemetry;
+using InstrumentManager.Normalizer.Outbox;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
@@ -91,27 +88,15 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
             await attempt.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await using (var outbox = new NpgsqlCommand(
-            """
-            INSERT INTO normalizer_outbox (
-                event_id, type, schema_version, subject, occurred_at, correlation_id, payload, trace_parent)
-            VALUES (
-                @event_id, @type, @schema_version, @subject, @occurred_at, @correlation_id, @payload, @trace_parent)
-            """,
+        await IdentityOutboxSql.InsertAsync(
             connection,
-            transaction))
-        {
-            outbox.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
-            outbox.Parameters.AddWithValue("type", EventTypes.IngestBatchNormalized);
-            outbox.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(EventTypes.IngestBatchNormalized).Version);
-            outbox.Parameters.AddWithValue("subject", $"{batch.SourceId}:{batch.BatchId}");
-            outbox.Parameters.AddWithValue("occurred_at", now);
-            outbox.Parameters.AddWithValue("correlation_id", batch.BatchId);
-            outbox.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(summary) });
-            outbox.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
-            await outbox.ExecuteNonQueryAsync(cancellationToken);
-        }
-
+            transaction,
+            EventTypes.IngestBatchNormalized,
+            $"{batch.SourceId}:{batch.BatchId}",
+            now,
+            batch.BatchId,
+            summary,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 }

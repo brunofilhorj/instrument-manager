@@ -49,6 +49,7 @@ export interface SourceProfile {
   freshnessSla?: string | null;
   /** Tipos de identificador que a fonte acrescenta a instrumento existente; ausente, vale `canCreateInstruments`. */
   aliasTypes?: string[] | null;
+  pendingReferenceTtl?: string | null;
 }
 
 export interface ShadowDivergence {

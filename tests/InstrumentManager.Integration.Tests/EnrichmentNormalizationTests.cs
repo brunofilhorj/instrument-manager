@@ -18,25 +18,8 @@ namespace InstrumentManager.Integration.Tests;
 
 /// <summary>Enrichment items from a stored batch to the <c>normalizer_outbox</c>, with a source that creates no instrument.</summary>
 [Collection(PostgresCollection.Name)]
-public sealed class EnrichmentNormalizationTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed class EnrichmentNormalizationTests(PostgresFixture postgres) : EnrichmentNormalizerBed(postgres)
 {
-    private const string Source = "parceiro";
-    private const string Isin = "BRENBRACNOR2";
-
-    private readonly string _storagePath = Path.Combine(Path.GetTempPath(), "im-enrichment-" + Guid.NewGuid().ToString("n"));
-    private string _connectionString = string.Empty;
-    private IHost? _host;
-
-    public async Task InitializeAsync() => _connectionString = await postgres.CreateIsolatedDatabaseAsync();
-
-    public Task DisposeAsync()
-    {
-        _host?.Dispose();
-        if (Directory.Exists(_storagePath))
-            Directory.Delete(_storagePath, recursive: true);
-        return Task.CompletedTask;
-    }
-
     /// <summary>Criterion 3.5: a ticker and the content are enough.</summary>
     [Fact]
     public async Task Item_with_only_a_ticker_goes_on_with_the_instrument_and_its_kind()
@@ -154,100 +137,5 @@ public sealed class EnrichmentNormalizationTests(PostgresFixture postgres) : IAs
 
         Assert.Equal("good", Assert.Single(await ReceivedAsync()).Item.ItemKey);
         Assert.Equal(IngestSkipReasons.Unmapped, await SkipReasonAsync("b1"));
-    }
-
-    private static SourceTarget Target(SourceMode mode) => new([], [], mode, ["analysis"]);
-
-    private static EnrichmentReference Reference(string refId, params (string Type, string Value)[] identifiers) =>
-        new(refId, identifiers.Select(identifier => new EnrichmentIdentifier(identifier.Type, identifier.Value)).ToArray(), Required: true);
-
-    private static EnrichmentSubmission Item(string key, params EnrichmentReference[] references) =>
-        new(
-            Source,
-            "analysis",
-            1,
-            key,
-            EnrichmentOperation.Upsert,
-            references,
-            new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero),
-            JsonSerializer.SerializeToElement(new { score = 10.5m }));
-
-    private async Task StartAsync(params SourceTarget[] targets)
-    {
-        var builder = Host.CreateApplicationBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:Normalizer"] = _connectionString,
-            ["Normalizer:StoragePath"] = _storagePath,
-            ["Normalizer:CandidateTransport"] = "Memory",
-        });
-        builder.Services.AddNormalizer(builder.Configuration);
-        builder.Services.AddSingleton<IRegistryCollection<SourceProfile>>(new FixedSourceProfiles(
-            new SourceProfile(Source, canCreateInstruments: false, targets, aliasTypes: [IdentifierType.INTERNAL_CODE])));
-        builder.Services.AddSingleton<IRegistryCollection<EnrichmentType>>(new FixedEnrichmentTypes("analysis", "other"));
-        _host = builder.Build();
-
-        await LandingSchema.ApplyAsync(_connectionString);
-        await _host.Services.GetServices<IHostedService>().OfType<NormalizerDatabaseInitializer>().Single().StartAsync(CancellationToken.None);
-    }
-
-    private T Service<T>() where T : notnull => _host!.Services.GetRequiredService<T>();
-
-    private async Task<Guid> RegisterAsync(string ticker, string securityId)
-    {
-        var decision = await Service<IdentityResolver>().ResolveAsync(new IdentityRequest(
-            InstrumentKind.Equity, ticker, "BRL", null, Isin, null, null, null,
-            [
-                new NormalizedIdentifier(IdentifierType.TICKER, ticker, null, null, null, null),
-                new NormalizedIdentifier(IdentifierType.B3_SECURITY_ID, securityId, null, null, null, null),
-            ]));
-        return Assert.IsType<IdentityDecision.Resolved>(decision).InstrumentId;
-    }
-
-    private async Task NormalizeAsync(string batchId, params EnrichmentSubmission[] items)
-    {
-        var payload = System.Text.Encoding.UTF8.GetBytes(
-            $"[{string.Join(',', items.Select(item => System.Text.Encoding.UTF8.GetString(EnrichmentFormats.Write(item))))}]");
-        var stored = await Service<IRawStorage>().PutAsync(payload, CancellationToken.None);
-        await new RawBatchStore(Service<NpgsqlDataSource>()).SaveAsync(
-            new RawBatch(batchId, Source, EnrichmentFormats.Json, stored.Hash, stored.ObjectUri, stored.Size, DateTimeOffset.UtcNow),
-            CancellationToken.None);
-        Assert.Equal(1, await Service<NormalizerPump>().DrainAsync(CancellationToken.None));
-    }
-
-    private async Task<IReadOnlyList<(string Subject, EnrichmentReceived Item)>> ReceivedAsync()
-    {
-        await using var command = Service<NpgsqlDataSource>().CreateCommand(
-            $"SELECT subject, payload::text FROM normalizer_outbox WHERE type = '{EventTypes.EnrichmentReceived}'");
-        await using var reader = await command.ExecuteReaderAsync();
-        var received = new List<(string, EnrichmentReceived)>();
-        while (await reader.ReadAsync())
-            received.Add((reader.GetString(0), JsonSerializer.Deserialize<EnrichmentReceived>(reader.GetString(1))!));
-        return received;
-    }
-
-    private async Task<IngestBatchNormalized> SummaryAsync(string batchId) =>
-        JsonSerializer.Deserialize<IngestBatchNormalized>(await ScalarAsync<string>(
-            $"SELECT payload::text FROM normalizer_outbox WHERE type = '{EventTypes.IngestBatchNormalized}' AND correlation_id = '{batchId}'"))!;
-
-    private async Task<string> SkipReasonAsync(string batchId) => Assert.Single((await SummaryAsync(batchId)).Skipped).Reason;
-
-    private async Task<(int Candidates, int EnrichmentItems)> PublishedAsync(string batchId)
-    {
-        var summary = await SummaryAsync(batchId);
-        Assert.Empty(summary.Skipped);
-        return (summary.Candidates, summary.EnrichmentItems);
-    }
-
-    private async Task<T> ScalarAsync<T>(string sql)
-    {
-        await using var command = Service<NpgsqlDataSource>().CreateCommand(sql);
-        return Assert.IsType<T>(await command.ExecuteScalarAsync());
-    }
-
-    private async Task ExecuteAsync(string sql)
-    {
-        await using var command = Service<NpgsqlDataSource>().CreateCommand(sql);
-        await command.ExecuteNonQueryAsync();
     }
 }

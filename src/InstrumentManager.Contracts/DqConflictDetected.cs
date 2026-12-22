@@ -20,6 +20,9 @@ public sealed record DqConflictDetected(
 {
     /// <summary>Path of an identity conflict. It is not a field path.</summary>
     public const string IdentityPath = "identity";
+
+    /// <summary>Path of an item whose instrument did not show up in time. It is not a field path.</summary>
+    public const string PendingReferencePath = "pendingReference";
 }
 
 public sealed record DisputedClaim(

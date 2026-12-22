@@ -5,7 +5,7 @@ import type { SourceMode, SourceProfile, SourceTarget } from './types';
 export const InstrumentKinds = ['Equity', 'Unit', 'BDR', 'FII', 'ETF', 'CDB', 'Fund'] as const;
 export const SourceModes: readonly SourceMode[] = ['Active', 'Shadow', 'Off'];
 
-const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla', 'aliasTypes'];
+const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla', 'aliasTypes', 'pendingReferenceTtl'];
 // `coversAll*` são derivados das listas: a carga inicial os grava, e os hosts os ignoram ao ler.
 const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'enrichmentTypes', 'coversAllKinds', 'coversAllPaths'];
 
@@ -15,11 +15,12 @@ const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'enrichmentTypes', 'cover
  */
 export function asSourceProfile(content: JsonValue): SourceProfile | null {
   if (!isObject(content) || !hasOnly(content, ProfileFields)) return null;
-  const { sourceId, canCreateInstruments, targets, freshnessSla = null, aliasTypes = null } = content;
+  const { sourceId, canCreateInstruments, targets, freshnessSla = null, aliasTypes = null, pendingReferenceTtl = null } = content;
   const valid =
     typeof sourceId === 'string' &&
     typeof canCreateInstruments === 'boolean' &&
     (freshnessSla === null || typeof freshnessSla === 'string') &&
+    (pendingReferenceTtl === null || typeof pendingReferenceTtl === 'string') &&
     (aliasTypes === null || isTextList(aliasTypes)) &&
     Array.isArray(targets) &&
     targets.every(isTarget);
@@ -56,9 +57,13 @@ export function describeAliasTypes(profile: SourceProfile): string {
   return profile.aliasTypes.join(', ') || 'Nenhum';
 }
 
+/** Sem o campo, vale o padrão do `SourceProfile` do Domain. */
+export const describePendingTtl = (profile: SourceProfile) => describeDuration(profile.pendingReferenceTtl ?? '3.00:00:00');
+
+export const describeSla = (sla: string | null | undefined) => (sla ? describeDuration(sla) : 'Sem SLA');
+
 /** `1.02:00:00` vira `26 h`. */
-export function describeSla(sla: string | null | undefined): string {
-  if (!sla) return 'Sem SLA';
+function describeDuration(sla: string): string {
   const match = /^(?:(\d+)\.)?(\d{2}):(\d{2}):00$/.exec(sla);
   if (!match) return sla;
   const hours = Number(match[1] ?? 0) * 24 + Number(match[2]);

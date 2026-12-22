@@ -562,16 +562,6 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
 
     private sealed record Attempt(int Attempts, DateTimeOffset LastAttemptAt, DateTimeOffset? NextAttemptAt, string LastError);
 
-    private sealed class ManualTime(DateTimeOffset start) : TimeProvider
-    {
-        // O PostgreSQL guarda microssegundos: sem truncar, a comparação de "na hora exata" falha por arredondamento.
-        private DateTimeOffset _now = new(start.Ticks - start.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan by) => _now += by;
-    }
-
     private sealed class FlakyPublisher : ICandidatePublisher
     {
         public bool Available { get; set; }

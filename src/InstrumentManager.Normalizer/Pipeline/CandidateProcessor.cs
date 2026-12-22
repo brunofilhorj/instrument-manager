@@ -5,6 +5,7 @@ using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer.Identity;
+using InstrumentManager.Normalizer.Pending;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using Npgsql;
@@ -26,6 +27,7 @@ public sealed class CandidateProcessor(
     IRegistryCollection<SourceProfile> profiles,
     ICandidatePublisher publisher,
     EnrichmentProcessor enrichment,
+    PendingReferenceStore pendings,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
 {
@@ -111,7 +113,7 @@ public sealed class CandidateProcessor(
         {
             var outcome = await enrichment.HandleAsync(batch.BatchId, position, submission, profile, cancellationToken);
             if (outcome.SkipReason is { } reason)
-                summary.Skipped(reason, null, $"{subject}: {outcome.Detail}");
+                summary.Skipped(reason, kind: null, $"{subject}: {outcome.Detail}");
             else
                 summary.EnrichmentPublished();
         }
@@ -149,7 +151,74 @@ public sealed class CandidateProcessor(
 
         var candidate = ToEnvelope(batch, claimSet, profile, claims, decision);
         await publisher.PublishAsync(candidate, cancellationToken);
+        await SettlePendingAsync(batch, claimSet, profile, candidate, cancellationToken);
         return candidate;
+    }
+
+    /// <summary>
+    /// A candidate without an instrument waits for it. One that has it takes the place of an older one that waited.
+    /// A source that creates instruments never waits.
+    /// </summary>
+    private async Task SettlePendingAsync(
+        StoredBatch batch,
+        InstrumentClaimSet claimSet,
+        SourceProfile profile,
+        EventEnvelope<InstrumentCandidate> candidate,
+        CancellationToken cancellationToken)
+    {
+        if (profile.CanCreateInstruments)
+            return;
+
+        var key = new PendingKey(profile.SourceId, PendingKey.Candidate, candidate.Subject);
+        if (candidate.Data.InstrumentId is not null)
+        {
+            await pendings.ReleaseAsync(key, claimSet.ObservedAt, cancellationToken);
+            return;
+        }
+
+        var request = ToRequest(claimSet);
+        await pendings.HoldAsync(
+            profile,
+            new PendingItem(
+                key,
+                request.Identifiers,
+                claimSet.ObservedAt,
+                Required: true,
+                claimSet.Kind,
+                new HeldCandidate(batch.BatchId, request, candidate)),
+            cancellationToken);
+    }
+
+    /// <summary>Publishes a candidate that was held, if its instrument exists now. The caller settles the pending row.</summary>
+    /// <returns>False when the instrument is still missing.</returns>
+    public async Task<bool> ReplayAsync(HeldCandidate held, SourceProfile profile, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        // The profile may have changed while the item waited.
+        var claims = held.Candidate.Data.Claims
+            .Select(claim => claim with { Mode = ScopeDecider.Decide(profile, held.Request.Kind, claim.Path).ToString() })
+            .Where(claim => claim.Mode != nameof(SourceMode.Off))
+            .ToArray();
+        if (claims.Length == 0)
+            return true;
+
+        var decision = await identity.ResolveAsync(held.Request, profile, cancellationToken);
+        if (decision is IdentityDecision.Unresolved)
+            return false;
+        if (decision is not IdentityDecision.Resolved resolved)
+            return true;
+
+        await publisher.PublishAsync(
+            held.Candidate with
+            {
+                EventId = CandidateEventId.ForResolved(held.BatchId, held.Candidate.Subject),
+                OccurredAt = time.GetUtcNow(),
+                Data = held.Candidate.Data with { InstrumentId = resolved.InstrumentId.ToString(), MatchScore = 1d, Claims = claims },
+            },
+            cancellationToken);
+        return true;
     }
 
     private async Task<IdentityDecision> ResolveAsync(
@@ -169,15 +238,13 @@ public sealed class CandidateProcessor(
     }
 
     /// <summary>
-    /// Only errors caused by the item's own data: an invalid item, or a value PostgreSQL refuses (classes 22 and 23).
-    /// Anything else could be an outage, and rejecting the item would lose it. A unique violation is a race, so it retries.
+    /// Only errors caused by the item's own data: an invalid item, or a value PostgreSQL refuses.
+    /// Anything else could be an outage, and rejecting the item would lose it.
     /// </summary>
     private static bool IsItemError(Exception exception) => exception switch
     {
         InvalidItemException => true,
-        PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => false,
-        PostgresException postgres => postgres.SqlState.StartsWith("22", StringComparison.Ordinal)
-            || postgres.SqlState.StartsWith("23", StringComparison.Ordinal),
+        PostgresException postgres => ItemErrors.IsRefusedData(postgres),
         _ => false,
     };
 

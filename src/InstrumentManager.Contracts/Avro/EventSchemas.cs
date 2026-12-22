@@ -17,6 +17,7 @@ public static class EventSchemas
         [EventTypes.InstrumentStatusChanged] = typeof(InstrumentStatusChanged),
         [EventTypes.InstrumentState] = typeof(InstrumentState),
         [EventTypes.DqConflictDetected] = typeof(DqConflictDetected),
+        [EventTypes.DqConflictCleared] = typeof(DqConflictCleared),
         [EventTypes.DqResolved] = typeof(DqResolved),
         [EventTypes.DqShadowDivergenceDetected] = typeof(DqShadowDivergenceDetected),
         [EventTypes.SourceRegistered] = typeof(SourceRegistered),
@@ -34,7 +35,8 @@ public static class EventSchemas
         [Topics.InstrumentEvents] =
             [EventTypes.InstrumentCreated, EventTypes.InstrumentUpdated, EventTypes.InstrumentStatusChanged],
         [Topics.InstrumentState] = [EventTypes.InstrumentState],
-        [Topics.Dq] = [EventTypes.DqConflictDetected, EventTypes.DqResolved, EventTypes.DqShadowDivergenceDetected],
+        [Topics.Dq] =
+            [EventTypes.DqConflictDetected, EventTypes.DqResolved, EventTypes.DqShadowDivergenceDetected, EventTypes.DqConflictCleared],
         [Topics.Admin] = [EventTypes.SourceRegistered, EventTypes.PolicyChanged],
         [Topics.Ingest] = [EventTypes.IngestBatchNormalized],
         [Topics.EnrichmentInbound] = [EventTypes.EnrichmentSubmitted],

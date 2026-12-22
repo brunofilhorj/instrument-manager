@@ -10,6 +10,9 @@ public static class IssueDecisions
     public const string AssignInstrument = "AssignInstrument";
 
     public const string Dismiss = "Dismiss";
+
+    /// <summary>O conflito deixou de existir, sem decisão de ninguém.</summary>
+    public const string Cleared = "Cleared";
 }
 
 /// <summary>O que aconteceu com a issue. Cada ação vira uma linha de <c>issue_event</c>.</summary>

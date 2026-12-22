@@ -31,6 +31,9 @@ internal static class SampleEvents
             null,
             "item-1"))],
         [Envelope(
+            EventTypes.DqConflictCleared,
+            new DqConflictCleared("parceiro:analysis:A-1", "pendingReference", DqCategory.PendingReference, "O instrumento apareceu."))],
+        [Envelope(
             EventTypes.DqShadowDivergenceDetected,
             new DqShadowDivergenceDetected(
                 InstrumentId,

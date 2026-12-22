@@ -3,6 +3,7 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Outbox;
+using InstrumentManager.Normalizer.Pending;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
@@ -58,6 +59,8 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton<BatchAttempts>();
         services.AddSingleton<BatchBacklogMetrics>();
         services.AddSingleton<EnrichmentOutbox>();
+        services.AddSingleton<PendingReferenceStore>();
+        services.AddSingleton<PendingReferencePump>();
         services.AddSingleton<EnrichmentProcessor>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
@@ -70,8 +73,8 @@ public static class NormalizerServiceCollectionExtensions
 
     /// <summary>
     /// Perfis de todas as fontes e tipos de enriquecimento vindos do Registry, injetados como
-    /// <c>IRegistryCollection&lt;T&gt;</c> e buscados pelo <c>SourceId</c> do lote e pelo nome do tipo. Registrado antes dos outros serviços de fundo: a carga da subida
-    /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
+    /// <c>IRegistryCollection&lt;T&gt;</c> e buscados pelo <c>SourceId</c> do lote e pelo nome do tipo. Registrado
+    /// antes dos outros serviços de fundo: a carga da subida termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
     /// </summary>
     private static void AddRegistry(
         IServiceCollection services,

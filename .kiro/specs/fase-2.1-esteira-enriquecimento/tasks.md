@@ -139,7 +139,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-08 — Referência pendente que se resolve
+- [x] T-08 — Referência pendente que se resolve
 
 **Objetivo:** Dado que chega antes do instrumento não se perde.
 

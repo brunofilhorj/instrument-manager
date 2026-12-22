@@ -50,7 +50,8 @@ Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design d
 
 Item de enriquecimento não vira candidate. O `EnrichmentProcessor` confere se o tipo está registrado e se o perfil da fonte o libera, acha os instrumentos citados sem criar nenhum e grava `enrichment.received` na `normalizer_outbox`, que sai no `im.enrichment.received.v1`. O conteúdo não é validado aqui.
 
-- Referência obrigatória sem instrumento segura o item, com o motivo `PendingReference` no resumo do lote. A opcional segue sem instrumento.
+- Referência obrigatória sem instrumento segura o item em `pending_references`, com o motivo `PendingReference` no resumo do lote. A opcional segue sem instrumento e é publicada de novo quando ele aparece.
+- O `PendingReferencePump` tenta de novo quando chega um alias citado pelo item. Passado o prazo do perfil, abre issue (`docs/spec/03-identidade.md`, ajuste 10).
 - Referência ambígua vai para a quarentena.
 - Fonte em `Off` para o tipo ou para a classe do instrumento descarta o item, sem acrescentar alias.
 

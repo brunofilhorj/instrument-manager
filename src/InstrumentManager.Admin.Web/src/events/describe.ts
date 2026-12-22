@@ -59,6 +59,11 @@ const Describers: Record<string, (payload: Payload, entry: EventLogEntry) => Eve
     ].filter(Boolean),
     attention: true,
   }),
+  'dq.conflict-cleared': (payload) => ({
+    title: `Conflito em ${text(payload.path)} deixou de existir`,
+    details: [text(payload.reason)],
+    attention: false,
+  }),
   'dq.resolved': (payload) => ({
     title: `Decisão em ${text(payload.path)} por ${text(payload.decidedBy)}`,
     details: [

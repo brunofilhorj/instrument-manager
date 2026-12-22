@@ -19,8 +19,9 @@
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
 | `ingest.batch-normalized` | Normalizer | im.ingest.v1; SourceId:BatchId | Admin.Api (diário de eventos) | Fonte, lote, formato, candidates e itens de enriquecimento gerados, versão do perfil e itens não publicados agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`) e classe, com quantidade e até cinco exemplos |
 | `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId` |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade e referência pendente), Enrichment (aprovação) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
+| `dq.conflict-cleared` | Quem abriu o conflito (Normalizer, Enrichment) | im.dq.v1; InstrumentId | Quality | Caminho, `Category` e motivo. Encerra a issue aberta, com ator `system` |
 | `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId`, `EnrichmentItemId` |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Enrichment, Enrichers, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
@@ -42,6 +43,8 @@
 `EnrichmentItemId` acompanha `EnrichmentApproval`: no conflito, é o item em aprovação; na decisão, o item que o curador viu.
 
 O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
+
+Referência pendente: `InstrumentId` é a chave do item (`SourceId:Type:ItemKey`), `Path` é `pendingReference` e `Claims` lista os identificadores que não acharam instrumento. A criticidade é a do tipo de enriquecimento; candidate sai sem ela.
 
 Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims` lista os instrumentos em disputa — `claimId` e o valor JSON são o `instrument_id`, `sourceId` é a fonte. A chave é o primeiro instrumento dessa lista. Quarentena sem instrumento (mapeamento que não chegou a uma linha) usa o id da quarentena como chave. `InstrumentKind` vem do pedido de resolução quando ele existe.
 
@@ -73,7 +76,7 @@ public sealed record PriceUpdated(
     PriceBasis Basis, DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, bool Divergent);
 ```
 
-Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` (im.dq.v1) avisa a Quality que as fontes voltaram a concordar.
+Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` também avisa a Quality que as fontes voltaram a concordar.
 
 ## Garantias para o consumidor
 

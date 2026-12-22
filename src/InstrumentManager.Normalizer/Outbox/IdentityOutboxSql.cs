@@ -1,12 +1,48 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
+using InstrumentManager.Telemetry;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace InstrumentManager.Normalizer.Outbox;
 
 internal static class IdentityOutboxSql
 {
     public const int BatchSize = 100;
+
+    /// <summary>An event with an id already queued is ignored. Without <paramref name="eventId"/>, the event gets a new one.</summary>
+    public static async Task InsertAsync<T>(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string type,
+        string subject,
+        DateTimeOffset occurredAt,
+        string? correlationId,
+        T payload,
+        CancellationToken cancellationToken,
+        string? eventId = null)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO normalizer_outbox (
+                event_id, type, schema_version, subject, occurred_at, correlation_id, payload, trace_parent)
+            VALUES (
+                @event_id, @type, @schema_version, @subject, @occurred_at, @correlation_id, @payload, @trace_parent)
+            ON CONFLICT (event_id) DO NOTHING
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("event_id", eventId ?? Guid.CreateVersion7().ToString());
+        command.Parameters.AddWithValue("type", type);
+        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(type).Version);
+        command.Parameters.AddWithValue("subject", subject);
+        command.Parameters.AddWithValue("occurred_at", occurredAt);
+        command.Parameters.AddWithValue("correlation_id", (object?)correlationId ?? DBNull.Value);
+        command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(payload) });
+        command.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     public static async Task<IReadOnlyList<IdentityOutboxMessage>> LockPendingAsync(
         NpgsqlConnection connection,
@@ -52,7 +88,7 @@ internal static class IdentityOutboxSql
 
     public static string TopicFor(string type) => type switch
     {
-        EventTypes.DqConflictDetected => Topics.Dq,
+        EventTypes.DqConflictDetected or EventTypes.DqConflictCleared => Topics.Dq,
         EventTypes.IngestBatchNormalized => Topics.Ingest,
         EventTypes.EnrichmentReceived => Topics.EnrichmentReceived,
         _ => throw new InvalidOperationException($"Tipo '{type}' não sai pela outbox do Normalizer."),
