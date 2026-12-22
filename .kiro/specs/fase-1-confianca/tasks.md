@@ -552,7 +552,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 10 — Fechamento
 
-- [ ] T-31 — Compose completo e roteiro do README
+- [x] T-31 — Compose completo e roteiro do README
 
 **Objetivo:** Fase 1 inteira roda localmente com um roteiro reproduzível.
 

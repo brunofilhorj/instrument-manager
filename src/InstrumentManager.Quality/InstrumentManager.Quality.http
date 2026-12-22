@@ -1,5 +1,11 @@
 @InstrumentManager.Quality_HostAddress = http://localhost:5193
 
+# Curadoria (papel curator), notificações (qualquer usuário interno) e relatório Shadow (admin, approver ou reader).
+# Os IDs vêm da resposta de GET /issues; troque antes de enviar.
+@issueId = 00000000-0000-0000-0000-000000000000
+@claimId = 00000000-0000-0000-0000-000000000000
+@notificationId = 00000000-0000-0000-0000-000000000000
+
 # @name login
 POST {{InstrumentManager.Quality_HostAddress}}/local/token
 Content-Type: application/json
@@ -8,14 +14,57 @@ Content-Type: application/json
 
 ###
 
+# @name adminLogin
+POST {{InstrumentManager.Quality_HostAddress}}/local/token
+Content-Type: application/json
+
+{ "user": "admin" }
+
+### Fila de curadoria
 GET {{InstrumentManager.Quality_HostAddress}}/issues
 Accept: application/json
 Authorization: Bearer {{login.response.body.access_token}}
 
-###
+### Detalhe da issue, com os claims em disputa e a trilha
+GET {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
 
+### Atribuir a issue
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/assign
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "assignee": "curator" }
+
+### Decidir escolhendo um claim (publica dq.resolved, que o Master aplica)
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/decide
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "claimId": "{{claimId}}" }
+
+### Decidir informando o valor, com validade
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/decide
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "value": 110, "validTo": "2027-06-30" }
+
+### Descartar (ex.: issue de frescor na subida, ou conflito já resolvido pela política)
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/dismiss
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Notificações do usuário e dos papéis dele
 GET {{InstrumentManager.Quality_HostAddress}}/notifications
 Accept: application/json
 Authorization: Bearer {{login.response.body.access_token}}
 
-###
+### Marcar como lida
+POST {{InstrumentManager.Quality_HostAddress}}/notifications/{{notificationId}}/read
+Authorization: Bearer {{login.response.body.access_token}}
+
+### Relatório Shadow da Nelogica: divergências por caminho e cobertura
+GET {{InstrumentManager.Quality_HostAddress}}/shadow/sources/nelogica
+Accept: application/json
+Authorization: Bearer {{adminLogin.response.body.access_token}}

@@ -26,3 +26,28 @@ Accept: application/vnd.instrument-manager.flat+json
 Authorization: Bearer {{login.response.body.access_token}}
 
 ###
+
+# CDBs do roteiro do README: decidido pela curadoria (110) e resolvido pela política (112).
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE1
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE2
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+# A ENBR3F não muda com o lote Shadow da Nelogica.
+# @name enbr3f
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=TICKER&idValue=ENBR3F
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/{{enbr3f.response.body.$.instruments[0].instrumentId}}
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}

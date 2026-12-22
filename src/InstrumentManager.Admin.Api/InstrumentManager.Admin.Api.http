@@ -65,6 +65,41 @@ Authorization: Bearer {{approverLogin.response.body.access_token}}
 
 { "reason": "Esperar o fechamento do mês." }
 
+### SLA de curadoria curto (roteiro de alertas do README): aviso em 1 min, responsável em 2, alerta em 3.
+# Envie e aprove com os passos 2 e 3 acima, trocando o versionId por {{proposeSla.response.body.versionId}}.
+# @name proposeSla
+POST {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/CurationSla/default/versions
+Content-Type: application/json
+Authorization: Bearer {{adminLogin.response.body.access_token}}
+
+{
+  "reason": "Prazos curtos para ver o escalonamento no ambiente local.",
+  "content": {
+    "rules": [
+      {
+        "criticality": "Critical",
+        "kinds": [],
+        "steps": [
+          { "stage": "Warning", "after": "00:01:00", "recipients": ["curator"] },
+          { "stage": "Owner", "after": "00:02:00", "recipients": ["curator", "approver"] },
+          { "stage": "Alert", "after": "00:03:00", "recipients": ["curator", "approver"] }
+        ]
+      }
+    ]
+  }
+}
+
+### Política de campo vigente. A proposta leva o documento inteiro em {"document": ...}: no README,
+# scripts/registry-propose.sh monta a mudança a partir do field-policy.v1.json com jq.
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/FieldPolicySet/default/active
+Accept: application/json
+Authorization: Bearer {{adminLogin.response.body.access_token}}
+
+### Versão por id (status, autor, revisor e conteúdo)
+GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/versions/{{propose.response.body.versionId}}
+Accept: application/json
+Authorization: Bearer {{adminLogin.response.body.access_token}}
+
 ### Versões e trilha de auditoria do item
 GET {{InstrumentManager.Admin.Api_HostAddress}}/registry/items/SourceProfile/inoa/versions
 Accept: application/json
