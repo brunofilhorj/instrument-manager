@@ -70,6 +70,7 @@ const Describers: Record<string, (payload: Payload, entry: EventLogEntry) => Eve
       DecisionLabels[text(payload.decision)] ?? text(payload.decision),
       ...(payload.value !== undefined && payload.value !== null ? [`Valor informado: ${text(payload.value)}`] : []),
       ...(payload.validTo ? [`Vale até ${text(payload.validTo)}`] : []),
+      ...reason(payload),
     ],
     attention: false,
   }),
@@ -99,6 +100,8 @@ const DecisionLabels: Record<string, string> = {
   ChooseClaim: 'Escolheu um claim',
   InformValue: 'Informou outro valor',
   Dismiss: 'Descartou',
+  Approve: 'Aprovou o item',
+  Decline: 'Recusou o item',
 };
 
 // O título já diz o que aconteceu; a situação gravada na aprovação seria "aguardando vigência" mesmo quando a

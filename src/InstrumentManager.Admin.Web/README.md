@@ -1,15 +1,16 @@
 # InstrumentManager.Admin.Web
 
-Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, as aprovações pendentes do Registry e a central de notificações.
+Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, os tipos de enriquecimento com a política de cada um, as aprovações pendentes do Registry e a central de notificações.
 
 ## Quando usar
 
-Para resolver conflitos de campo e de identidade, ver os avisos do SLA e mudar o modo de uma fonte com quatro olhos. As notificações servem a qualquer usuário interno; o resto depende do papel:
+Para resolver conflitos de campo e de identidade, aprovar enriquecimentos, ver os avisos do SLA e mudar o modo de uma fonte com quatro olhos. As notificações servem a qualquer usuário interno; o resto depende do papel:
 
 | Área | Papéis |
 | --- | --- |
 | Curadoria | `curator` |
 | Fontes | `reader`, `admin` e `approver` leem; só `admin` propõe. O relatório Shadow não aparece para `reader`. |
+| Enriquecimentos | `reader`, `admin` e `approver` leem; só `admin` propõe. |
 | Aprovações | `approver` revisa; `admin` acompanha. Quem propôs não revisa. |
 | Eventos | `admin`. Diário da Admin.Api (`GET /events`): trilha do Registry, lotes normalizados com o que o escopo barrou, conflitos, decisões e mudanças de instrumento. |
 
@@ -42,7 +43,11 @@ Ao informar um valor numérico, a tela pede confirmação quando ele fica abaixo
 
 Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de SLA é filtrada na tela, sobre a resposta.
 
-Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita alvos, modo e a vigência opcional ("Passa a valer em"), e cada versão substitui o perfil inteiro.
+O item de enriquecimento em aprovação mostra só os campos que mudam em relação ao que está em vigor. Ele é aprovado ou recusado (a recusa pede motivo), no detalhe ou em lote na fila, até 100 por vez. Se a fonte manda outro conteúdo com a tela aberta, os botões somem até o curador confirmar que conferiu o novo. Se a troca acontece entre a leitura e o clique, a API responde `409` (`issue.item-replaced`), e a tela recarrega o item com o mesmo aviso.
+
+A fonte nova nasce sem criar instrumento, sem SLA de frescor e com os padrões de alias e de espera pelo instrumento; esses campos se mudam pela Admin.Api. No tipo de enriquecimento, mudar o schema gera a versão seguinte dele, e a anterior continua aceita se a caixa ficar marcada.
+
+Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte, o tipo de enriquecimento e a política dele aparecem formatados, ao lado do vigente; os outros, e o que foi gravado em outra grafia, aparecem em JSON. A proposta edita alvos, modo e a vigência opcional ("Passa a valer em"), e cada versão substitui o perfil inteiro.
 
 O visual segue o [diagrama de fluxo de dados](../../docs/diagrams/fluxo-de-dados.html): mesma paleta, painéis e caixas, com tema claro e escuro. O seletor do cabeçalho grava a escolha no `localStorage` (`im.theme`); sem escolha, vale o tema do sistema. As cores ficam em variáveis no início de `src/styles.css`. As fontes IBM Plex vão na imagem, porque a CSP só aceita recursos da própria origem.
 

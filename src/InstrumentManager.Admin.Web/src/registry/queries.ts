@@ -1,25 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../api/ApiProvider';
-import type { HttpClient } from '../api/http';
-import type { RegistryItem, RegistryItemKind, RegistryVersion, ShadowReport, SourceProfile } from './types';
+import { ApiError, type HttpClient } from '../api/http';
+import type { RegistryContent, RegistryItem, RegistryItemKind, RegistryVersion, ShadowReport } from './types';
 
 const RegistryKey = 'registry';
 
-export function useSources() {
+/** Os itens de um tipo do Registry, inclusive os que ainda não têm versão vigente. */
+export function useRegistryItems(kind: RegistryItemKind) {
   const { admin } = useApi();
   return useQuery({
     queryKey: [RegistryKey, 'items'],
     queryFn: () => admin.get<RegistryItem[]>('/registry/items'),
-    select: (items) => items.filter((item) => item.kind === 'SourceProfile'),
+    select: (items) => items.filter((item) => item.kind === kind),
   });
 }
 
-/** Versões do perfil da fonte, da mais antiga para a mais nova. */
-export function useSourceVersions(sourceId: string) {
+/** Versões do item, da mais antiga para a mais nova. Vazio para a política que ainda não existe. */
+export function useRegistryVersions(kind: RegistryItemKind, key: string) {
   const { admin } = useApi();
   return useQuery({
-    queryKey: [RegistryKey, 'versions', sourceId],
-    queryFn: () => listVersions(admin, 'SourceProfile', sourceId),
+    queryKey: [RegistryKey, 'versions', kind, key],
+    queryFn: () =>
+      listVersions(admin, kind, key).catch((error: Error) => {
+        // Só a política pode faltar: o tipo e a fonte chegam aqui por um item que existe.
+        if (kind === 'EnrichmentPolicy' && error instanceof ApiError && error.status === 404) return [];
+        throw error;
+      }),
   });
 }
 
@@ -55,7 +61,7 @@ const listVersions = (admin: HttpClient, kind: RegistryItemKind, key: string) =>
   admin.get<RegistryVersion[]>(`/registry/items/${kind}/${encodeURIComponent(key)}/versions`);
 
 export type RegistryCommand =
-  | { type: 'propose'; content: SourceProfile; reason: string; effectiveFrom: string | null }
+  | { type: 'propose'; kind: RegistryItemKind; key: string; content: RegistryContent; reason: string; effectiveFrom: string | null }
   | { type: 'submit'; versionId: string }
   | { type: 'approve' | 'reject'; versionId: string; reason: string };
 
@@ -68,8 +74,8 @@ export function useRegistryCommand() {
     mutationFn: async (command: RegistryCommand) => {
       switch (command.type) {
         case 'propose': {
-          const { content, reason, effectiveFrom } = command;
-          const url = `/registry/items/SourceProfile/${encodeURIComponent(content.sourceId)}/versions`;
+          const { kind, key, content, reason, effectiveFrom } = command;
+          const url = `/registry/items/${kind}/${encodeURIComponent(key)}/versions`;
           const draft = await admin.post<RegistryVersion>(url, { content, reason, effectiveFrom });
           return submit(draft.versionId).catch((error: Error) => {
             throw new Error(`A versão ${draft.version} ficou em rascunho, porque o envio falhou: ${error.message}`);

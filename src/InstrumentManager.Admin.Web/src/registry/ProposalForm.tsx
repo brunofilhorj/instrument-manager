@@ -1,39 +1,46 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { fromKinds, KindsField, lacksKinds, toKinds, type KindsDraft } from './KindsField';
 import { ModeDescriptions } from './labels';
-import { InstrumentKinds, SourceModes } from './profile';
+import { SourceModes } from './profile';
+import { ProposalShell } from './ProposalShell';
 import type { SourceMode, SourceProfile, SourceTarget } from './types';
 
-interface TargetDraft {
+interface TargetDraft extends KindsDraft {
   id: number;
-  allKinds: boolean;
-  kinds: string[];
   /** Texto como digitado, separado por vírgula. */
   paths: string;
   mode: SourceMode;
-  /** Alvo de enriquecimento: os tipos seguem como estão, sem edição aqui. */
+  /** Preenchido, o alvo é de enriquecimento: cita tipos, não caminhos. */
   enrichmentTypes: string[] | null;
 }
 
 interface ProposalFormProps {
   profile: SourceProfile;
+  /** Nomes que um alvo de enriquecimento pode citar. */
+  enrichmentTypes: readonly string[];
   busy: boolean;
-  /** `effectiveFrom` em ISO 8601 (UTC), ou `null` para valer na aprovação. */
+  /** Fonte nova: o formulário pede o identificador. Traz os que já existem. */
+  existingSources?: readonly string[];
   onPropose(content: SourceProfile, reason: string, effectiveFrom: string | null): void;
   onCancel(): void;
 }
 
 /** Edita alvos e modos sobre o perfil vigente. O resto do perfil segue igual na versão proposta. */
-export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFormProps) {
+export function ProposalForm({ profile, enrichmentTypes, busy, existingSources, onPropose, onCancel }: ProposalFormProps) {
   const [drafts, setDrafts] = useState(() => profile.targets.map(toDraft));
-  const [reason, setReason] = useState('');
-  // Valor do `datetime-local`, no fuso do navegador.
-  const [effectiveFrom, setEffectiveFrom] = useState('');
+  const [newId, setNewId] = useState('');
+  const isNew = existingSources !== undefined;
+  const sourceId = isNew ? newId.trim() : profile.sourceId;
 
   const targets = drafts.map(toTarget);
-  // Lista vazia na API vale para todas as classes; desmarcar tudo não pode virar isso sem querer.
-  const missingKinds = drafts.some((draft) => !draft.allKinds && draft.kinds.length === 0);
-  const unchanged = JSON.stringify(targets) === JSON.stringify(profile.targets.map(toDraft).map(toTarget));
-  const effectiveInPast = effectiveFrom !== '' && new Date(effectiveFrom).getTime() <= Date.now();
+  const missingKinds = drafts.some(lacksKinds);
+  const missingTypes = drafts.some((draft) => draft.enrichmentTypes?.length === 0);
+  const taken = isNew && existingSources.some((existing) => existing.toLowerCase() === sourceId.toLowerCase());
+  // Os hosts montam a chave dos itens como `fonte:tipo:chave`.
+  const badId = isNew && /[:\s]/.test(sourceId);
+  const unchanged = isNew
+    ? !sourceId || drafts.length === 0
+    : JSON.stringify(targets) === JSON.stringify(profile.targets.map(toDraft).map(toTarget));
 
   const change = (id: number, changes: Partial<TargetDraft>) =>
     setDrafts((current) => current.map((draft) => (draft.id === id ? { ...draft, ...changes } : draft)));
@@ -43,14 +50,26 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
       { id: Math.max(-1, ...current.map(({ id }) => id)) + 1, allKinds: false, kinds: [], paths: '', mode: 'Shadow', enrichmentTypes: null },
     ]);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    onPropose({ ...profile, targets }, reason.trim(), effectiveFrom ? new Date(effectiveFrom).toISOString() : null);
-  };
-
   return (
-    <form className="panel decision" aria-label="Propor mudança" onSubmit={submit}>
-      <h2 className="panel-title">Propor mudança</h2>
+    <ProposalShell
+      title={isNew ? 'Nova fonte' : 'Propor mudança'}
+      busy={busy}
+      blocked={unchanged || missingKinds || missingTypes || taken || badId}
+      onSubmit={(reason, effectiveFrom) => onPropose({ ...profile, sourceId, targets }, reason, effectiveFrom)}
+      onCancel={onCancel}
+    >
+      {isNew && (
+        <>
+          <label className="field field-short">
+            Identificador da fonte
+            <input value={newId} onChange={(event) => setNewId(event.target.value)} />
+            <small>O mesmo que a fonte informa em cada lote. Não muda depois.</small>
+          </label>
+          {taken && <p className="error">Já existe uma fonte com este identificador.</p>}
+          {badId && <p className="error">Use um identificador sem espaços nem dois-pontos.</p>}
+          <p>A fonte nova não cria instrumentos: o que ela envia se liga aos que já existem.</p>
+        </>
+      )}
       <p>
         Se dois alvos cobrem o mesmo dado, vale o mais específico; no empate, o modo mais restritivo. O que nenhum alvo
         cobre fica Off.
@@ -60,50 +79,27 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
           key={draft.id}
           number={index + 1}
           draft={draft}
+          types={enrichmentTypes}
           onChange={(changes) => change(draft.id, changes)}
           onRemove={() => setDrafts((current) => current.filter(({ id }) => id !== draft.id))}
         />
       ))}
       <button type="button" className="add" onClick={add}>Adicionar alvo</button>
-      <label className="field">
-        Motivo
-        <textarea rows={3} required value={reason} onChange={(event) => setReason(event.target.value)} />
-      </label>
-      <label className="field field-short">
-        Passa a valer em (opcional)
-        <input
-          type="datetime-local"
-          value={effectiveFrom}
-          min={toLocalInput(new Date())}
-          onChange={(event) => setEffectiveFrom(event.target.value)}
-        />
-        <small>Vazio: vale assim que for aprovada. Com data, fica agendada depois da aprovação.</small>
-      </label>
       {missingKinds && <p className="error">Escolha ao menos uma classe em cada alvo.</p>}
-      {effectiveInPast && <p className="error">Escolha um momento no futuro ou deixe a vigência vazia.</p>}
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy || unchanged || missingKinds || effectiveInPast || !reason.trim()}>
-          Enviar para aprovação
-        </button>
-        <button type="button" onClick={onCancel}>Cancelar</button>
-      </div>
-    </form>
+      {missingTypes && <p className="error">Escolha ao menos um tipo em cada alvo de enriquecimento.</p>}
+    </ProposalShell>
   );
 }
 
 interface TargetFieldsProps {
   number: number;
   draft: TargetDraft;
+  types: readonly string[];
   onChange(changes: Partial<TargetDraft>): void;
   onRemove(): void;
 }
 
-function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) {
-  const toggle = (kind: string) =>
-    onChange({
-      kinds: draft.kinds.includes(kind) ? draft.kinds.filter((item) => item !== kind) : [...draft.kinds, kind],
-    });
-
+function TargetFields({ number, draft, types, onChange, onRemove }: TargetFieldsProps) {
   return (
     <fieldset className="target">
       <legend>Alvo {number}</legend>
@@ -113,21 +109,19 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
           {SourceModes.map((mode) => <option key={mode} value={mode}>{ModeDescriptions[mode]}</option>)}
         </select>
       </label>
-      <div className="kinds">
-        <label>
-          <input type="checkbox" checked={draft.allKinds} onChange={() => onChange({ allKinds: !draft.allKinds })} />
-          Todas as classes
-        </label>
-        {!draft.allKinds &&
-          InstrumentKinds.map((kind) => (
-            <label key={kind}>
-              <input type="checkbox" checked={draft.kinds.includes(kind)} onChange={() => toggle(kind)} />
-              {kind}
-            </label>
-          ))}
-      </div>
+      <label className="field field-short">
+        O que libera
+        <select
+          value={draft.enrichmentTypes ? 'enrichment' : 'registry'}
+          onChange={(event) => onChange({ enrichmentTypes: event.target.value === 'enrichment' ? [] : null })}
+        >
+          <option value="registry">Campos do cadastro</option>
+          <option value="enrichment">Tipos de enriquecimento</option>
+        </select>
+      </label>
+      <KindsField value={draft} onChange={onChange} />
       {draft.enrichmentTypes ? (
-        <p>Tipos de enriquecimento: {draft.enrichmentTypes.join(', ')}</p>
+        <TypesField selected={draft.enrichmentTypes} types={types} onChange={(enrichmentTypes) => onChange({ enrichmentTypes })} />
       ) : (
         <label className="field">
           Caminhos, separados por vírgula (vazio vale para o registro inteiro)
@@ -139,24 +133,47 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
   );
 }
 
-/** `yyyy-MM-ddTHH:mm` no fuso do navegador, o formato do `datetime-local`. */
-function toLocalInput(instant: Date): string {
-  const local = new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+interface TypesFieldProps {
+  selected: string[];
+  types: readonly string[];
+  onChange(selected: string[]): void;
+}
+
+function TypesField({ selected, types, onChange }: TypesFieldProps) {
+  const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+  // Um tipo citado no perfil continua na lista mesmo sem registro, para não sumir da proposta. Os hosts ignoram a caixa.
+  const offered = [...types, ...selected.filter((name) => !types.some((type) => same(type, name)))];
+  if (offered.length === 0) return <p>Nenhum tipo de enriquecimento registrado.</p>;
+  return (
+    <div className="kinds" role="group" aria-label="Tipos de enriquecimento">
+      {offered.map((type) => {
+        const checked = selected.some((name) => same(name, type));
+        return (
+          <label key={type}>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => onChange(checked ? selected.filter((name) => !same(name, type)) : [...selected, type])}
+            />
+            {type}
+          </label>
+        );
+      })}
+    </div>
+  );
 }
 
 const toDraft = (target: SourceTarget, id: number): TargetDraft => ({
   id,
-  allKinds: target.kinds.length === 0,
-  kinds: target.kinds,
+  ...fromKinds(target.kinds),
   paths: target.pathPrefixes.join(', '),
   mode: target.mode,
   enrichmentTypes: target.enrichmentTypes ?? null,
 });
 
 const toTarget = (draft: TargetDraft): SourceTarget => ({
-  kinds: draft.allKinds ? [] : InstrumentKinds.filter((kind) => draft.kinds.includes(kind)),
-  pathPrefixes: draft.paths.split(',').map((path) => path.trim()).filter(Boolean),
+  kinds: toKinds(draft),
+  pathPrefixes: draft.enrichmentTypes ? [] : draft.paths.split(',').map((path) => path.trim()).filter(Boolean),
   mode: draft.mode,
   ...(draft.enrichmentTypes ? { enrichmentTypes: draft.enrichmentTypes } : {}),
 });

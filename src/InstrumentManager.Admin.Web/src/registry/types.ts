@@ -1,4 +1,4 @@
-import type { JsonValue } from '../curation/types';
+import type { Criticality, JsonValue } from '../curation/types';
 
 export type RegistryItemKind =
   | 'SourceProfile'
@@ -51,6 +51,37 @@ export interface SourceProfile {
   aliasTypes?: string[] | null;
   pendingReferenceTtl?: string | null;
 }
+
+export interface EnrichmentType {
+  name: string;
+  /** Versão do schema, que os itens citam; não é a versão do item no Registry. */
+  version: number;
+  payloadSchema: JsonValue;
+  shape: 'State' | 'Series' | 'Links';
+  destination: 'Facet' | 'Claims';
+  criticality: Criticality;
+  audiences: string[];
+  /** Versão anterior ainda aceita. */
+  previousSchema?: { version: number; payloadSchema: JsonValue } | null;
+}
+
+export type ApprovalMode = 'Automatic' | 'ManualOnException' | 'Manual';
+
+/** Lista vazia de fontes ou de classes vale para todas. */
+export interface EnrichmentRule {
+  sources: string[];
+  kinds: string[];
+  approval: ApprovalMode;
+  /** Ausente, vale `Automatic`. */
+  closeApproval?: ApprovalMode;
+}
+
+export interface EnrichmentPolicy {
+  type: string;
+  rules: EnrichmentRule[];
+}
+
+export type RegistryContent = SourceProfile | EnrichmentType | EnrichmentPolicy;
 
 export interface ShadowDivergence {
   instrumentId: string;

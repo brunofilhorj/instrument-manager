@@ -1,4 +1,5 @@
-import type { Issue, IssueDetail } from '../curation/types';
+import type { EnrichmentItem } from '../curation/enrichmentItem';
+import type { Issue, IssueDetail, JsonValue } from '../curation/types';
 
 export function issue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -33,3 +34,29 @@ export const detail = (overrides: Partial<Issue> = {}): IssueDetail => ({
   issue: issue(overrides),
   events: [{ issueEventId: 1, action: 'Opened', actor: 'system', recordedAt: '2026-12-12T15:00:00+00:00' }],
 });
+
+export const item = (payload: JsonValue, instrumentIds = ['instrument-1']): EnrichmentItem => ({
+  operation: 'Upsert',
+  instrumentIds,
+  payload,
+});
+
+/** Enrichment item waiting for approval; `current` is the content in effect. */
+export function approval(overrides: Partial<Issue>, payload: JsonValue, current?: JsonValue): Issue {
+  const claim = (claimId: string, content: JsonValue) => ({
+    claimId,
+    sourceId: 'parceiro',
+    value: item(content) as unknown as JsonValue,
+  });
+  return issue({
+    category: 'EnrichmentApproval',
+    path: 'analystNote',
+    instrumentId: 'parceiro:analystNote:N-1',
+    instrumentName: null,
+    instrumentKind: 'Equity',
+    reason: 'A política pede aprovação.',
+    enrichmentItemId: 'item-1',
+    claims: [claim('item-1', payload), ...(current === undefined ? [] : [claim('item-0', current)])],
+    ...overrides,
+  });
+}

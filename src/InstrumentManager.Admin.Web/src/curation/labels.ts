@@ -4,6 +4,8 @@ export const CategoryLabels: Record<IssueCategory, string> = {
   Field: 'Campo',
   Identity: 'Identidade',
   SourceFreshness: 'Fonte atrasada',
+  EnrichmentApproval: 'Enriquecimento em aprovação',
+  PendingReference: 'Instrumento não encontrado',
 };
 
 export const CriticalityLabels: Record<Criticality, string> = {
@@ -30,6 +32,9 @@ export const DecisionLabels: Record<string, string> = {
   InformValue: 'Valor informado',
   AssignInstrument: 'Instrumento escolhido',
   Dismiss: 'Descartada',
+  Approve: 'Aprovado',
+  Decline: 'Recusado',
+  Cleared: 'Encerrada sem decisão',
 };
 
 export const ActionLabels: Record<string, string> = {

@@ -1,4 +1,4 @@
-export type IssueCategory = 'Field' | 'Identity' | 'SourceFreshness';
+export type IssueCategory = 'Field' | 'Identity' | 'SourceFreshness' | 'EnrichmentApproval' | 'PendingReference';
 export type Criticality = 'Critical' | 'Normal' | 'Low';
 export type IssueStatus = 'Open' | 'Assigned' | 'Resolved' | 'Dismissed';
 export type SlaStage = 'Warning' | 'Owner' | 'Alert';
@@ -14,6 +14,7 @@ export interface DisputedClaim {
 
 export interface Issue {
   issueId: string;
+  /** Em aprovação e em referência pendente, é a chave do item (`fonte:tipo:chave`), e `path` é o tipo na aprovação. */
   instrumentId: string;
   path: string;
   category: IssueCategory;
@@ -34,6 +35,9 @@ export interface Issue {
   validTo: string | null;
   targetInstrumentId: string | null;
   slaStage: SlaStage | null;
+  /** Item de enriquecimento em aprovação. Muda quando a fonte manda outro conteúdo. */
+  enrichmentItemId?: string | null;
+  decisionReason?: string | null;
 }
 
 export interface IssueEvent {
@@ -51,6 +55,25 @@ export interface IssueDetail {
 export type IssueDecision =
   | { claimId: string; validTo?: string }
   | { value: JsonValue; validTo?: string }
-  | { targetInstrumentId: string };
+  | { targetInstrumentId: string }
+  | ({ enrichmentItemId: string } & ApprovalChoice);
+
+export interface ApprovalChoice {
+  decision: 'Approve' | 'Decline';
+  /** Obrigatório para recusar. */
+  reason?: string;
+}
+
+export interface ApprovalSelection {
+  issueId: string;
+  enrichmentItemId: string;
+}
+
+export interface ApprovalResult {
+  issueId: string;
+  decided: boolean;
+  code: string | null;
+  message: string | null;
+}
 
 export const isPendingDecision = (issue: Issue) => issue.status === 'Open' || issue.status === 'Assigned';

@@ -10,10 +10,11 @@ export interface Section {
 export const Curation: Section = { path: '/issues', label: 'Curadoria', roles: ['curator'] };
 
 export const Sources: Section = { path: '/sources', label: 'Fontes', roles: ['admin', 'approver', 'reader'] };
+export const Enrichments: Section = { path: '/enrichments', label: 'Enriquecimentos', roles: ['admin', 'approver', 'reader'] };
 /** O `admin` acompanha o que propôs; só o `approver` revisa. */
 export const Approvals: Section = { path: '/approvals', label: 'Aprovações', roles: ['approver', 'admin'] };
 
 /** Diário de eventos (decisão 25): só o `admin`. */
 export const Events: Section = { path: '/events', label: 'Eventos', roles: ['admin'] };
 
-export const Sections: readonly Section[] = [Curation, Sources, Approvals, Events];
+export const Sections: readonly Section[] = [Curation, Sources, Enrichments, Approvals, Events];

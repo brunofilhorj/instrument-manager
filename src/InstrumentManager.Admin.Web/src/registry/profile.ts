@@ -37,13 +37,13 @@ function isTarget(value: JsonValue): boolean {
   );
 }
 
-const isTextList = (value: JsonValue | undefined, allowed?: readonly string[]) =>
+export const isTextList = (value: JsonValue | undefined, allowed?: readonly string[]) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string' && (!allowed || allowed.includes(item)));
 
-const isObject = (value: JsonValue): value is { [key: string]: JsonValue } =>
+export const isObject = (value: JsonValue): value is { [key: string]: JsonValue } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const hasOnly = (value: object, fields: readonly string[]) => Object.keys(value).every((key) => fields.includes(key));
+export const hasOnly = (value: object, fields: readonly string[]) => Object.keys(value).every((key) => fields.includes(key));
 
 export const describeKinds = (target: SourceTarget) => target.kinds.join(', ') || 'Todas as classes';
 export const describePaths = (target: SourceTarget) =>
