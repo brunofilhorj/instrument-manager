@@ -1,3 +1,4 @@
+using System.Text;
 using System.Diagnostics.Metrics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,6 +10,7 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
+using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 using InstrumentManager.Sources.Nelogica;
 using Microsoft.Extensions.Configuration;
@@ -351,6 +353,31 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         var candidate = Take(bus, "ZZT250");
         Assert.Equal("nova", candidate.Data.SourceId);
         Assert.NotNull(candidate.Data.InstrumentId);
+    }
+
+    /// <summary>Until the Normalizer handles enrichment, the batch must wait in quarantine instead of being confirmed.</summary>
+    [Fact]
+    public async Task Enrichment_batch_is_kept_in_quarantine()
+    {
+        using var host = BuildHost(maxAttempts: 1);
+        await PrepareAsync(host);
+        const string payload = """
+            {"sourceId":"inoa","type":"analysis","schemaVersion":1,"itemKey":"A-1","operation":"Upsert","references":[],
+             "observedAt":"2026-12-22T10:00:00Z","payload":{"score":1}}
+            """;
+
+        await StoreAsync(
+            host.Services.GetRequiredService<IRawStorage>(),
+            host.Services.GetRequiredService<NpgsqlDataSource>(),
+            "inoa",
+            Encoding.UTF8.GetBytes(payload),
+            "batch-enrichment",
+            EnrichmentFormats.Json);
+
+        Assert.Equal(0, await host.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None));
+        var attempt = await AttemptAsync("batch-enrichment");
+        Assert.Null(attempt!.NextAttemptAt);
+        Assert.Contains("does not process enrichment", attempt.LastError);
     }
 
     public void Dispose()

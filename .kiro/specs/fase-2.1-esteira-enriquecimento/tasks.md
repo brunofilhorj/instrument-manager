@@ -87,7 +87,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 2 — Contratos e configuração
 
-- [ ] T-05 — Contratos, tópicos e formato canônico
+- [x] T-05 — Contratos, tópicos e formato canônico
 
 **Objetivo:** O contrato único de entrada e os eventos da esteira.
 
@@ -95,7 +95,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 **Passos:**
 1. Records e `.avsc` de `EnrichmentSubmission`, `enrichment.received`, `enrichment.applied` e `enrichment.rejected`; tópicos no init do compose.
-2. Categorias `EnrichmentApproval` e `PendingReference` e campos opcionais nos `dq.*`, em versão nova do schema.
+2. Categorias `EnrichmentApproval` e `PendingReference` e campos opcionais nos `dq.*`, na própria `v1` ("Antes da produção", no `AGENTS.md`).
 3. Mapeador do formato `enrichment.v1+json`.
 4. Escolher a biblioteca de JSON Schema (licença e manutenção) e registrar a escolha no design.
 5. Round-trip.

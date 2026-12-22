@@ -11,7 +11,7 @@ public sealed class MapperRegistryTests
     {
         var registry = MapperRegistry.Discover();
 
-        Assert.Equal([InoaFormats.Json, NelogicaFormats.Json], registry.Formats.Order(StringComparer.Ordinal));
+        Assert.Equal([EnrichmentFormats.Json, InoaFormats.Json, NelogicaFormats.Json], registry.Formats.Order(StringComparer.Ordinal));
         Assert.IsType<InoaMapper>(registry.Require(InoaFormats.Json));
         Assert.IsType<NelogicaMapper>(registry.Require(NelogicaFormats.Json));
     }

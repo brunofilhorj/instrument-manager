@@ -37,7 +37,8 @@ public static class QualityMigrationV001
             sla_stage text NULL,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
-            CONSTRAINT ck_issue_category CHECK (category IN ('Field', 'Identity', 'SourceFreshness')),
+            CONSTRAINT ck_issue_category CHECK (category IN (
+                'Field', 'Identity', 'SourceFreshness', 'EnrichmentApproval', 'PendingReference')),
             CONSTRAINT ck_issue_status CHECK (status IN ('Open', 'Assigned', 'Resolved', 'Dismissed')),
             CONSTRAINT ck_issue_criticality CHECK (
                 criticality IS NULL OR criticality IN ('Critical', 'Normal', 'Low')),

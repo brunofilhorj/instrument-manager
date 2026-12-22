@@ -28,7 +28,8 @@ internal static class SampleEvents
             "issue-1",
             Json("0.12"),
             new DateOnly(2027, 1, 3),
-            null))],
+            null,
+            "item-1"))],
         [Envelope(
             EventTypes.DqShadowDivergenceDetected,
             new DqShadowDivergenceDetected(
@@ -47,6 +48,32 @@ internal static class SampleEvents
             0,
             3,
             [new SkippedItems(IngestSkipReasons.ScopeOff, "CDB", 1, ["TICKER:CDBR260086U"])]))],
+        [Envelope(EventTypes.EnrichmentSubmitted, new EnrichmentSubmission(
+            "parceiro",
+            "analysis",
+            1,
+            "A-1",
+            EnrichmentOperation.Upsert,
+            [
+                new EnrichmentReference("main", [new EnrichmentIdentifier("TICKER", "ENBR3", "BVMF"), new EnrichmentIdentifier("ISIN", "BRENBRACNOR2")], true),
+                new EnrichmentReference("peer", [new EnrichmentIdentifier("TICKER", "ENBR3F")], false),
+            ],
+            OccurredAt,
+            Json("""{"score":10.50}""")))],
+        [Envelope(EventTypes.EnrichmentReceived, new EnrichmentReceived(
+            "parceiro",
+            "analysis",
+            1,
+            "A-1",
+            EnrichmentOperation.Close,
+            "Shadow",
+            [new ResolvedReference("main", true, InstrumentId, "Equity"), new ResolvedReference("peer", false, null, null)],
+            OccurredAt,
+            Json("null")))],
+        [Envelope(EventTypes.EnrichmentApplied, new EnrichmentApplied(
+            "item-1", "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Upsert, [InstrumentId], 3, OccurredAt, ["score: acima do usual"], "curator"))],
+        [Envelope(EventTypes.EnrichmentRejected, new EnrichmentRejected(
+            "item-2", "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Upsert, [], OccurredAt, ["/score: ausente"]))],
     ];
 
     public static JsonElement Cdb { get; } = LoadCdb();
@@ -103,7 +130,8 @@ internal static class SampleEvents
             DqCategory.Field,
             Criticality.Critical,
             "CDB",
-            "CDBR260086U");
+            "CDBR260086U",
+            "item-1");
 
     private static JsonElement Json(string json)
     {

@@ -5,7 +5,7 @@ namespace InstrumentManager.Contracts;
 
 /// <summary>
 /// Conflict that asks for curation. <paramref name="InstrumentName"/> feeds the curation queue and is missing
-/// when the quarantine has no instrument.
+/// when the quarantine has no instrument. <paramref name="EnrichmentItemId"/> is the item waiting for approval.
 /// </summary>
 public sealed record DqConflictDetected(
     string InstrumentId,
@@ -15,7 +15,8 @@ public sealed record DqConflictDetected(
     [property: JsonRequired] DqCategory Category,
     Criticality? Criticality = null,
     string? InstrumentKind = null,
-    string? InstrumentName = null)
+    string? InstrumentName = null,
+    string? EnrichmentItemId = null)
 {
     /// <summary>Path of an identity conflict. It is not a field path.</summary>
     public const string IdentityPath = "identity";

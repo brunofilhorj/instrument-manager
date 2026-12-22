@@ -59,6 +59,29 @@ public sealed class AvroEventSerializerTests(KafkaFixture kafka)
     }
 
     [Fact]
+    public async Task Every_enrichment_event_round_trips_with_the_schema_of_its_topic()
+    {
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var payload = JsonSerializer.SerializeToElement(new { score = 10.5m });
+        (string Topic, object Envelope)[] events =
+        [
+            (Topics.EnrichmentInbound, Envelope(EventTypes.EnrichmentSubmitted, new EnrichmentSubmission(
+                "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Upsert,
+                [new EnrichmentReference("main", [new EnrichmentIdentifier("TICKER", "ENBR3")], true)], ObservedAt, payload))),
+            (Topics.EnrichmentReceived, Envelope(EventTypes.EnrichmentReceived, new EnrichmentReceived(
+                "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Upsert, "Active",
+                [new ResolvedReference("main", true, "instr-1", "Equity")], ObservedAt, payload))),
+            (Topics.EnrichmentEvents, Envelope(EventTypes.EnrichmentApplied, new EnrichmentApplied(
+                "item-1", "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Upsert, ["instr-1"], 1, ObservedAt, []))),
+            (Topics.EnrichmentEvents, Envelope(EventTypes.EnrichmentRejected, new EnrichmentRejected(
+                "item-2", "parceiro", "analysis", 1, "A-1", EnrichmentOperation.Close, [], ObservedAt, ["motivo"], "curator"))),
+        ];
+
+        foreach (var (topic, envelope) in events)
+            Assert.Equal(JsonSerializer.Serialize(envelope), JsonSerializer.Serialize(await RoundTripAsync(registry, envelope, topic)));
+    }
+
+    [Fact]
     public async Task Payload_uses_the_confluent_wire_format_and_the_subject_is_backward_compatible()
     {
         using var registry = kafka.CreateSchemaRegistryClient();

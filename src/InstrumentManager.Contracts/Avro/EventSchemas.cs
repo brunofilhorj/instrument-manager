@@ -22,6 +22,10 @@ public static class EventSchemas
         [EventTypes.SourceRegistered] = typeof(SourceRegistered),
         [EventTypes.PolicyChanged] = typeof(PolicyChanged),
         [EventTypes.IngestBatchNormalized] = typeof(IngestBatchNormalized),
+        [EventTypes.EnrichmentSubmitted] = typeof(EnrichmentSubmission),
+        [EventTypes.EnrichmentReceived] = typeof(EnrichmentReceived),
+        [EventTypes.EnrichmentApplied] = typeof(EnrichmentApplied),
+        [EventTypes.EnrichmentRejected] = typeof(EnrichmentRejected),
     };
 
     private static readonly IReadOnlyDictionary<string, string[]> EventsByTopic = new Dictionary<string, string[]>
@@ -33,6 +37,9 @@ public static class EventSchemas
         [Topics.Dq] = [EventTypes.DqConflictDetected, EventTypes.DqResolved, EventTypes.DqShadowDivergenceDetected],
         [Topics.Admin] = [EventTypes.SourceRegistered, EventTypes.PolicyChanged],
         [Topics.Ingest] = [EventTypes.IngestBatchNormalized],
+        [Topics.EnrichmentInbound] = [EventTypes.EnrichmentSubmitted],
+        [Topics.EnrichmentReceived] = [EventTypes.EnrichmentReceived],
+        [Topics.EnrichmentEvents] = [EventTypes.EnrichmentApplied, EventTypes.EnrichmentRejected],
     };
 
     private static readonly Lazy<IReadOnlyList<EventSchema>> All = new(

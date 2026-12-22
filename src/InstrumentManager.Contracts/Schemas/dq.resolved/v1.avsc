@@ -66,7 +66,7 @@
           {
             "name": "category",
             "type": "string",
-            "doc": "Field, Identity ou SourceFreshness."
+            "doc": "Field, Identity, SourceFreshness, EnrichmentApproval ou PendingReference."
           },
           {
             "name": "issueId",
@@ -96,6 +96,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "Instrumento escolhido numa decisão de identidade."
+          },
+          {
+            "name": "enrichmentItemId",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Item que o curador viu, quando category é EnrichmentApproval."
           }
         ]
       }

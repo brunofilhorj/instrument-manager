@@ -38,9 +38,10 @@ public interface IInstrumentMapper
     IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today);
 }
 
-public sealed record MappingResult   // claim set ou descarte com motivo, nunca os dois
+public sealed record MappingResult   // claim set, item de enriquecimento ou descarte com motivo: sempre um só
 {
     public InstrumentClaimSet? ClaimSet { get; }
+    public EnrichmentSubmission? Enrichment { get; }
     public MappingDiscard? Discard { get; }   // Unmapped | OutOfScope | Quarantined
     public string? Reason { get; }
 }
@@ -67,7 +68,7 @@ public sealed record Claim(string Path, JsonElement Value, DateTimeOffset? Valid
 
 ## Enriquecimento
 
-Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor. Quando ela chegar, o `MappingResult` ganha os itens de enriquecimento, ao lado do claim set e do descarte.
+Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor.
 
 ```
 public sealed record EnrichmentSubmission(
@@ -77,7 +78,9 @@ public sealed record EnrichmentSubmission(
     DateTimeOffset ObservedAt, JsonElement Payload);
 
 public sealed record EnrichmentReference(
-    string RefId, IReadOnlyList<IdentifierRef> Identifiers, bool Required);
+    string RefId, IReadOnlyList<EnrichmentIdentifier> Identifiers, bool Required);
+
+public sealed record EnrichmentIdentifier(string Type, string Value, string? Venue = null);
 
 public interface IEnrichmentHandler
 {
@@ -86,6 +89,13 @@ public interface IEnrichmentHandler
     Task ApplyAsync(EnrichmentItem item, IEnrichmentTransaction tx, CancellationToken ct);
 }
 ```
+
+Decidido na implementação (T-05 da Fase 2.1):
+
+- **O produtor só depende de `Contracts`.** Por isso a referência leva `EnrichmentIdentifier`, com o tipo pelo nome (`TICKER`, `ISIN`…), e não o `IdentifierRef` de `Sources`.
+- **Formato canônico `enrichment.v1+json`.** Um objeto `EnrichmentSubmission` ou uma lista deles, em *camelCase*. Todos os campos são obrigatórios; `references` pode ser vazia, e `payload` só pode ser `null` em `Close`.
+- **Item inválido recusa só o item**, com motivo: campo ausente, tipo de identificador desconhecido, `refId` repetido, `observedAt` sem fuso ou `sourceId` diferente da fonte do lote.
+- **O mapeador não valida o conteúdo.** Isso é do schema registrado para o tipo, na esteira.
 
 ## Enriquecedor calculado e registro
 

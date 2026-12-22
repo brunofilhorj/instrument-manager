@@ -19,7 +19,10 @@ public sealed class KafkaFixture : IAsyncLifetime
 
     /// <summary>Os tópicos que o <c>kafka-init</c> do compose cria, cada um com a sua <c>.dlq</c>.</summary>
     private static readonly string[] ProductionTopics =
-        [Topics.InstrumentCandidate, Topics.InstrumentEvents, Topics.InstrumentState, Topics.Dq, Topics.Admin, Topics.Ingest];
+    [
+        Topics.InstrumentCandidate, Topics.InstrumentEvents, Topics.InstrumentState, Topics.Dq, Topics.Admin, Topics.Ingest,
+        Topics.EnrichmentInbound, Topics.EnrichmentReceived, Topics.EnrichmentEvents,
+    ];
 
     private readonly KafkaContainer _kafka = new KafkaBuilder("confluentinc/cp-kafka:7.5.12").Build();
     private IContainer? _schemaRegistry;

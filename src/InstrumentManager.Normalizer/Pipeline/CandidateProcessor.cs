@@ -56,6 +56,10 @@ public sealed class CandidateProcessor(
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         foreach (var result in mappers.Require(raw.Format).Map(raw, today))
         {
+            // Fails the batch, which stays in quarantine, instead of confirming it and losing the item.
+            if (result.Enrichment is not null)
+                throw new InvalidOperationException("The Normalizer does not process enrichment items yet.");
+
             if (result.ClaimSet is null)
             {
                 LogSkipped(batch, result);

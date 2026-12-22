@@ -1,0 +1,135 @@
+{
+  "type": "record",
+  "name": "EnrichmentReceivedEvent",
+  "namespace": "im.enrichment",
+  "doc": "Item com as referências resolvidas, do Normalizer ao Enrichment.",
+  "fields": [
+    {
+      "name": "eventId",
+      "type": "string"
+    },
+    {
+      "name": "type",
+      "type": "string"
+    },
+    {
+      "name": "schemaVersion",
+      "type": "int"
+    },
+    {
+      "name": "subject",
+      "type": "string"
+    },
+    {
+      "name": "occurredAt",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-micros"
+      }
+    },
+    {
+      "name": "correlationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "causationId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "EnrichmentReceived",
+        "fields": [
+          {
+            "name": "sourceId",
+            "type": "string"
+          },
+          {
+            "name": "type",
+            "type": "string",
+            "doc": "Tipo de enriquecimento registrado."
+          },
+          {
+            "name": "schemaVersion",
+            "type": "int",
+            "doc": "Versão do schema do conteúdo."
+          },
+          {
+            "name": "itemKey",
+            "type": "string",
+            "doc": "Chave do item na fonte."
+          },
+          {
+            "name": "operation",
+            "type": "string",
+            "doc": "Upsert ou Close."
+          },
+          {
+            "name": "mode",
+            "type": "string",
+            "doc": "Active ou Shadow."
+          },
+          {
+            "name": "references",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "ResolvedReference",
+                "fields": [
+                  {
+                    "name": "refId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "required",
+                    "type": "boolean"
+                  },
+                  {
+                    "name": "instrumentId",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "Ausente enquanto a referência opcional não tem instrumento."
+                  },
+                  {
+                    "name": "instrumentKind",
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "default": null,
+                    "doc": "Classe canônica."
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "observedAt",
+            "type": {
+              "type": "long",
+              "logicalType": "timestamp-micros"
+            }
+          },
+          {
+            "name": "payload",
+            "type": "string",
+            "doc": "JSON do conteúdo."
+          }
+        ]
+      }
+    }
+  ]
+}

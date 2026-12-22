@@ -15,4 +15,8 @@ public static class EventTypes
     public const string SourceRegistered = "source.registered";
     public const string PolicyChanged = "policy.changed";
     public const string IngestBatchNormalized = "ingest.batch-normalized";
+    public const string EnrichmentSubmitted = "enrichment.submitted";
+    public const string EnrichmentReceived = "enrichment.received";
+    public const string EnrichmentApplied = "enrichment.applied";
+    public const string EnrichmentRejected = "enrichment.rejected";
 }

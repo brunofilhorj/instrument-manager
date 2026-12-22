@@ -83,7 +83,7 @@
           {
             "name": "category",
             "type": "string",
-            "doc": "Field, Identity ou SourceFreshness."
+            "doc": "Field, Identity, SourceFreshness, EnrichmentApproval ou PendingReference."
           },
           {
             "name": "criticality",
@@ -102,6 +102,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "Nome do instrumento, para a fila de curadoria; ausente na quarentena sem instrumento."
+          },
+          {
+            "name": "enrichmentItemId",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Item em aprovação, quando category é EnrichmentApproval."
           }
         ]
       }

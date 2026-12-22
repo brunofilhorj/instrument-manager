@@ -58,8 +58,10 @@ Pricing (2.2) e RelatedProducts (2.3) são **bibliotecas** carregadas pelo host 
        DateTimeOffset ObservedAt, JsonElement Payload);
 
    public sealed record EnrichmentReference(
-       string RefId, IReadOnlyList<IdentifierRef> Identifiers, bool Required);
+       string RefId, IReadOnlyList<EnrichmentIdentifier> Identifiers, bool Required);
    ```
+
+   O identificador é um record de `Contracts` (tipo pelo nome, valor e praça), para o produtor não depender de `Sources`.
 
    `RefId` é a chave que o conteúdo usa para citar a referência (ex.: a perna de um produto). A chave do item na esteira é (`SourceId`, `Type`, `ItemKey`).
 8. **Procedência.** O `SourceId` precisa ter perfil com alvo para o tipo; sem alvo, `Off`. No Kafka, a identidade de quem publica depende de ACL no MSK, obrigatória antes da primeira fonte real fora do ambiente local.
@@ -103,7 +105,7 @@ Pricing (2.2) e RelatedProducts (2.3) são **bibliotecas** carregadas pelo host 
 
     | Tópico | Eventos | Chave | Política |
     | --- | --- | --- | --- |
-    | `im.enrichment.inbound.v1` | `EnrichmentSubmission` | `SourceId:Type:ItemKey` | 7 dias (entrada) |
+    | `im.enrichment.inbound.v1` | `enrichment.submitted` (`EnrichmentSubmission` no envelope) | `SourceId:Type:ItemKey` | 7 dias (entrada) |
     | `im.enrichment.received.v1` | `enrichment.received` | a mesma | 3 dias (interno) |
     | `im.enrichment.events.v1` | `enrichment.applied`, `enrichment.rejected` | a mesma | 14 dias |
 
@@ -116,7 +118,11 @@ Pricing (2.2) e RelatedProducts (2.3) são **bibliotecas** carregadas pelo host 
 
 ## Riscos e aberturas
 
-- **Biblioteca de JSON Schema:** escolher na T-05, conferindo licença e manutenção.
+- **Biblioteca de JSON Schema (T-05): `Corvus.Text.Json.Validator`.** Apache 2.0, ativa em dezembro de 2026, cobre o draft 2020-12, compila o schema em memória e devolve o caminho de cada erro. Entra no projeto na primeira task que validar conteúdo. Testada na 5.8.15:
+  - Use `allowFileSystemAndHttpResolution: false`: `$ref` remoto ou de arquivo falha ao compilar o schema.
+  - Schema com palavra-chave inválida (`"type": "banana"`) compila sem erro. O cadastro do `EnrichmentType` precisa validar o schema contra o meta-schema.
+  - `pattern` tem limite de tempo (1 s) e lança exceção; trate como item inválido.
+  - Descartadas: `JsonSchema.Net`, cujo pacote cobra taxa de manutenção desde a 9.0 de quem fatura US$ 10 mil ou mais por ano; `NJsonSchema` (MIT), que traz Newtonsoft.Json; `LateApexEarlySpeed.Json.Schema` (BSD-3), que traz `Microsoft.Extensions.Http` e não foi testada.
 - **Volume em `Manual`:** a seleção em lote alivia; tipo de alta frequência deve usar `ManualOnException`.
 - **Desfazer uma aprovação** não entra: a correção vem por item novo da fonte ou `Close`.
 - **Snapshot que fecha ausentes** não entra: um arquivo truncado fecharia tudo.
