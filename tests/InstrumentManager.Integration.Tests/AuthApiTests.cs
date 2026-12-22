@@ -74,6 +74,7 @@ public sealed class AuthApiTests(PostgresFixture postgres)
     [Fact]
     public async Task Local_token_endpoint_issues_a_reader_token_that_the_query_api_accepts()
     {
+        await new MasterTestBed(postgres.ConnectionString).EnsureSchemaAsync();
         await using var query = new QueryApiFactory(postgres.ConnectionString);
         using var anonymous = query.CreateAnonymousClient();
         var token = await ApiAuth.RequestTokenAsync(anonymous, LocalUsers.Reader);

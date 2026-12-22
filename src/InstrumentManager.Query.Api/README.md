@@ -14,12 +14,12 @@ Não grave claim, não rode survivorship e não exponha tópico interno. Parceir
 
 ## Componentes
 
-Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrument_read_field` e `instrument_read_alias`. O Master grava essas tabelas na mesma transação do outbox. A connection string é `ConnectionStrings:Query`.
+Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrument_read_field` e `instrument_read_alias`, e sobre `EnrichmentReadStore`, que lê a `enrichment_read` do Enrichment. O Master grava as três primeiras na mesma transação do outbox. A connection string é `ConnectionStrings:Query`.
 
 | Rota | Parâmetros | Resposta |
 | --- | --- | --- |
-| `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`) | `200` com o instrumento, `404` se não existe ou não existia em `asOf`, `406` para `Accept` não servido |
-| `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` opcional | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado, `406` para `Accept` não servido |
+| `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`), `include` opcional | `200` com o instrumento, `400` para `include` inválido, `404` se não existe ou não existia em `asOf`, `406` para `Accept` não servido |
+| `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` e `include` opcionais | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado, `406` para `Accept` não servido |
 
 `idValue` é normalizado (sem espaços, caixa alta). O ISIN identifica o papel: por ele, ENBR3 e ENBR3F voltam juntos com `isAmbiguous: true`.
 
@@ -41,6 +41,24 @@ Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrum
 - `isPending` marca instrumento novo com conflito crítico, ainda não publicado (`version` 0).
 - `heldFields` lista os caminhos cujo valor está segurado por divergência.
 - Com `asOf`, `fields` e `aliases` trazem o que valia no mercado naquela data (`ValidFrom/To`). Sem `asOf`, a visão vigente.
+
+### Enriquecimento com `include`
+
+`include=<tipo>[,<tipo>]` acrescenta `enrichments`, com uma lista por tipo. Há um item por fonte e chave, porque várias fontes do mesmo tipo convivem.
+
+```json
+"enrichments": {
+  "analystNote": [
+    { "sourceId": "parceiro", "itemKey": "N-1", "observedAt": "2026-12-01T10:00:00+00:00", "version": 2, "schemaVersion": 1, "payload": { "rating": "Buy" } }
+  ]
+}
+```
+
+- Tipo autorizado sem conteúdo vem com a lista vazia. Tipo que a audiência não pode ler (`Audiences` do tipo no Registry) não vem.
+- `400` para tipo não registrado, para tipo de destino `Claims` (o conteúdo já sai em `fields`) e para `include` com `asOf`, porque só há a visão atual.
+- Sem `include`, a resposta não muda.
+
+Os tipos vêm de `Query:Registry` (sem ele, os do código). Com `Query:Kafka:Enabled`, tipo novo ou alterado vale sem reiniciar.
 
 ### Formato de `fields`
 

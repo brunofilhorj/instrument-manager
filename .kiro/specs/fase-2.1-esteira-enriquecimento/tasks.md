@@ -221,7 +221,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 5 — Consulta e Web
 
-- [ ] T-13 — `include=` na Query API
+- [x] T-13 — `include=` na Query API
 
 **Objetivo:** Consultar o instrumento com seus enriquecimentos.
 

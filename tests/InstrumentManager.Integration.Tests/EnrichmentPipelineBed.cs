@@ -6,6 +6,7 @@ using InstrumentManager.Enrichment.Handlers;
 using InstrumentManager.Enrichment.Outbox;
 using InstrumentManager.Enrichment.Persistence;
 using InstrumentManager.Enrichment.Pipeline;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sdk.Enrichers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -26,6 +27,8 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
     protected string ConnectionString { get; private set; } = null!;
 
     protected NpgsqlDataSource DataSource { get; private set; } = null!;
+
+    private protected IRegistryCollection<EnrichmentType> Types => _types;
 
     protected ManualTime Clock { get; } = new(new DateTimeOffset(2026, 9, 2, 0, 0, 0, TimeSpan.Zero));
 
@@ -52,7 +55,7 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
 
     /// <summary>The schema asks for a number in <c>value</c>.</summary>
     protected void RegisterType(
-        string name, EnrichmentShape shape) =>
+        string name, EnrichmentShape shape, params string[] audiences) =>
         RegisterType(new EnrichmentType(
             name,
             1,
@@ -65,7 +68,7 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
             shape,
             EnrichmentDestination.Facet,
             Criticality.Critical,
-            ["internal"]));
+            audiences.Length == 0 ? ["internal"] : audiences));
 
     protected void RegisterType(EnrichmentType type) => _types.Set(type);
 

@@ -51,3 +51,10 @@ Authorization: Bearer {{login.response.body.access_token}}
 GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/{{enbr3f.response.body.$.instruments[0].instrumentId}}
 Accept: application/json
 Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+# Com enriquecimento. O tipo precisa estar registrado; o que a audiência não pode ler fica de fora.
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=TICKER&idValue=ENBR3F&include=analystNote
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}
