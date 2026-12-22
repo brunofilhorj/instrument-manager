@@ -26,7 +26,17 @@ Ações, units, BDRs, FIIs, ETFs e CDB. Conector do Inoa, Landing, Normalizer, M
 
 Quality e curadoria, retenção de mudanças, Registry e Admin com escopo configurável por fonte (alvos e modo Active, Shadow ou Off, substituindo a guarda fixa da Fase 0), e eventos no Kafka com o tópico de estado para qualquer consumidor montar o cadastro.
 
-**Status:** especificada em `.kiro/specs/fase-1-confianca` (Kafka com Avro e Confluent Schema Registry, Admin.Web mínima, Cognito).
+**Status:** entregue (`.kiro/specs/fase-1-confianca`): Kafka com Avro e Confluent Schema Registry, tópico de estado e `publish-state`, Registry com aprovação e recálculo por política, escopo por fonte com Shadow (Nelogica no ambiente local e em dev), Quality com curadoria, SLA e frescor, retenção por fonte, Cognito com papéis e audiência, Admin.Web e observabilidade com Grafana. O roteiro do README roda do zero no compose, e os critérios de saída têm teste.
+
+Seguem em aberto:
+
+- Nelogica com payload real e respostas às perguntas do `06-fonte-nelogica.md`. Até lá, o Shadow roda com fixtures sintéticos, que provam o mecanismo, não a qualidade da fonte.
+- A política de campo não tem edição na Admin.Web: a proposta vai pela Admin.Api e só a aprovação é pela Web.
+- O recálculo por política não fecha a issue que ele mesmo resolveu; o curador descarta.
+- Passar um alvo de Off para Active não recalcula sozinho: o histórico exige `reproject --source`.
+- `raw.received` e `raw.stored` continuam nas tabelas do PostgreSQL até o Connectors.Host, e a `candidate_inbox` segue como transporte alternativo ao Kafka.
+- Autenticação no MSK e provisionamento na AWS (Cognito, Grafana e Prometheus da empresa).
+- Teste de contrato comum para fontes e adaptadores de entrada (ver `14-checklist.md`).
 
 As fases 2 e 3 são de enriquecimento: acrescentam ao cadastro o que vem de fora dele, por claims (campo do instrumento) ou por faceta (dado com dono e regra próprios, servido com `include=`).
 

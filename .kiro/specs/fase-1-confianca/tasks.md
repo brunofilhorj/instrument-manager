@@ -567,7 +567,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-32 — Critérios de saída e docs/spec
+- [x] T-32 — Critérios de saída e docs/spec
 
 **Objetivo:** Validar a seção 10 do `requirements.md` e fechar a documentação.
 

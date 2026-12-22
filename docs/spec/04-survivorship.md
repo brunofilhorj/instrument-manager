@@ -39,6 +39,15 @@ A survivorship roda por instrumento e por campo, sempre sobre os claims. É uma 
 | Stale | Nenhum claim dentro do MaxAge | Mantém o valor e alerta de frescor |
 | Manual | Override de curadoria válido | Vence tudo até expirar |
 
+## Modo Shadow (Fase 1)
+
+O perfil da fonte no Registry decide, por classe e prefixo de caminho, se cada claim é Active, Shadow ou Off (`ScopeDecider`, no Domain). O Normalizer descarta o Off antes do candidate e marca o modo em cada claim.
+
+- **Gravado, mas fora do registro.** O Master grava o claim Shadow com `mode = 'Shadow'`. A survivorship do registro usa só os Active, e o Shadow não vai ao read model nem aos eventos do instrumento.
+- **Divergência.** Para cada caminho com claim Shadow, o engine roda de novo com os Shadow incluídos. Se o vencedor ou o outcome mudarem, o Master grava em `shadow_divergence` (valor Active, valor que venceria, fonte e outcome) e emite `dq.shadow-divergence-detected`. Quando os dois concordam, o caminho entra como `Corroborated`. A divergência alimenta o relatório Shadow do Quality e não abre issue.
+- **Ausência não é divergência.** Caminho que a fonte Shadow não traz conta como falta de cobertura, que o relatório mostra separada.
+- **Ativar não promove o histórico.** Ao passar o alvo para Active, concorrem os claims que chegarem dali em diante. Para trazer o histórico, use `reproject --source <id>` a partir do Landing.
+
 ## Campos críticos sugeridos
 
 | Classe | Campos Critical |

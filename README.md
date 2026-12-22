@@ -110,10 +110,10 @@ O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a se
 
 ### Roteiro da Fase 1
 
-O roteiro roda do zero, nesta ordem, e cada passo usa o que o anterior deixou. Além do Docker, precisa de `curl` e `jq`. Zere o ambiente antes, para que os códigos CETIP do roteiro sejam novos:
+O roteiro roda do zero, nesta ordem, e cada passo usa o que o anterior deixou. Além do Docker, precisa de `curl` e `jq`. Zere o ambiente antes, para que os códigos CETIP do roteiro sejam novos. O `down -v` não limpa as pastas de entrada (`data/inbox/` é montada do disco): apague-as também, senão os arquivos de rodadas anteriores entram de novo na subida.
 
 ```bash
-docker compose down -v && docker compose up -d --build
+docker compose down -v && rm -rf data/inbox/inoa data/inbox/nelogica && docker compose up -d --build
 ```
 
 Os comandos abaixo pegam tokens do emissor local (ambiente `Local`):
