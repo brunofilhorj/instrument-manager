@@ -73,7 +73,7 @@ public sealed class RegistryEndpointsTests(PostgresFixture postgres) : IAsyncLif
     {
         var items = await GetAsync("/registry/items");
 
-        Assert.Equal(5, items.GetArrayLength());
+        Assert.Equal(6, items.GetArrayLength());
         Assert.All(items.EnumerateArray(), item => Assert.Equal(1, item.GetProperty("activeVersion").GetInt32()));
         Assert.Contains(items.EnumerateArray(), item =>
             item.GetProperty("kind").GetString() == "SourceProfile" && item.GetProperty("key").GetString() == KnownSources.Inoa);

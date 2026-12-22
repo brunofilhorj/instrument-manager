@@ -10,6 +10,8 @@ interface TargetDraft {
   /** Texto como digitado, separado por vírgula. */
   paths: string;
   mode: SourceMode;
+  /** Alvo de enriquecimento: os tipos seguem como estão, sem edição aqui. */
+  enrichmentTypes: string[] | null;
 }
 
 interface ProposalFormProps {
@@ -38,7 +40,7 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
   const add = () =>
     setDrafts((current) => [
       ...current,
-      { id: Math.max(-1, ...current.map(({ id }) => id)) + 1, allKinds: false, kinds: [], paths: '', mode: 'Shadow' },
+      { id: Math.max(-1, ...current.map(({ id }) => id)) + 1, allKinds: false, kinds: [], paths: '', mode: 'Shadow', enrichmentTypes: null },
     ]);
 
   const submit = (event: FormEvent) => {
@@ -124,10 +126,14 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
             </label>
           ))}
       </div>
-      <label className="field">
-        Caminhos, separados por vírgula (vazio vale para o registro inteiro)
-        <input value={draft.paths} onChange={(event) => onChange({ paths: event.target.value })} />
-      </label>
+      {draft.enrichmentTypes ? (
+        <p>Tipos de enriquecimento: {draft.enrichmentTypes.join(', ')}</p>
+      ) : (
+        <label className="field">
+          Caminhos, separados por vírgula (vazio vale para o registro inteiro)
+          <input value={draft.paths} onChange={(event) => onChange({ paths: event.target.value })} />
+        </label>
+      )}
       <button type="button" onClick={onRemove}>Remover alvo {number}</button>
     </fieldset>
   );
@@ -145,10 +151,12 @@ const toDraft = (target: SourceTarget, id: number): TargetDraft => ({
   kinds: target.kinds,
   paths: target.pathPrefixes.join(', '),
   mode: target.mode,
+  enrichmentTypes: target.enrichmentTypes ?? null,
 });
 
 const toTarget = (draft: TargetDraft): SourceTarget => ({
   kinds: draft.allKinds ? [] : InstrumentKinds.filter((kind) => draft.kinds.includes(kind)),
   pathPrefixes: draft.paths.split(',').map((path) => path.trim()).filter(Boolean),
   mode: draft.mode,
+  ...(draft.enrichmentTypes ? { enrichmentTypes: draft.enrichmentTypes } : {}),
 });

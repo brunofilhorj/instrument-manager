@@ -67,8 +67,8 @@ public static class NormalizerServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Perfis de todas as fontes vindos do Registry, injetados como <c>IRegistryCollection&lt;SourceProfile&gt;</c>
-    /// e buscados pelo <c>SourceId</c> do lote. Registrado antes dos outros serviços de fundo: a carga da subida
+    /// Perfis de todas as fontes e tipos de enriquecimento vindos do Registry, injetados como
+    /// <c>IRegistryCollection&lt;T&gt;</c> e buscados pelo <c>SourceId</c> do lote e pelo nome do tipo. Registrado antes dos outros serviços de fundo: a carga da subida
     /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
     /// </summary>
     private static void AddRegistry(
@@ -80,14 +80,17 @@ public static class NormalizerServiceCollectionExtensions
         var profiles = RegistryItems.SourceProfiles(environmentName);
         if (options is null)
         {
-            services.AddRegistryCollectionCodeDefault(profiles);
+            services
+                .AddRegistryCollectionCodeDefault(profiles)
+                .AddRegistryCollectionCodeDefault(RegistryItems.EnrichmentTypes);
             return;
         }
 
         var kafka = TransportOf(configuration) == CandidateTransport.Kafka ? NormalizerKafka(configuration) : null;
         services
             .AddRegistryClient(options, kafka)
-            .AddRegistryCollection(profiles);
+            .AddRegistryCollection(profiles)
+            .AddRegistryCollection(RegistryItems.EnrichmentTypes);
     }
 
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>

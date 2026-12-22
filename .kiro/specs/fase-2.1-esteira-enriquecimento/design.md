@@ -65,13 +65,13 @@ Pricing (2.2) e RelatedProducts (2.3) são **bibliotecas** carregadas pelo host 
 
    `RefId` é a chave que o conteúdo usa para citar a referência (ex.: a perna de um produto). A chave do item na esteira é (`SourceId`, `Type`, `ItemKey`).
 8. **Procedência.** O `SourceId` precisa ter perfil com alvo para o tipo; sem alvo, `Off`. No Kafka, a identidade de quem publica depende de ACL no MSK, obrigatória antes da primeira fonte real fora do ambiente local.
-9. **`EnrichmentType` no Registry** (chave = nome): `Version`, `PayloadSchema` (JSON Schema, sem `$ref` remoto), `Shape`, `Destination`, `Criticality`, `Audiences`. Versão nova do schema aceita também a anterior até ser retirada. Semente: só `instrumentAttributes` (`State`, `Claims`).
+9. **`EnrichmentType` no Registry** (chave = nome): `Version`, `PayloadSchema` (JSON Schema, sem `$ref` remoto), `Shape`, `Destination`, `Criticality`, `Audiences`. Versão nova do schema aceita também a anterior (`PreviousSchema`) até ser retirada. Semente: só `instrumentAttributes` (`State`, `Claims`).
 10. **`SourceTarget.EnrichmentTypes`.** O alvo cita caminhos **ou** tipos de enriquecimento, nunca os dois. O `ScopeDecider` ganha a decisão por tipo, com a mesma precedência (alvo que cita a classe vence; empate fica com o mais restritivo). Alvo sem o campo vale só para claims: não libera enriquecimento.
 
 ### Decisão
 
-11. **`EnrichmentPolicy` no Registry** (chave = tipo): regras com `Sources`, `Kinds`, `Approval` e `CloseApproval` (padrão `Automatic`). Vale a regra mais específica: fonte e classe, depois fonte, depois classe, depois geral. Empate fica com a mais restritiva; sem regra, `Manual`. Item com vários instrumentos usa a decisão mais restritiva entre as classes. A versão da política fica gravada no item; mudar a política não redecide o que já está na fila.
-12. **Decisão pura no Domain.** `EnrichmentDecider.Decide(mode, policy, validation, operation)` devolve aplicar, aprovar, recusar ou só registrar. As transições de estado também são puras:
+11. **`EnrichmentPolicy` no Registry** (chave = tipo): regras com `Sources`, `Kinds`, `Approval` e `CloseApproval` (padrão `Automatic`). Vale a regra mais específica: fonte e classe, depois fonte, depois classe, depois geral. Empate fica com a mais restritiva; sem regra, `Manual` (e `Automatic` para encerramento válido). Item com vários instrumentos usa a decisão mais restritiva entre as classes. A versão da política fica gravada no item; mudar a política não redecide o que já está na fila.
+12. **Decisão pura no Domain.** `EnrichmentPolicy.ApprovalFor(fonte, classes, operação)` escolhe a aprovação, e `EnrichmentDecider.Decide(modo, aprovação, validação)` devolve aplicar, aprovar, recusar, só registrar ou descartar. As transições de estado também são puras:
 
     `Received → Applied | PendingApproval | Rejected | ShadowRecorded`; `PendingApproval → Applied | Declined | Superseded`.
 

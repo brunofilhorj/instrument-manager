@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Integration.Tests.Registry;
 using InstrumentManager.Registry.Client;
@@ -59,6 +60,31 @@ public sealed class RegistryClientAdminApiTests(PostgresFixture postgres) : IAsy
         Assert.Equal(["inoa", "nelogica"], profiles.All.Select(config => config.Current.SourceId));
         Assert.All(profiles.All, config => Assert.Equal((RegistryConfigOrigin.Registry, (int?)1), (config.Origin, config.Version)));
     }
+
+    [Fact]
+    public async Task Collections_load_the_enrichment_types_of_the_seed_and_no_policy()
+    {
+        using var types = CollectionFor(RegistryItems.EnrichmentTypes with { CodeDefaults = [] });
+        using var policies = CollectionFor(RegistryItems.EnrichmentPolicies);
+
+        await types.LoadAsync(CancellationToken.None);
+        await policies.LoadAsync(CancellationToken.None);
+
+        var type = Assert.Single(types.All);
+        Assert.Equal((RegistryConfigOrigin.Registry, "instrumentAttributes"), (type.Origin, type.Current.Name));
+        Assert.Equal((EnrichmentShape.State, EnrichmentDestination.Claims), (type.Current.Shape, type.Current.Destination));
+        Assert.Empty(type.Current.SchemaOf(1)!.Check(JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["issuer.cnpj"] = "1" })));
+        Assert.Empty(policies.All);
+        Assert.True(policies.IsComplete);
+    }
+
+    private RegistryCollection<T> CollectionFor<T>(RegistryItemSet<T> set)
+        where T : class =>
+        new(
+            set,
+            new RegistryApiClient(_api.CreateClient()),
+            new RegistryLocalCopy(_localCopies.Path, NullLogger<RegistryLocalCopy>.Instance),
+            NullLoggerFactory.Instance);
 
     private RegistryConfig<T> ConfigFor<T>(RegistryItem<T> item)
         where T : class =>

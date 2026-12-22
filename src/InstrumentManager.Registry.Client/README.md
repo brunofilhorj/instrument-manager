@@ -46,6 +46,6 @@ public sealed class Something(IRegistryConfig<FieldPolicySet> policy)
 
 Nos hosts, a seção de configuração vira opções com `RegistryClientOptions.From(section)`; sem `BaseAddress` o resultado é `null`, e o host registra cada item com `AddRegistryCodeDefault(item)` e cada coleção com `AddRegistryCollectionCodeDefault(set)` (fixos no padrão do código, sem HTTP nem Kafka). O Master e o Normalizer fazem assim (seções `Master:Registry` e `Normalizer:Registry`).
 
-Para os perfis de fonte, injete `IRegistryCollection<SourceProfile>` e busque com `Find(sourceId)` a cada uso; `null` quer dizer fonte sem perfil.
+Para os perfis de fonte, injete `IRegistryCollection<SourceProfile>` e busque com `Find(sourceId)` a cada uso; `null` quer dizer fonte sem perfil. Os tipos e as políticas de enriquecimento funcionam igual, com `RegistryItems.EnrichmentTypes` e `RegistryItems.EnrichmentPolicies`, buscados pelo nome do tipo.
 
 Os testes ficam em `tests/InstrumentManager.Integration.Tests/RegistryClient`: fallback e versões sem contêiner, leitura do Admin.Api real e reload pelo Kafka.

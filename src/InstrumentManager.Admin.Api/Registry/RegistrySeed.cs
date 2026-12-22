@@ -14,6 +14,8 @@ public static class RegistrySeed
     [
         .. RegistryDefaults.SourceProfiles(environmentName).Select(profile =>
             new RegistrySeedItem(RegistryItemKind.SourceProfile, profile.SourceId, RegistryContentJson.Serialize(profile))),
+        .. RegistryDefaults.EnrichmentTypes.Select(type =>
+            new RegistrySeedItem(RegistryItemKind.EnrichmentType, type.Name, RegistryContentJson.Serialize(type))),
         new(RegistryItemKind.FieldPolicySet, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.FieldPolicySet)),
         new(RegistryItemKind.CurationSla, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.CurationSla)),
         new(RegistryItemKind.RetentionPolicy, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.RetentionPolicy)),

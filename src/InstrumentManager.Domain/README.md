@@ -28,4 +28,6 @@ if (result.Outcome is ResolutionOutcome.Held or ResolutionOutcome.Pending)
 }
 ```
 
+Para enriquecimento, `ScopeDecider.DecideEnrichment` dá o modo da fonte, `EnrichmentPolicy.ApprovalFor` a aprovação exigida e `EnrichmentDecider.Decide` o que fazer com o item validado. `EnrichmentStates` guarda as transições permitidas. `EnrichmentType.SchemaOf(versão)` devolve o schema já compilado, e `Check` lista os problemas do conteúdo com o caminho de cada um.
+
 A identidade não é o ISIN. `instrument_id` é um UUID v7 da linha negociável. ENBR3 e ENBR3F compartilham o ISIN e são instrumentos diferentes. A cascata e a tabela `Instrument_Aliases` estão em [`docs/spec/03-identidade.md`](../../docs/spec/03-identidade.md). Só fonte de cadastro cria instrumento.

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { asSourceProfile, describeAliasTypes, describeSla } from './profile';
+import { asSourceProfile, describeAliasTypes, describePaths, describeSla } from './profile';
 
 const profile = {
   sourceId: 'inoa',
@@ -10,6 +10,12 @@ const profile = {
 
 test('reads the profile in the shape the initial load stores', () => {
   expect(asSourceProfile(profile)).toEqual(profile);
+});
+
+test('reads a target of enrichment types and does not show it as the whole record', () => {
+  const target = { kinds: [], pathPrefixes: [], mode: 'Active', enrichmentTypes: ['analysis'], coversAllPaths: false };
+  const parsed = asSourceProfile({ ...profile, targets: [target] });
+  expect(describePaths(parsed!.targets[0]!)).toBe('Enriquecimento: analysis');
 });
 
 test.each([

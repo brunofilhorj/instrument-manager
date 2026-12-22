@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Contracts;
 
 namespace InstrumentManager.Domain.Registry;
@@ -64,6 +65,19 @@ public static class RegistryDefaults
         [InoaProfile, NelogicaProfileForEnvironment(environmentName)];
 
     public static FieldPolicySet FieldPolicySet { get; } = new(FieldPolicySeed.Load());
+
+    /// <summary>Campos do cadastro enviados por fonte que não é de cadastro: um mapa de caminho para valor.</summary>
+    public static EnrichmentType InstrumentAttributes { get; } = new(
+        "instrumentAttributes",
+        version: 1,
+        JsonSerializer.SerializeToElement(new { type = "object", minProperties = 1 }),
+        EnrichmentShape.State,
+        EnrichmentDestination.Claims,
+        Criticality.Normal,
+        audiences: ["internal"]);
+
+    /// <summary>Os tipos da semente. Nenhum tem política: sem regra, tudo passa por aprovação.</summary>
+    public static IReadOnlyList<EnrichmentType> EnrichmentTypes { get; } = [InstrumentAttributes];
 
     public static CurationSla CurationSla { get; } = new(
     [

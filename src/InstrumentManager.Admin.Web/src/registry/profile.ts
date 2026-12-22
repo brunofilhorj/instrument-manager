@@ -7,7 +7,7 @@ export const SourceModes: readonly SourceMode[] = ['Active', 'Shadow', 'Off'];
 
 const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla', 'aliasTypes'];
 // `coversAll*` são derivados das listas: a carga inicial os grava, e os hosts os ignoram ao ler.
-const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'coversAllKinds', 'coversAllPaths'];
+const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'enrichmentTypes', 'coversAllKinds', 'coversAllPaths'];
 
 /**
  * O conteúdo como perfil, ou `null` quando ele foge da forma que a tela sabe mostrar. A API aceita outras grafias
@@ -31,6 +31,7 @@ function isTarget(value: JsonValue): boolean {
   return (
     isTextList(value.kinds, InstrumentKinds) &&
     isTextList(value.pathPrefixes) &&
+    ((value.enrichmentTypes ?? null) === null || isTextList(value.enrichmentTypes)) &&
     SourceModes.some((mode) => mode === value.mode)
   );
 }
@@ -44,7 +45,10 @@ const isObject = (value: JsonValue): value is { [key: string]: JsonValue } =>
 const hasOnly = (value: object, fields: readonly string[]) => Object.keys(value).every((key) => fields.includes(key));
 
 export const describeKinds = (target: SourceTarget) => target.kinds.join(', ') || 'Todas as classes';
-export const describePaths = (target: SourceTarget) => target.pathPrefixes.join(', ') || 'Registro inteiro';
+export const describePaths = (target: SourceTarget) =>
+  target.enrichmentTypes
+    ? `Enriquecimento: ${target.enrichmentTypes.join(', ')}`
+    : target.pathPrefixes.join(', ') || 'Registro inteiro';
 
 /** Sem a lista, vale o direito de criar instrumentos; lista vazia não permite nenhum tipo. */
 export function describeAliasTypes(profile: SourceProfile): string {

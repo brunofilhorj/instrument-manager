@@ -21,6 +21,16 @@ public static class RegistryItems
         nameof(Domain.Registry.SourceProfile),
         RegistryDefaults.SourceProfiles(environmentName).Select(SourceProfile).ToArray());
 
+    /// <summary>Os tipos de enriquecimento registrados.</summary>
+    public static RegistryItemSet<EnrichmentType> EnrichmentTypes { get; } = new(
+        nameof(EnrichmentType),
+        RegistryDefaults.EnrichmentTypes
+            .Select(type => new RegistryItem<EnrichmentType>(new RegistryItemKey(nameof(EnrichmentType), type.Name), type))
+            .ToArray());
+
+    /// <summary>As políticas de aprovação, por tipo de enriquecimento. Tipo sem política passa sempre por aprovação.</summary>
+    public static RegistryItemSet<EnrichmentPolicy> EnrichmentPolicies { get; } = new(nameof(EnrichmentPolicy), CodeDefaults: []);
+
     /// <summary>Perfil de uma fonte; o padrão do código diz o que vale sem o Registry e dá a chave (o <c>SourceId</c>).</summary>
     public static RegistryItem<SourceProfile> SourceProfile(SourceProfile codeDefault)
     {

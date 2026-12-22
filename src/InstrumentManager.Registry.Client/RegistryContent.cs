@@ -12,6 +12,9 @@ public static class RegistryContent
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+
+        // Sem isto, um campo esquecido viraria o primeiro valor do enum: um modo ausente seria Active.
+        RespectRequiredConstructorParameters = true,
     };
 
     /// <summary>O valor no tipo do Domain. Conteúdo nulo ou inválido sobe como exceção.</summary>

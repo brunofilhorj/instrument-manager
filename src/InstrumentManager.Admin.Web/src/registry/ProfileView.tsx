@@ -26,7 +26,7 @@ export function ProfileView({ profile }: { profile: SourceProfile }) {
             <thead>
               <tr>
                 <th>Classes</th>
-                <th>Caminhos</th>
+                <th>Caminhos ou tipos</th>
                 <th>Modo</th>
               </tr>
             </thead>

@@ -12,6 +12,12 @@ internal static class Guard
             ? throw new ArgumentException($"{name} vazio.", name)
             : value;
 
+    public static T Defined<T>(T value, string name)
+        where T : struct, Enum =>
+        Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(name, value, $"{name} desconhecido.");
+
     public static string? CnpjOrNull(string? value, string name)
     {
         if (value is null)

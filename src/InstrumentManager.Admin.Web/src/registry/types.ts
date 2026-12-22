@@ -1,6 +1,12 @@
 import type { JsonValue } from '../curation/types';
 
-export type RegistryItemKind = 'SourceProfile' | 'FieldPolicySet' | 'CurationSla' | 'RetentionPolicy';
+export type RegistryItemKind =
+  | 'SourceProfile'
+  | 'FieldPolicySet'
+  | 'CurationSla'
+  | 'RetentionPolicy'
+  | 'EnrichmentType'
+  | 'EnrichmentPolicy';
 export type RegistryVersionStatus = 'Draft' | 'PendingApproval' | 'Approved' | 'Active' | 'Superseded' | 'Rejected';
 export type SourceMode = 'Active' | 'Shadow' | 'Off';
 
@@ -31,6 +37,8 @@ export interface SourceTarget {
   kinds: string[];
   pathPrefixes: string[];
   mode: SourceMode;
+  /** Preenchido, o alvo é de enriquecimento e não vale para o cadastro. */
+  enrichmentTypes?: string[] | null;
 }
 
 export interface SourceProfile {

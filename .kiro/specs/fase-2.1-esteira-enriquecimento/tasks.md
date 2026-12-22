@@ -104,7 +104,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — Tipos, políticas e decisão no Domain
+- [x] T-06 — Tipos, políticas e decisão no Domain
 
 **Objetivo:** Configuração e regra de decisão puras.
 

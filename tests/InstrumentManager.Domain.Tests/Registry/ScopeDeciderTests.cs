@@ -103,6 +103,51 @@ public class ScopeDeciderTests
         Assert.Throws<ArgumentException>(() => Target([], [" "], SourceMode.Active));
     }
 
+    [Fact]
+    public void A_target_of_the_register_does_not_release_enrichment_nor_the_other_way_round()
+    {
+        var register = Profile(Target([], [], SourceMode.Active));
+        var enrichment = Profile(EnrichmentTarget([], SourceMode.Active));
+
+        Assert.Equal(SourceMode.Off, ScopeDecider.DecideEnrichment(register, "analysis", [InstrumentKind.Equity]));
+        Assert.Equal(SourceMode.Active, ScopeDecider.DecideEnrichment(enrichment, "analysis", [InstrumentKind.Equity]));
+        Assert.Equal(SourceMode.Off, ScopeDecider.DecideEnrichment(enrichment, "price", [InstrumentKind.Equity]));
+        Assert.Equal(SourceMode.Off, ScopeDecider.Decide(enrichment, InstrumentKind.Equity, "name"));
+    }
+
+    [Fact]
+    public void Enrichment_follows_the_target_naming_the_kind_and_then_the_most_restrictive()
+    {
+        var profile = Profile(
+            EnrichmentTarget([], SourceMode.Active),
+            EnrichmentTarget([InstrumentKind.FII], SourceMode.Active),
+            EnrichmentTarget([InstrumentKind.FII], SourceMode.Shadow));
+
+        Assert.Equal(SourceMode.Active, ScopeDecider.DecideEnrichment(profile, "analysis", [InstrumentKind.ETF]));
+        Assert.Equal(SourceMode.Shadow, ScopeDecider.DecideEnrichment(profile, "analysis", [InstrumentKind.FII]));
+        Assert.Equal(SourceMode.Shadow, ScopeDecider.DecideEnrichment(profile, "analysis", [InstrumentKind.ETF, InstrumentKind.FII]));
+    }
+
+    [Fact]
+    public void Enrichment_without_instruments_needs_a_target_of_every_kind()
+    {
+        Assert.Equal(SourceMode.Off, ScopeDecider.DecideEnrichment(
+            Profile(EnrichmentTarget([InstrumentKind.FII], SourceMode.Active)), "analysis", []));
+        Assert.Equal(SourceMode.Active, ScopeDecider.DecideEnrichment(
+            Profile(EnrichmentTarget([], SourceMode.Active)), "analysis", []));
+    }
+
+    [Fact]
+    public void SourceTarget_cites_paths_or_enrichment_types()
+    {
+        Assert.Throws<ArgumentException>(() => new SourceTarget([], ["name"], SourceMode.Active, ["analysis"]));
+        Assert.Throws<ArgumentException>(() => new SourceTarget([], [], SourceMode.Active, []));
+        Assert.Throws<ArgumentException>(() => new SourceTarget([], [], SourceMode.Active, [" "]));
+    }
+
+    private static SourceTarget EnrichmentTarget(InstrumentKind[] kinds, SourceMode mode) =>
+        new(kinds, [], mode, ["analysis"]);
+
     private static SourceProfile Profile(params SourceTarget[] targets) =>
         new("fonte", canCreateInstruments: false, targets);
 

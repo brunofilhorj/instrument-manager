@@ -14,6 +14,9 @@ public static class RegistryContentJson
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+
+        // Sem isto, um campo esquecido viraria o primeiro valor do enum: um modo ausente seria Active.
+        RespectRequiredConstructorParameters = true,
     };
 
     public static string Serialize<T>(T content) => JsonSerializer.Serialize(content, Options);
@@ -39,12 +42,23 @@ public static class RegistryContentJson
         RegistryItemKind.FieldPolicySet => JsonSerializer.Deserialize<FieldPolicySet>(content, Options),
         RegistryItemKind.CurationSla => JsonSerializer.Deserialize<CurationSla>(content, Options),
         RegistryItemKind.RetentionPolicy => JsonSerializer.Deserialize<RetentionPolicy>(content, Options),
+        RegistryItemKind.EnrichmentType => JsonSerializer.Deserialize<EnrichmentType>(content, Options),
+        RegistryItemKind.EnrichmentPolicy => JsonSerializer.Deserialize<EnrichmentPolicy>(content, Options),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de configuração desconhecido."),
     };
 
-    // O perfil é chaveado pela fonte; uma chave diferente do SourceId do conteúdo criaria dois perfis da mesma fonte.
-    private static RegistryError? CheckKey(RegistryItemKind kind, string key, object parsed) =>
-        parsed is SourceProfile profile && !string.Equals(profile.SourceId, key, StringComparison.Ordinal)
-            ? RegistryError.InvalidContent(kind, $"chave '{key}' diferente do sourceId '{profile.SourceId}'.")
+    // Uma chave diferente da identidade do conteúdo criaria dois itens da mesma fonte ou do mesmo tipo.
+    private static RegistryError? CheckKey(RegistryItemKind kind, string key, object parsed)
+    {
+        var (field, identity) = parsed switch
+        {
+            SourceProfile profile => ("sourceId", profile.SourceId),
+            EnrichmentType type => ("name", type.Name),
+            EnrichmentPolicy policy => ("type", policy.Type),
+            _ => (null, null),
+        };
+        return field is not null && !string.Equals(identity, key, StringComparison.Ordinal)
+            ? RegistryError.InvalidContent(kind, $"chave '{key}' diferente do {field} '{identity}'.")
             : null;
+    }
 }

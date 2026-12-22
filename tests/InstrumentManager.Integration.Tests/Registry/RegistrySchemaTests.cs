@@ -34,7 +34,7 @@ public sealed class RegistrySchemaTests(PostgresFixture postgres)
             Assert.Equal(RegistryVersionStatus.Active, audit.ToStatus);
         }
 
-        Assert.Equal(5L, await CountAsync(bed, "SELECT count(*) FROM registry_version"));
+        Assert.Equal(6L, await CountAsync(bed, "SELECT count(*) FROM registry_version"));
     }
 
     [Theory]

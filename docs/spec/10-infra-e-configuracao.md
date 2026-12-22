@@ -28,14 +28,14 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 
 | Item | Onde | Como |
 | --- | --- | --- |
-| Escopo da fonte: alvos, modo (Active, Shadow, Off), se cria instrumento e SLA de frescor | Registry (`SourceProfile`, chave = `SourceId`) | Por classe e prefixo de caminho. Na Admin.Web, em Fontes. |
+| Escopo da fonte: alvos, modo (Active, Shadow, Off), se cria instrumento e SLA de frescor | Registry (`SourceProfile`, chave = `SourceId`) | Por classe e por prefixo de caminho ou tipo de enriquecimento, nunca os dois no mesmo alvo. Na Admin.Web, em Fontes. |
 | Campos críticos e grupos | Registry (`FieldPolicySet/default`) | Por classe de ativo e por caminho. O padrão vem no código (`field-policy.v1.json`); a proposta vai pela Admin.Api. |
 | Ordem de fontes, MaxAge, tolerância e confiança mínima | Registry (`FieldPolicySet/default`) | Por campo e por fonte. |
 | SLA de curadoria | Registry (`CurationSla/default`) | Por criticidade e classe, com etapas de escalonamento (aviso, responsável, alerta) e destinatários. |
 | Retenção do Landing, da `candidate_inbox` e da outbox | Registry (`RetentionPolicy/default`) | Por fonte, separando lote com e sem mudança cadastral. |
-| Tipos de enriquecimento | Registry (`EnrichmentType`, Fase 2.1) | Schema, forma, destino, criticidade e audiências. |
+| Tipos de enriquecimento | Registry (`EnrichmentType`, chave = nome do tipo) | Schema do conteúdo e versão, forma, destino, criticidade e audiências. |
 | Tabelas de tradução (instrumentType, exchange, status) | Registry (fase futura) | Versionadas; mudar uma tabela reprocessa o que foi para quarentena. Na Fase 1 continuam no código dos mapeadores. |
-| Aprovação de enriquecimento | Registry (`EnrichmentPolicy`, Fase 2.1) | Por tipo, fonte e classe: `Automatic`, `ManualOnException` ou `Manual`. |
+| Aprovação de enriquecimento | Registry (`EnrichmentPolicy`, chave = nome do tipo) | Por tipo, fonte e classe: `Automatic`, `ManualOnException` ou `Manual`. |
 | Limiares e seleção de preço | Registry (`PriceThresholds` e `PriceSelectionPolicy`, Fase 2.2) | Por classe e tipo de preço; inclui os limiares de divergência. |
 | Definições de produto | Registry (`ProductDefinition`, Fase 2.3) | Schemas dos termos e condições, e papéis dos componentes. |
 
@@ -45,7 +45,7 @@ Regras: configuração versionada, com auditoria e aprovação, e vigência futu
 
 Decidido na implementação do Admin.Api (`.kiro/specs/fase-1-confianca`, T-11):
 
-- **Itens e chaves.** Um item por tipo e chave. O `SourceProfile` usa o `SourceId` como chave, e o conteúdo precisa trazer o mesmo `sourceId`. `FieldPolicySet`, `CurationSla` e `RetentionPolicy` têm um item só, com a chave `default`.
+- **Itens e chaves.** Um item por tipo e chave. O `SourceProfile` usa o `SourceId` como chave, e o conteúdo precisa trazer o mesmo `sourceId`. `EnrichmentType` e `EnrichmentPolicy` usam o nome do tipo, igual ao `name` e ao `type` do conteúdo. `FieldPolicySet`, `CurationSla` e `RetentionPolicy` têm um item só, com a chave `default`.
 - **Todo tipo passa por aprovação.** O requisito exige quatro olhos para política de campo e modo de fonte; para não ter dois fluxos, todas as versões seguem `Draft → PendingApproval → Approved → Active → Superseded` (ou `Rejected`).
 - **Quatro olhos na revisão inteira.** Quem propôs não aprova nem rejeita. A comparação ignora caixa e espaços, na API e na constraint `ck_registry_version_four_eyes`. A rejeição exige motivo.
 - **Uma Active por item**, garantida por índice único parcial. Ativar trava o item e passa a Active anterior para Superseded na mesma transação.
@@ -82,7 +82,7 @@ Decidido na ligação dos hosts (T-14):
 - **Seção por host.** `Master:Registry`, `Normalizer:Registry` e `Landing:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
 - **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0, dos testes e do compose enquanto o Admin.Api não sobe nele. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
 - **Reload só com Kafka no host.** O Master consome o `im.admin.v1` quando já usa o Kafka (`Master:Kafka:Enabled` ou candidate pelo Kafka), e o Normalizer quando o candidate vai pelo Kafka. Sem Kafka, o host fica com a versão da subida.
-- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: os perfis de todas as fontes; o padrão da Nelogica depende do ambiente (Shadow em `Local` e dev, Off nos demais). Quality: `CurationSla` e os perfis de todas as fontes (SLA de frescor), pela seção `Quality:Registry`. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
+- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: os perfis de todas as fontes e os tipos de enriquecimento; o padrão da Nelogica depende do ambiente (Shadow em `Local` e dev, Off nos demais). Quality: `CurationSla` e os perfis de todas as fontes (SLA de frescor), pela seção `Quality:Registry`. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
 - **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.
 
 Decidido na coleção de perfis (Fase 2.1, T-03):
@@ -91,6 +91,15 @@ Decidido na coleção de perfis (Fase 2.1, T-03):
 - **Fonte nova sem reiniciar.** O `source.registered` de uma chave desconhecida cria o item na coleção. Isso depende do Kafka no host, como todo reload.
 - **Fonte sem perfil.** O lote falha antes do primeiro item e segue a retentativa e a quarentena do Normalizer. Aprovado o perfil, `retry --batch` libera o lote que já foi para a quarentena.
 - **`reproject` pelo perfil da fonte do lote.** Vale para `--batch`, `--instrument` e `--source`: claim fora dos alvos Active e Shadow não é aplicado.
+
+Decidido nos tipos e políticas de enriquecimento (Fase 2.1, T-06):
+
+- **Schema validado na proposta.** O `payloadSchema` segue o JSON Schema 2020-12 e é compilado quando a versão é proposta. Palavra-chave com valor inválido, `$ref` para arquivo ou rede e outro dialeto são recusados.
+- **Troca de schema.** `version` é a versão do schema que o item cita, não a do item no Registry. `previousSchema` (`version` e `payloadSchema`) mantém a anterior aceita; propor sem ele retira a versão.
+- **Nome do tipo.** Letras, dígitos e hífen, começando por letra, porque o nome entra em chave de mensagem e em `include=`.
+- **Sem regra.** O envio passa por aprovação (`Manual`). O encerramento é automático se for válido, como no padrão de `closeApproval`.
+- **Item sem instrumento.** Só contam alvos e regras que valem para todas as classes.
+- **Campo obrigatório ausente é recusado** em todo conteúdo do Registry. Antes, um alvo sem `mode` era lido como Active.
 
 ### Recálculo por mudança de política (Fase 1)
 
