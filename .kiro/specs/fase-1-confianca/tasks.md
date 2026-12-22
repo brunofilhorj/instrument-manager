@@ -533,7 +533,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 9 — Observabilidade
 
-- [ ] T-30 — OpenTelemetry, Grafana e alertas
+- [x] T-30 — OpenTelemetry, Grafana e alertas
 
 **Objetivo:** Ver o lote atravessar o sistema e medir confiança.
 

@@ -1,4 +1,5 @@
-# Coletor OpenTelemetry local. Na Fase 1 só imprime no console; Prometheus e Grafana entram na T-30.
+# Coletor OpenTelemetry local (decisão 23). Recebe OTLP dos hosts; métricas vão ao Prometheus (exportador
+# scrapeado em :8889), traces ao Jaeger, e os logs ficam no console (docker compose logs otel-collector).
 receivers:
   otlp:
     protocols:
@@ -11,6 +12,14 @@ processors:
   batch:
 
 exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    # Série sem amostra nova por 5 min some do Prometheus: host parado não fica com o último valor para sempre.
+    metric_expiration: 5m
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
   debug:
     verbosity: basic
 
@@ -19,11 +28,11 @@ service:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [otlp/jaeger]
     metrics:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [prometheus]
     logs:
       receivers: [otlp]
       processors: [batch]

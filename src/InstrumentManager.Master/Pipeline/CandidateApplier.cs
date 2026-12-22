@@ -5,6 +5,7 @@ using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Registry.Client;
+using InstrumentManager.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -1387,10 +1388,10 @@ public sealed class CandidateApplier(
             """
             INSERT INTO outbox (
                 event_id, type, schema_version, subject, occurred_at,
-                correlation_id, causation_id, payload)
+                correlation_id, causation_id, payload, trace_parent)
             VALUES (
                 @event_id, @type, @schema_version, @subject, @occurred_at,
-                @correlation_id, @causation_id, @payload)
+                @correlation_id, @causation_id, @payload, @trace_parent)
             """,
             connection,
             transaction);
@@ -1405,6 +1406,10 @@ public sealed class CandidateApplier(
         });
         command.Parameters.AddWithValue("causation_id", cause.CausationId);
         command.Parameters.Add(Json("payload", JsonSerializer.SerializeToElement(data)));
+        command.Parameters.Add(new NpgsqlParameter("trace_parent", NpgsqlDbType.Text)
+        {
+            Value = (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value,
+        });
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

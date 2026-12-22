@@ -22,5 +22,6 @@
     <ProjectReference Include="..\InstrumentManager.Sources\InstrumentManager.Sources.csproj" />
     <ProjectReference Include="..\InstrumentManager.Messaging\InstrumentManager.Messaging.csproj" />
     <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Telemetry\InstrumentManager.Telemetry.csproj" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
+using InstrumentManager.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -555,9 +556,9 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO normalizer_outbox (
-                event_id, type, schema_version, subject, occurred_at, payload)
+                event_id, type, schema_version, subject, occurred_at, payload, trace_parent)
             VALUES (
-                @event_id, @type, @schema_version, @subject, @occurred_at, @payload)
+                @event_id, @type, @schema_version, @subject, @occurred_at, @payload, @trace_parent)
             """,
             connection,
             transaction);
@@ -570,6 +571,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         {
             Value = JsonSerializer.Serialize(conflict),
         });
+        command.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

@@ -6,7 +6,7 @@ public static class IdentitySchema
 {
     public const string GlobalActiveIndex = "ux_instrument_aliases_global_active";
     public const string SourceActiveIndex = "ux_instrument_aliases_source_active";
-    public const int CurrentVersion = IdentityMigrationV004.Version;
+    public const int CurrentVersion = IdentityMigrationV005.Version;
 
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
     {
@@ -28,6 +28,7 @@ public static class IdentitySchema
             (IdentityMigrationV002.Version, IdentityMigrationV002.Name, IdentityMigrationV002.Up),
             (IdentityMigrationV003.Version, IdentityMigrationV003.Name, IdentityMigrationV003.Up),
             (IdentityMigrationV004.Version, IdentityMigrationV004.Name, IdentityMigrationV004.Up),
+            (IdentityMigrationV005.Version, IdentityMigrationV005.Name, IdentityMigrationV005.Up),
         ];
 
         foreach (var migration in migrations)

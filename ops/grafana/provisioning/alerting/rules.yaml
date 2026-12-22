@@ -1,0 +1,171 @@
+# Regras de alerta do Grafana (requisito 9.3 e decisão 23), provisionadas por arquivo.
+# Os nomes das métricas são os do exportador Prometheus do coletor: ponto vira sublinhado, contador ganha _total
+# e unidade em segundos ganha _seconds. Sem dado, a regra fica OK: host parado não dispara alerta de negócio.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: instrument-manager
+    folder: Instrument Manager
+    interval: 1m
+    rules:
+      - uid: im-sla-alert-stage
+        title: Issue na etapa de alerta do SLA
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum(quality_issues_sla{sla_stage="Alert"})'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Há issue de curadoria que passou da etapa de alerta do SLA."
+          description: "{{ $values.A }} issue(s) aberta(s) na etapa Alert. Abra a fila na Admin.Web e decida ou reatribua."
+      - uid: im-source-delayed
+        title: Fonte atrasada
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (source_id) (quality_sources_delayed)'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "O último lote da fonte {{ $labels.source_id }} passou do SLA de frescor."
+          description: "O Quality abriu (ou mantém) a issue SourceFreshness da fonte {{ $labels.source_id }}. Veja o painel Fontes."
+      - uid: im-dlq-growing
+        title: DLQ crescendo
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (topic) (delta(im_dlq_pending[15m]))'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "A DLQ do tópico {{ $labels.topic }} cresceu nos últimos 15 minutos."
+          description: "{{ $values.A }} mensagem(ns) a mais à espera de replay. Veja o motivo nos cabeçalhos dlq-* e reprocesse com o comando dlq do Master."
+      - uid: im-shadow-divergence
+        title: Divergência Shadow acima do limiar
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (source_id) (increase(master_shadow_divergences_total[1h])) / clamp_min(sum by (source_id) (increase(master_shadow_coverage_total{covered="true"}[1h])), 1)'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0.05
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "A fonte Shadow {{ $labels.source_id }} diverge do valor ativo em mais de 5% dos campos comparados na última hora."
+          description: "Razão de divergência: {{ $values.A }}. Veja o painel Shadow e o relatório de Shadow do Quality antes de promover a fonte."
+      - uid: im-registry-code-default
+        title: Host usando o padrão do código
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (job, kind, key) (im_registry_config_origin{origin="CodeDefault"})'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} usa o padrão do código para {{ $labels.kind }}/{{ $labels.key }}."
+          description: "O Registry (Admin.Api) não respondeu e não havia cópia local. O host segue com a configuração embutida até o Registry voltar."

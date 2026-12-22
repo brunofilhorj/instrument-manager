@@ -1,5 +1,6 @@
 # Ambiente local: PostgreSQL, Landing, Normalizer, Master e Query API (Fase 0),
-# mais Kafka, Schema Registry, coletor OpenTelemetry, Admin.Api, Quality e Admin.Web (Fase 1).
+# mais Kafka, Schema Registry, Admin.Api, Quality e Admin.Web (Fase 1) e a observabilidade: coletor OpenTelemetry,
+# Prometheus, Jaeger e Grafana (http://localhost:3000), com painéis e alertas de ops/grafana.
 # Um payload copiado para ./data/inbox/inoa vira instrumento consultável na Query API (http://localhost:5181).
 # A curadoria fica na Admin.Web (http://localhost:5195).
 
@@ -7,6 +8,14 @@
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
 # Sem GSS: a imagem do runtime não traz a libgssapi e o PostgreSQL local usa senha.
 x-database: &database "Host=postgres;Port=5432;Database=instrument_manager;Username=postgres;Password=${POSTGRES_PASSWORD:?crie o .env com POSTGRES_PASSWORD (ver README)};Gss Encryption Mode=Disable"
+
+# A senha do admin do Grafana também vem do .env:
+#   echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
+
+# OpenTelemetry dos hosts (decisão 23): traces e métricas por OTLP para o coletor, métricas a cada 15 s.
+x-otel: &otel
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
 
 # Registry (Admin.Api): perfis de fonte, políticas e SLA que o Normalizer, o Master e o Quality usam. As credenciais são
 # as do emissor local (appsettings.Local.json do Admin.Api) e só valem no ambiente Local. Enquanto o Admin.Api sobe,
@@ -95,7 +104,7 @@ services:
       retries: 30
 
   otel-collector:
-    # Recebe OTLP dos hosts e, por enquanto, só escreve no console (docker compose logs otel-collector).
+    # Recebe OTLP dos hosts: métricas para o Prometheus (exportador em :8889), traces para o Jaeger, logs no console.
     image: otel/opentelemetry-collector-contrib:0.115.1
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
@@ -103,6 +112,49 @@ services:
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+    depends_on:
+      - jaeger
+
+  jaeger:
+    # Guarda os traces em memória (some ao reiniciar). UI em http://localhost:16686; o Grafana também lê daqui.
+    # Fica na 2.20: da 2.21 em diante o Jaeger não serve a API HTTP /api/* que a fonte Jaeger do Grafana consulta.
+    image: jaegertracing/jaeger:2.20.0
+    ports:
+      - "127.0.0.1:16686:16686"
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - otel-collector
+
+  grafana:
+    # Fontes de dados, painéis e regras de alerta vêm de ops/grafana, provisionados por arquivo.
+    image: grafana/grafana:13.3.3
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?crie o .env com GRAFANA_ADMIN_PASSWORD (ver README)}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+      - jaeger
 
   landing:
     # Cada host migra o próprio schema ao subir. O Master espera os diários do Landing e do Normalizer.
@@ -112,6 +164,7 @@ services:
       args:
         PROJECT: InstrumentManager.Landing
     environment:
+      <<: *otel
       ConnectionStrings__Landing: *database
       Landing__StoragePath: /data/raw
       Landing__InputDirectories__inoa: /data/inbox/inoa
@@ -131,6 +184,7 @@ services:
       args:
         PROJECT: InstrumentManager.Normalizer
     environment:
+      <<: *otel
       ConnectionStrings__Normalizer: *database
       Normalizer__StoragePath: /data/raw
       DOTNET_ENVIRONMENT: Local
@@ -164,6 +218,7 @@ services:
       args:
         PROJECT: InstrumentManager.Master
     environment:
+      <<: *otel
       ConnectionStrings__Master: *database
       Master__StoragePath: /data/raw
       Master__CandidateTransport: Kafka
@@ -195,6 +250,7 @@ services:
       args:
         PROJECT: InstrumentManager.Query.Api
     environment:
+      <<: *otel
       ConnectionStrings__Query: *database
       ASPNETCORE_ENVIRONMENT: Local
       ASPNETCORE_URLS: http://+:8080
@@ -211,6 +267,7 @@ services:
       args:
         PROJECT: InstrumentManager.Admin.Api
     environment:
+      <<: *otel
       ConnectionStrings__Admin: *database
       Admin__Kafka__Enabled: "true"
       Admin__Kafka__BootstrapServers: kafka:29092
@@ -235,6 +292,7 @@ services:
       args:
         PROJECT: InstrumentManager.Quality
     environment:
+      <<: *otel
       ConnectionStrings__Quality: *database
       Quality__Kafka__Enabled: "true"
       Quality__Kafka__BootstrapServers: kafka:29092
@@ -277,3 +335,5 @@ volumes:
   postgres-data:
   kafka-data:
   raw:
+  prometheus-data:
+  grafana-data:

@@ -1,10 +1,12 @@
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Telemetry;
 using Npgsql;
 
 namespace InstrumentManager.Landing.Persistence;
 
 /// <summary>
-/// Persiste o índice <c>raw_batches</c>. O payload não entra na linha.
+/// Persiste o índice <c>raw_batches</c>. O payload não entra na linha. A linha guarda também o <c>traceparent</c>
+/// do span corrente, de onde o Normalizer continua o trace do lote.
 /// </summary>
 public sealed class RawBatchStore(NpgsqlDataSource dataSource) : IRawBatchStore
 {
@@ -20,14 +22,15 @@ public sealed class RawBatchStore(NpgsqlDataSource dataSource) : IRawBatchStore
             """
             INSERT INTO raw_batches (
                 batch_id, source_id, format, content_hash, object_uri, size_bytes, recorded_at,
-                cadastral_hash, cadastral_change)
+                cadastral_hash, cadastral_change, trace_parent)
             VALUES (
                 @batch_id, @source_id, @format, @content_hash, @object_uri, @size_bytes, @recorded_at,
-                @cadastral_hash, @cadastral_change)
+                @cadastral_hash, @cadastral_change, @trace_parent)
             ON CONFLICT (batch_id) DO NOTHING
             """,
             connection);
         Bind(insert, batch);
+        insert.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
         await insert.ExecuteNonQueryAsync(cancellationToken);
 
         var stored = await FindAsync(connection, batch.BatchId, cancellationToken)

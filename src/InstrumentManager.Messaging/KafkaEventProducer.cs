@@ -17,6 +17,7 @@ public sealed class KafkaEventProducer<TData>(IProducer<string, byte[]> producer
         EventEnvelope<TData> envelope,
         CancellationToken cancellationToken)
     {
+        using var activity = MessagingTracing.StartProduce(topic, envelope.CorrelationId);
         var message = new Message<string, byte[]>
         {
             Key = key,
@@ -24,6 +25,7 @@ public sealed class KafkaEventProducer<TData>(IProducer<string, byte[]> producer
             Headers = EnvelopeHeaders(envelope),
         };
         await producer.ProduceAsync(topic, message, cancellationToken);
+        MessagingMetrics.RecordPublished(topic);
     }
 
     private static Headers EnvelopeHeaders(EventEnvelope<TData> envelope)

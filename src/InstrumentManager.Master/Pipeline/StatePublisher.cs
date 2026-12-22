@@ -3,6 +3,7 @@ using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Master.ReadModel;
+using InstrumentManager.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -71,8 +72,8 @@ public sealed class StatePublisher(NpgsqlDataSource dataSource, InstrumentStateR
     {
         await using var command = new NpgsqlCommand(
             """
-            INSERT INTO outbox (event_id, type, schema_version, subject, occurred_at, payload)
-            VALUES (@event_id, @type, 1, @subject, @occurred_at, @payload)
+            INSERT INTO outbox (event_id, type, schema_version, subject, occurred_at, payload, trace_parent)
+            VALUES (@event_id, @type, 1, @subject, @occurred_at, @payload, @trace_parent)
             ON CONFLICT (event_id) DO NOTHING
             """,
             connection,
@@ -85,6 +86,7 @@ public sealed class StatePublisher(NpgsqlDataSource dataSource, InstrumentStateR
         {
             Value = JsonSerializer.Serialize(state),
         });
+        command.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 }

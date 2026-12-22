@@ -4,6 +4,7 @@ namespace InstrumentManager.Master.Pipeline;
 
 /// <summary>
 /// Contrato publicado a partir da outbox. O consumidor deduplica por <see cref="EventId"/>.
+/// <see cref="TraceParent"/> é o contexto do span que gravou a linha; a publicação continua o trace dele.
 /// </summary>
 public sealed record OutboxMessage(
     string EventId,
@@ -14,7 +15,8 @@ public sealed record OutboxMessage(
     string? CorrelationId,
     string? CausationId,
     string Topic,
-    JsonElement Payload)
+    JsonElement Payload,
+    string? TraceParent = null)
 {
     public string EventId { get; } = Required(EventId, nameof(EventId));
 

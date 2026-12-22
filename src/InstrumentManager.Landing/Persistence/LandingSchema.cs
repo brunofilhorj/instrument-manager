@@ -8,7 +8,7 @@ namespace InstrumentManager.Landing.Persistence;
 /// </summary>
 public static class LandingSchema
 {
-    public const int CurrentVersion = LandingMigrationV002.Version;
+    public const int CurrentVersion = LandingMigrationV003.Version;
     public const string JournalTable = "landing_schema_migrations";
 
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
@@ -29,6 +29,7 @@ public static class LandingSchema
         [
             (LandingMigrationV001.Version, LandingMigrationV001.Name, LandingMigrationV001.Up),
             (LandingMigrationV002.Version, LandingMigrationV002.Name, LandingMigrationV002.Up),
+            (LandingMigrationV003.Version, LandingMigrationV003.Name, LandingMigrationV003.Up),
         ];
 
         foreach (var migration in migrations)

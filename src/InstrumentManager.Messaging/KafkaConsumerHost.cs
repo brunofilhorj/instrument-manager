@@ -77,6 +77,7 @@ public sealed class KafkaConsumerHost<TData>(
             await _retry.ExecuteAsync(
                 async token => await handler.HandleAsync(envelope, token),
                 cancellationToken);
+            MessagingMetrics.RecordConsumed(result.Topic);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -114,6 +115,7 @@ public sealed class KafkaConsumerHost<TData>(
             result.Partition.Value,
             result.Offset.Value);
         await deadLetters.PublishAsync(result, $"{exception.GetType().Name}: {exception.Message}", cancellationToken);
+        MessagingMetrics.RecordDeadLettered(result.Topic);
     }
 
     private static ResiliencePipeline BuildRetry(KafkaConsumerOptions options) =>

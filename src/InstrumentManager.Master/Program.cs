@@ -1,4 +1,5 @@
 using InstrumentManager.Master;
+using InstrumentManager.Telemetry;
 
 if (args is ["reproject", ..])
 {
@@ -20,6 +21,7 @@ if (args is ["publish-state", ..])
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddMaster(builder.Configuration);
+builder.Services.AddInstrumentManagerTelemetry(builder.Configuration, "master");
 
 var host = builder.Build();
 host.Run();

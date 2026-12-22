@@ -1,9 +1,11 @@
 using InstrumentManager.Admin.Api;
 using InstrumentManager.Admin.Api.Endpoints;
 using InstrumentManager.Auth;
+using InstrumentManager.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAdminApi(builder.Configuration, builder.Environment);
+builder.Services.AddInstrumentManagerTelemetry(builder.Configuration, "admin-api");
 
 var app = builder.Build();
 

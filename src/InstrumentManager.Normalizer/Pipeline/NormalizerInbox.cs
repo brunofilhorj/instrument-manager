@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Contracts.Avro;
+using InstrumentManager.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -16,7 +17,8 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
-            SELECT b.batch_id, b.source_id, b.format, b.content_hash, b.object_uri, b.size_bytes, b.recorded_at
+            SELECT b.batch_id, b.source_id, b.format, b.content_hash, b.object_uri, b.size_bytes, b.recorded_at,
+                   b.trace_parent
             FROM raw_batches b
             WHERE NOT EXISTS (
                 SELECT 1 FROM normalizer_processed p WHERE p.batch_id = b.batch_id)
@@ -35,7 +37,8 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
                 reader.GetString(3),
                 reader.GetString(4),
                 reader.GetInt64(5),
-                reader.GetFieldValue<DateTimeOffset>(6)));
+                reader.GetFieldValue<DateTimeOffset>(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
 
         return pending;
@@ -76,9 +79,9 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
         await using (var outbox = new NpgsqlCommand(
             """
             INSERT INTO normalizer_outbox (
-                event_id, type, schema_version, subject, occurred_at, correlation_id, payload)
+                event_id, type, schema_version, subject, occurred_at, correlation_id, payload, trace_parent)
             VALUES (
-                @event_id, @type, @schema_version, @subject, @occurred_at, @correlation_id, @payload)
+                @event_id, @type, @schema_version, @subject, @occurred_at, @correlation_id, @payload, @trace_parent)
             """,
             connection,
             transaction))
@@ -90,6 +93,7 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
             outbox.Parameters.AddWithValue("occurred_at", now);
             outbox.Parameters.AddWithValue("correlation_id", batch.BatchId);
             outbox.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(summary) });
+            outbox.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
             await outbox.ExecuteNonQueryAsync(cancellationToken);
         }
 

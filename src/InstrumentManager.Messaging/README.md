@@ -20,6 +20,7 @@ Não ponha regra de negócio aqui nem no handler além de orquestrar: a regra fi
 | `KafkaConsumerHost<T>` | Consome um tópico, chama o handler e confirma o offset só depois do processamento (ao menos uma vez). |
 | `DeadLetterReplayer` | Republica no tópico original o que está na `.dlq` e ainda não voltou, sem os cabeçalhos `dlq-*`. O grupo `im.dlq-replay` marca até onde já foi. |
 | `DeadLetterBacklog` / `DeadLetterMonitor` | Mede o que espera replay em cada DLQ e publica `im.dlq.pending` e `im.dlq.oldest_age` (segundos), por tópico. |
+| `MessagingTracing` / `MessagingMetrics` | Span de publicação (Producer) e de consumo (Consumer, filho do `traceparent` do cabeçalho), com `im.correlation_id`; contadores `im.messaging.published`, `im.messaging.consumed` e `im.messaging.dead_lettered` por tópico. |
 | `DeadLetterPublisher` | Desvia para `<tópico>.dlq` com chave, valor e cabeçalhos originais, mais `dlq-reason`, `dlq-topic`, `dlq-partition` e `dlq-offset`. |
 
 Um host pode registrar vários consumidores, inclusive com o mesmo `T` (o `im.dq.v1` e o `im.admin.v1` usam `object`). Cada `AddKafkaConsumer<T, THandler>` lê o próprio tópico com o próprio `THandler`.

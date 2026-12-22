@@ -30,8 +30,8 @@ public sealed class SlaJob(
     {
         var now = clock.GetUtcNow();
         await EscalateAsync(now, cancellationToken);
-        var delayed = await CheckFreshnessAsync(now, cancellationToken);
-        await PublishMetricsAsync(delayed, cancellationToken);
+        var freshness = await CheckFreshnessAsync(now, cancellationToken);
+        await PublishMetricsAsync(freshness, cancellationToken);
     }
 
     private async Task EscalateAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -72,16 +72,17 @@ public sealed class SlaJob(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private async Task<IReadOnlyDictionary<string, long>> CheckFreshnessAsync(
+    private async Task<FreshnessResult> CheckFreshnessAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var delayed = new Dictionary<string, long>(StringComparer.Ordinal);
+        var lag = new Dictionary<string, TimeSpan>(StringComparer.Ordinal);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         if (!await RawBatchesExistAsync(connection, cancellationToken))
         {
             logger.LogWarning("raw_batches is missing. Freshness SLA waits for the Landing schema.");
-            return delayed;
+            return new FreshnessResult(delayed, lag);
         }
 
         foreach (var profile in new[] { inoaProfile.Current, nelogicaProfile.Current })
@@ -89,11 +90,13 @@ public sealed class SlaJob(
             var lastBatchAt = await LastBatchAtAsync(connection, profile.SourceId, cancellationToken);
             var overdue = SourceFreshness.IsOverdue(lastBatchAt, profile.FreshnessSla, now);
             delayed[profile.SourceId] = overdue ? 1 : 0;
+            if (lastBatchAt is { } recorded)
+                lag[profile.SourceId] = now - recorded;
             if (overdue)
                 await OpenFreshnessIssueAsync(profile, lastBatchAt, now, cancellationToken);
         }
 
-        return delayed;
+        return new FreshnessResult(delayed, lag);
     }
 
     private async Task OpenFreshnessIssueAsync(
@@ -146,12 +149,13 @@ public sealed class SlaJob(
     }
 
     private async Task PublishMetricsAsync(
-        IReadOnlyDictionary<string, long> delayed,
+        FreshnessResult freshness,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var byStage = await IssueSql.CountOpenBySlaStageAsync(connection, cancellationToken);
-        metrics.Record(byStage, delayed);
+        var conflicts = await IssueSql.CountOpenConflictsByCriticalityAsync(connection, cancellationToken);
+        metrics.Record(new QualityMetricsSnapshot(byStage, freshness.Delayed, freshness.Lag, conflicts));
     }
 
     private static async Task<bool> RawBatchesExistAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
@@ -174,6 +178,10 @@ public sealed class SlaJob(
             : scalar is DateTime utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc))
             : null;
     }
+
+    private sealed record FreshnessResult(
+        IReadOnlyDictionary<string, long> Delayed,
+        IReadOnlyDictionary<string, TimeSpan> Lag);
 
     private static bool TryKind(string? raw, out InstrumentKind kind)
     {
