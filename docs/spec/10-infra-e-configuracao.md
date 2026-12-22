@@ -4,14 +4,14 @@
 
 É a caixa de entrada do sistema. Toda mensagem de uma fonte é gravada, exatamente como chegou, antes de qualquer interpretação, com hash, fonte e horário. Nada é alterado depois. Isso dá três coisas: **auditoria** (o que a fonte realmente enviou), **depuração** (por que um valor ficou assim) e **reprocessamento** (se um mapeamento ou uma política mudar, o sistema reaplica sobre o histórico sem pedir de novo ao fornecedor). Na AWS, é um bucket S3.
 
-Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. A amostragem do preço da Nelogica (um raw por instrumento por intervalo, mais todo raw que muda o hash cadastral) entra com o preço, na Fase 2.
+Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. Amostragem do bruto de preço fica adiada até haver fonte real com volume conhecido.
 
 ## Infraestrutura na AWS
 
 | Necessidade | Serviço sugerido | Observação |
 | --- | --- | --- |
 | Barramento de eventos | Amazon MSK (Kafka) | Tópicos `im.*`. Serverless ou provisionado, conforme o volume. |
-| Schema Registry | Confluent Schema Registry | Junto do MSK. Contratos em Avro com compatibilidade backward por subject. Roda igual no compose local. |
+| Schema Registry | Confluent Schema Registry | Junto do MSK. Contratos em Avro com compatibilidade backward por subject (ver a regra anterior à produção em `09-eventos.md`). Roda igual no compose local. |
 | Banco relacional | Aurora PostgreSQL | Master, Quality, CorporateActions, RelatedProducts e Admin. Outbox na mesma transação. |
 | Preços | Aurora PostgreSQL com partições por tempo | A extensão TimescaleDB não está disponível no RDS/Aurora. Como o preço pode ter atraso, o particionamento resolve. |
 | Cache | Amazon ElastiCache (Redis ou Valkey) | Último preço, hash cadastral e backplane do SignalR. |
@@ -33,9 +33,11 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 | Ordem de fontes, MaxAge, tolerância e confiança mínima | Registry (`FieldPolicySet/default`) | Por campo e por fonte. |
 | SLA de curadoria | Registry (`CurationSla/default`) | Por criticidade e classe, com etapas de escalonamento (aviso, responsável, alerta) e destinatários. |
 | Retenção do Landing, da `candidate_inbox` e da outbox | Registry (`RetentionPolicy/default`) | Por fonte, separando lote com e sem mudança cadastral. |
-| Amostragem do Landing | Registry (Fase 2) | Por fonte; entra com o preço da Nelogica. |
+| Tipos de enriquecimento | Registry (`EnrichmentType`, Fase 2.1) | Schema, forma, destino, criticidade e audiências. |
 | Tabelas de tradução (instrumentType, exchange, status) | Registry (fase futura) | Versionadas; mudar uma tabela reprocessa o que foi para quarentena. Na Fase 1 continuam no código dos mapeadores. |
-| Throttle de preço | Registry (Fase 2) | Por tipo de instrumento. |
+| Aprovação de enriquecimento | Registry (`EnrichmentPolicy`, Fase 2.1) | Por tipo, fonte e classe: `Automatic`, `ManualOnException` ou `Manual`. |
+| Limiares e seleção de preço | Registry (`PriceThresholds` e `PriceSelectionPolicy`, Fase 2.2) | Por classe e tipo de preço; inclui os limiares de divergência. |
+| Definições de produto | Registry (`ProductDefinition`, Fase 2.3) | Schemas dos termos e condições, e papéis dos componentes. |
 
 Regras: configuração versionada, com auditoria e aprovação, e vigência futura opcional. Uma mudança de política emite `policy.changed` e dispara recálculo em lote. Os padrões seguros no código valem se o Registry estiver indisponível.
 

@@ -46,7 +46,31 @@ public sealed record InstrumentClaimSet(
 public sealed record Claim(string Path, JsonElement Value, DateTimeOffset? ValidFrom, double? Confidence);
 ```
 
-## Enriquecedor e registro
+## Enriquecimento
+
+Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor. A partir dela, o `Prices` sai do `InstrumentClaimSet` e o mapeador devolve claims, itens de enriquecimento ou o motivo do descarte.
+
+```
+public sealed record EnrichmentSubmission(
+    string SourceId, string Type, int SchemaVersion, string ItemKey,
+    EnrichmentOperation Operation,                    // Upsert | Close
+    IReadOnlyList<EnrichmentReference> References,
+    DateTimeOffset ObservedAt, JsonElement Payload);
+
+public sealed record EnrichmentReference(
+    string RefId, IReadOnlyList<IdentifierRef> Identifiers, bool Required);
+
+public interface IEnrichmentHandler
+{
+    string Type { get; }
+    ValidationResult Validate(EnrichmentItem item, EnrichmentContext context);   // pura
+    Task ApplyAsync(EnrichmentItem item, IEnrichmentTransaction tx, CancellationToken ct);
+}
+```
+
+## Enriquecedor calculado e registro
+
+O `IFacetEnricher` (Fase 3) calcula uma análise a partir de outros dados e entrega o resultado pela mesma esteira.
 
 ```
 public interface IFacetEnricher
@@ -58,7 +82,7 @@ public interface IFacetEnricher
 }
 
 services.AddInstrumentSources(s => s
-    .AddKafka("operacoes-estruturadas", o => o.Topic = "im.related-products.inbound.v1")
+    .AddKafka("enriquecimento", o => o.Topic = "im.enrichment.inbound.v1")
     .AddRestPolling("fornecedor-a", o => o.Interval = TimeSpan.FromMinutes(15))
     .AddFileDrop("escritorio-b", o => o.Path = "sftp://parceiros/b")
     .AddDbPolling("legado", o => o.Query = "..."));

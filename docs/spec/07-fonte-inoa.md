@@ -22,7 +22,7 @@ O Inoa é bem mais completo que a Nelogica para cadastro, e traz o que faltava n
 5. **Underlying é uma referência pendente.** Se o alvo ainda não foi carregado, a referência espera e é resolvida quando ele chegar. Nunca bloqueia o instrumento. O alvo pode ser outro derivativo.
 6. **A categoria da fonte não basta.** instrumentCategory diz Debt para um ETF. O Kind vem de regras que combinam cfiCode, consolidatedAssetCode e a categoria. Se discordarem, vai para a curadoria.
 7. **Sentinelas em várias formas:** Unset, 0, null, 9999-12-31, 2999-12-31, 1753-01-01. Use as flags hasIssueDate e hasMaturityDate. Data de emissão no futuro é falha de validação.
-8. **Preço no payload cadastral não é confiável.** Não vira PriceSnapshot. O preço continua vindo da Nelogica.
+8. **Preço no payload cadastral não é confiável.** Não vira observação de preço. O preço vem das fontes do tipo `pricing`.
 9. **Campos que mudam todo dia ficam fora do hash cadastral:** `lastPrice`, `lastAvgPrice`, `lastPriceDateTime`, `lastClosingPrice`, `lastClosingPriceDateTime`, `lastAdjustedPrice`, `previousAdjustedPrice`, `*DaysUntilMaturity`, `daysToSettlement`, `reportDate`, `origin`, `lastUpdateTime`. Os dias até o vencimento nós calculamos.
 10. **Datas de calendário.** Vêm como 2028-10-18T00:00:00Z. Converter para DateOnly sem aplicar fuso; senão o vencimento recua um dia no horário de Brasília.
 11. **Texto com preenchimento de espaços** (ENERGIAS BR ON NM). Normalizar. O campo specification fornece classe e segmento.
@@ -49,7 +49,7 @@ O resto fica no Landing e pode ser mapeado depois, reprocessando o histórico. P
 | Cadastro, identificadores, classe, setor, termos de derivativos | Inoa | Fonte única de cadastro. A Nelogica fica só com market data. |
 | CNPJ do emissor de ações | Inoa; Nelogica opcional | O exemplo do Inoa veio sem CNPJ. Se faltar, liga-se o campo da Nelogica no escopo da fonte (Shadow para comparar, depois Active). |
 | Lote e tick | Inoa; regra por segmento ou Nelogica | O Inoa traz lote 0. Opções: regra configurável por segmento (padrão 100, fracionário 1, a validar) ou ligar o campo da Nelogica. |
-| Preço | Nelogica (mercado); Pricing externo (modelo) | Preço do Inoa fica de fora. Seleção e divergência: aba Preço e fontes. |
+| Preço | Fontes do tipo `pricing`, por política | Preço do Inoa fica de fora. Seleção: `08-preco-e-fontes.md`. |
 | Status | Inoa | Fonte única. Mudanças de status seguem as regras de Held (ex.: voltar de Delisted). |
 
 ## Renda fixa: o CDB

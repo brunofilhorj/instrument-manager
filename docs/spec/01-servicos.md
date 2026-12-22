@@ -68,14 +68,24 @@ Dividendos, splits, bonificações, vencimentos, séries de opções e calendár
 
 ### Facetas
 
+#### Enrichment
+
+Host da esteira de enriquecimento (Fase 2.1): valida cada item pelo tipo, aplica a política de aprovação e grava o resultado. Não conhece produtor. Carrega Pricing e Related Products como bibliotecas.
+
+- **Dados próprios:** Itens, decisões e leitura por tipo
+- **Publica:** `enrichment.applied, enrichment.rejected`, `instrument.candidate` (destino Claims), `dq.conflict-detected`
+- **Consome:** `enrichment.received, dq.resolved`
+- **Tecnologia sugerida:** Worker .NET + PostgreSQL
+- **Risco:** Regra de um tipo vazar para a esteira. Regra própria fica no handler.
+
 #### Pricing & Market Data
 
-Guarda observações de preço de várias fontes (Nelogica para mercado, Pricing externo para preço de modelo), valida cada uma, escolhe o preço vigente por política e detecta divergência entre fontes. Atraso aceito, sem tick a tick. Escrita append-only; separado do master para escalar de forma independente. O cálculo de curva fica no Pricing externo.
+Guarda observações de preço de qualquer fonte, valida cada uma e escolhe o preço vigente por política. Atraso aceito, sem tick a tick. Separado do master. O cálculo de curva fica no Pricing externo. Na Fase 2.2 é uma biblioteca do host Enrichment.
 
 - **Dados próprios:** Séries temporais de preço
-- **Publica:** `price.updated (com throttle), price.eod`
-- **Consome:** `instrument.created`
-- **Tecnologia sugerida:** Aurora PostgreSQL com partições por tempo; ElastiCache para último preço
+- **Publica:** `price.updated`
+- **Consome:** itens `pricing` da esteira
+- **Tecnologia sugerida:** Aurora PostgreSQL com partições por tempo
 - **Risco:** Misturar cotação com atraso e fechamento sem rótulo. Exponha o horário e a defasagem de cada preço.
 
 #### Market Analysis Enrichers
@@ -84,25 +94,25 @@ Enriquecedores plugáveis: liquidez, volatilidade, rating, classificação setor
 
 - **Dados próprios:** Facetas de análise
 - **Publica:** `facet.analytics.updated`
-- **Consome:** `instrument.updated, price.eod`
+- **Consome:** `instrument.updated, price.updated`
 - **Tecnologia sugerida:** Jobs e streams independentes com contrato de faceta
 - **Risco:** Dependência circular entre enriquecedores. Use um DAG explícito.
 
-#### Related Products Linker
+#### Related Products
 
-Mantém o vínculo entre o instrumento e os produtos ligados a ele: operações estruturadas da corretora, empréstimo de ativos (BTC), termo e outros tipos registrados no Registry. Guarda referência, tipo, papel (perna, subjacente, hedge), estado e um resumo de atributos, nunca o produto inteiro. Quem consulta o ativo com `include=relatedProducts` vê o que está ativo e segue o link. Substitui o Strategy Linker: estratégia virou um tipo de produto (Fase 2).
+Mantém as operações ligadas aos instrumentos (BTC, COE, opções flexíveis, termo) e as ofertas da corretora, em quatro entidades: definição, produto, componente e oferta (ver `02-modelo.md`). Guarda uma cópia do que o sistema de origem publica, sem dado de cliente. Na Fase 2.3 é uma biblioteca do host Enrichment.
 
-- **Dados próprios:** Produtos relacionados e suas pernas
-- **Publica:** `facet.related-products.updated`
-- **Consome:** `RelatedProductEvent` e `RelatedProductSnapshot` (contrato de entrada genérico), por qualquer transporte via o mesmo contrato de fonte
-- **Tecnologia sugerida:** Fonte plugável (mesmo contrato dos Connectors) + PostgreSQL; reconciliação por snapshot do sistema de origem
+- **Dados próprios:** Produtos, componentes e ofertas, com histórico
+- **Publica:** `related-product.changed, product-offering.changed`
+- **Consome:** itens `relatedProducts` e `productOfferings` da esteira
+- **Tecnologia sugerida:** PostgreSQL
 - **Risco:** Acoplamento reverso. O Instrument Manager escuta os sistemas de origem e nunca os chama.
 
 ### Consumo
 
 #### Instrument Query API
 
-Compõe master + facetas em uma visão única. Exemplo: GET /instruments/{id}?include=pricing,analytics,strategies. Busca por qualquer identificador, filtros e texto. Modelo materializado e cache.
+Compõe master + facetas em uma visão única. Exemplo: GET /instruments/{id}?include=pricing,relatedProducts. Busca por qualquer identificador, filtros e texto. Modelo materializado e cache.
 
 - **Dados próprios:** Read model, índice de busca
 - **Publica:** `—`

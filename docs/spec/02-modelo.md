@@ -11,7 +11,7 @@ Cada fonte grava **claims**: campo, valor, fonte e quando observou. O registro c
 | Instrument | `InstrumentId (UUID v7)`, `Kind`, `Subtype`, `Status`, `Name`, `Currency`, `SecurityId?`, `IssuerId?`, `AssetId?`, `UnderlyingRef?` | Uma linha negociável: um ticker em um segmento de mercado. Kind escolhe a extensão. Lote e tick pertencem a ela. |
 | Security | `SecurityId`, `Isin`, `ShareClass`, `IssuerId` | O papel em si. ENBR3 e ENBR3F são dois Instruments do mesmo Security (mesmo ISIN). |
 | Asset (produto) | `AssetId`, `Code (WIN, WDO, CPM)`, `Name` | Família de contratos de derivativos. Nos derivativos, o Issuer legal não existe. |
-| SourceScope | `SourceId`, `Target (faceta, caminho, classe)`, `Mode (Active, Shadow, Off)`, `Overrides (prioridade, MaxAge, tolerância)` | Onde cada fonte pode impactar. Configurado no Registry. Na Fase 1 é o `SourceProfile` (alvos por classe e prefixo de caminho, modo, `CanCreateInstruments` e SLA de frescor); prioridade, MaxAge e tolerância ficam no `FieldPolicySet`. Alvo por faceta entra na Fase 2. |
+| SourceScope | `SourceId`, `Target (faceta, caminho, classe)`, `Mode (Active, Shadow, Off)`, `Overrides (prioridade, MaxAge, tolerância)` | Onde cada fonte pode impactar. Configurado no Registry. Na Fase 1 é o `SourceProfile` (alvos por classe e prefixo de caminho, modo, `CanCreateInstruments` e SLA de frescor); prioridade, MaxAge e tolerância ficam no `FieldPolicySet`. Alvo por tipo de enriquecimento entra na Fase 2.1. |
 | Instrument_Aliases | `AliasId`, `InstrumentId`, `IdType`, `IdValue`, `SourceSystem`, `ValidFrom/To` | De/para entre fontes: qualquer código externo resolve para o mesmo InstrumentId. Veja a aba Identidade. |
 | Issuer | `IssuerId`, `LegalName`, `Cnpj`, `Sector`, `Country` | Compartilhado entre instrumentos do mesmo emissor. |
 | Claim | `InstrumentId`, `Path`, `Value`, `SourceId`, `ObservedAt`, `RecordedAt`, `Confidence` | Uma linha por fonte e campo. Nunca é sobrescrita. |
@@ -33,8 +33,19 @@ JSON tipado e versionado por Kind. Cada campo vira um claim com caminho, por exe
 
 | Faceta | Campos | Observação |
 | --- | --- | --- |
-| PriceObservation | `InstrumentId`, `PriceType (Open, High, Low, Last, Close, Theoretical, PU, Quota)`, `Value`, `Currency`, `AsOf (com fuso)`, `ReceivedAt`, `SourceId`, `Basis (Market, Model)`, `RunId`, `Status (Valid, Suspect)` | Uma linha por fonte. AsOf e ReceivedAt deixam a defasagem explícita. RunId identifica a execução do modelo. |
-| SelectedPrice | `InstrumentId`, `PriceType`, `Value`, `AsOf`, `SourceId`, `Basis`, `Stale` | O preço vigente escolhido pela política de seleção. Derivado e recalculável. |
+| PriceObservation | `InstrumentId`, `PriceType (Last, Close, Open, High, Low, Average, Bid, Ask, Reference)`, `Value`, `Unit (PerUnit, PercentOfPar)`, `Currency`, `AsOf (com fuso)`, `ReceivedAt`, `SourceId`, `Basis (Market, Model, Indicative)`, `RunId` | Uma linha por fonte. Quantidade, volume, negócios e taxa acompanham a foto. |
+| SelectedPrice | `InstrumentId`, `PriceType`, `Unit`, `Value`, `AsOf`, `SourceId`, `Basis` | O preço vigente escolhido pela política. Derivado e recalculável; a defasagem é calculada na leitura. |
 | AnalyticsFacet | `InstrumentId`, `Name`, `Version`, `Payload`, `AsOf` | Uma linha por enriquecedor e versão. |
-| RelatedProduct | `System`, `ProductType`, `ProductId`, `State`, `Legs[] (InstrumentId, Role)`, `Attributes`, `AsOf` | Só referência e resumo. O detalhe fica no sistema de origem. Tipos registrados no Registry (ex.: `StructuredOperation`, `SecuritiesLending`). Substitui o StrategyLink. |
+| EnrichmentItem | `SourceId`, `Type`, `ItemKey`, `References[]`, `Payload`, `ObservedAt`, `State`, `Reasons`, `PolicyVersion`, `DecidedBy` | Um item na esteira, de qualquer tipo, com a decisão que recebeu. |
 | ShelfFacet | `InstrumentId`, `OnShelf (isPublic)`, `Publishable (isPublishable)`, `Approval (adminApprovalStatus)`, `SourceId` | Estado comercial, vindo do Inoa. Consumido com include=shelf. |
+
+## Produtos relacionados
+
+Modelo da Fase 2.3 (`.kiro/specs/fase-2.3-produtos-relacionados`). O sistema de origem é dono da operação e da oferta; guardamos uma cópia, sem dado de cliente.
+
+| Entidade | Campos | Observação |
+| --- | --- | --- |
+| ProductDefinition | `Code`, `Name`, `TermsSchema`, `ComponentRoles[]`, `ConditionsSchema` | O que é: BTC, COE, opções flexíveis, termo. Configuração no Registry. |
+| Product | `ProductId (UUID v7)`, `SourceId`, `ItemKey`, `Definition`, `Structure`, `Name`, `State`, `StartDate`, `MaturityDate`, `Terms`, `InstrumentId?` | A operação criada. Ex.: Call Spread PETR4 30/35, vencimento 30/06/2027. |
+| ProductComponent | `ProductId`, `Sequence`, `Role`, `InstrumentId?`, `Side`, `Ratio`, `Terms` | Do que o produto é formado e a que instrumento se liga. |
+| ProductOffering | `OfferingId`, `ProductId`, `State`, `Price` ou `Rate`, `MinQuantity`, `MaxQuantity`, `QuantityStep`, `MinInvestment`, `AvailableQuantity`, `DistributionStart/End`, `SettlementDate`, `Conditions`, `DocumentUrl` | O que a corretora oferece. Um produto tem várias. O preço da oferta não é preço do instrumento. |

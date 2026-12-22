@@ -3,7 +3,7 @@ flowchart TB
     INOA["Inoa: cadastro"]
     NEL["Nelogica: market data"]
     NEW["Novas fontes"]
-    STR["Sistemas de estratégia"]
+    STR["Sistemas de produtos da corretora"]
     PRX["Pricing externo"]
   end
   subgraph SVC1["Source Connectors"]
@@ -29,6 +29,9 @@ flowchart TB
     CAC["Eventos e calendários"]
   end
   BUS{{"Amazon MSK: eventos im.*"}}
+  subgraph SVC13["Enrichment"]
+    EST["Validação e política"]
+  end
   subgraph SVC7["Pricing and Market Data"]
     PRC["Preço e curva"]
     PDB[("Aurora particionado e ElastiCache")]
@@ -36,9 +39,9 @@ flowchart TB
   subgraph SVC8["Market Analysis Enrichers"]
     ENR["Indicadores"]
   end
-  subgraph SVC9["Strategy Linker"]
-    LIN["Vínculos"]
-    LDB[("Aurora: vínculos")]
+  subgraph SVC9["Related Products"]
+    LIN["Produtos e ofertas"]
+    LDB[("Aurora: produtos")]
   end
   subgraph SVC10["Instrument Query API"]
     API["REST e gRPC"]
@@ -63,14 +66,17 @@ flowchart TB
   QUA --> QDB
   QUA --> MAS
   MAS --> MDB
-  NOR -->|"preços"| PRC
+  NOR -->|"itens"| EST
+  EST --> PRC
+  EST --> LIN
+  EST <-->|"aprovação"| QUA
   PRC --> PDB
   MAS -->|"outbox"| BUS
   CAC <--> BUS
   PRC <--> BUS
   ENR <--> BUS
   LIN <--> BUS
-  STR -->|"eventos de estratégia"| LIN
+  STR --> CON
   PRX -->|"preço de modelo, via Kafka"| CON
   BUS --> LAKE["Data Lake do negócio"]
   LIN --> LDB

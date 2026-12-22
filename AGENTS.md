@@ -38,16 +38,19 @@ Quando for uma task de spec:
 - **Anticorrupção na entrada.** Um adaptador por transporte e um mapeador por formato. O núcleo nunca vê o formato do fornecedor.
 - **Dois relógios.** Cada valor guarda quando vale no mercado (`ValidFrom/To`) e quando o sistema soube (`RecordedAt`).
 - **Eventos e leitura separada.** Mudanças saem por outbox para o Kafka. A Query API usa modelo de leitura próprio.
-- **Preço como observações.** Uma observação por fonte e base (Market ou Model), validada, com seleção por política e detecção de divergência. O cálculo de curva fica no Pricing externo.
+- **Preço como observações.** Uma observação por fonte e base (Market, Model ou Indicative), validada, com seleção por política. O cálculo de curva fica no Pricing externo.
 - **Configuração no Registry.** Escopo por fonte (alvos e modo Active, Shadow ou Off), prioridades, tolerâncias, campos críticos, SLA e retenção são configuração versionada e auditada.
-- **Enriquecimento por claim ou por faceta.** Dado que descreve o instrumento e concorre com o Inoa entra como claim. Dado com dono, ciclo de vida ou série própria (preço, pricing, produtos relacionados, análises) é faceta: entra por referência e por evento, é registrado no Registry e sai com `include=`. O Instrument Manager nunca chama os sistemas de origem.
+- **Enriquecimento genérico.** Todo enriquecimento entra pela mesma esteira: identificação, validação e política de aprovação (`Automatic`, `ManualOnException` ou `Manual`; sem regra, `Manual`). A regra depende do tipo do dado, nunca do produtor. A validação nunca é dispensada.
+- **Claim ou faceta.** Dado que descreve o instrumento e concorre com o cadastro vira claim depois de aprovado. Dado com dono, ciclo de vida ou série própria (preço, produtos, ofertas, análises) é faceta e sai com `include=`. O Instrument Manager nunca chama os sistemas de origem.
 
 ## Fontes
 
 - **Inoa:** fonte única de cadastro de todas as classes.
-- **Nelogica:** market data (preço). O mapeamento de cadastro existe, mas fica desligado por padrão.
-- **Pricing externo e sistemas de produtos relacionados** (operações estruturadas, termo): fontes de faceta, por Kafka ou outro transporte, pelo contrato genérico de produto relacionado.
-- **B3, arquivos públicos de empréstimo de ativos (BTC):** produto relacionado `SecuritiesLending`. Arquivo baixado à mão para a pasta de entrada; não automatize o download (a B3 veda a coleta automatizada).
+- **Nelogica:** market data, candidata a fonte de preço. O mapeamento de cadastro existe, mas fica desligado por padrão.
+- **Pricing externo e sistemas de produtos da corretora** (operações estruturadas, COE, termo, BTC): entram pelo contrato genérico de enriquecimento, por qualquer transporte.
+- **B3, arquivos públicos de empréstimo de ativos (BTC):** estatística do ativo, sem tipo registrado por enquanto. Não automatize o download (a B3 veda a coleta automatizada).
+
+Nome de fonte só aparece no mapeador dela (`Sources/<Fonte>`), na semente do Registry, em configuração e em testes.
 
 ## Regras de código
 
@@ -57,8 +60,19 @@ Quando for uma task de spec:
 - Normalize identificadores por tipo (CNPJ com 14 dígitos, caixa e espaços).
 - Não mapeie dados pessoais (`author`, `lastEditor`). Não armazene e-mails.
 - Campos que mudam todo dia ficam fora do hash cadastral (ver `docs/spec/07-fonte-inoa.md`).
-- Eventos e tópicos seguem `docs/spec/09-eventos.md`. Contratos com compatibilidade para trás.
+- Eventos e tópicos seguem `docs/spec/09-eventos.md`. Versões de contrato e de banco seguem "Antes da produção", abaixo.
 - Commits pequenos, um por tarefa. Atualize `docs/spec/` quando uma decisão mudar.
+
+## Antes da produção
+
+Não há dado a preservar nem consumidor externo. **Até o fim da Fase 3** (ou antes, no primeiro ambiente com dado a preservar ou consumidor externo):
+
+- **Avro:** altere a `v1.avsc` do evento. Não crie `v2` nem campo opcional só por compatibilidade.
+- **Banco:** altere a `V001` do diário, já na forma final. Não crie `V002` nem `ALTER TABLE`. Tabela nova de um host existente entra na `V001` dele.
+- **Código:** não escreva migração de dado nem leitura de formato antigo.
+- **Avise.** Se a mudança tocar contrato ou tabela, diga no resumo da entrega que é preciso zerar os volumes, com `docker compose down -v && docker compose up -d --build`. **Nunca rode `down -v` sem o usuário pedir:** apaga banco, tópicos, payloads, curadoria e configuração locais.
+
+Esta seção prevalece sobre o *expand/contract* do `coding-standards.md`. O congelamento da `v1` está nos critérios de saída da Fase 3 (`docs/spec/12-fluxo-e-roadmap.md`); depois dele, valem versão nova e compatibilidade para trás. Até a Fase 2.0 (`.kiro/specs/fase-2.0-base-pre-producao`) terminar, ainda há arquivos `v2`, `v3` e `V002` em diante, que ela consolida.
 
 ## Estrutura alvo da solução
 
@@ -67,10 +81,13 @@ src/
   InstrumentManager.Contracts      eventos, DTOs, schemas
   InstrumentManager.Domain         modelo canônico, survivorship, identidade (sem I/O)
   InstrumentManager.Sources        IInstrumentSource, IInstrumentMapper, adaptadores
-  InstrumentManager.Sdk.Enrichers  IFacetEnricher, IFacetMapper
+  InstrumentManager.Sdk.Enrichers  IEnrichmentHandler, IFacetEnricher
+  InstrumentManager.Pricing        preço (biblioteca do Enrichment)
+  InstrumentManager.RelatedProducts  produtos e ofertas (biblioteca do Enrichment)
+  InstrumentManager.Persistence    executor das migrações (biblioteca dos hosts)
   InstrumentManager.Streaming      (opcional) Streaming Gateway
   Services: Connectors.Host, Landing, Normalizer, Master, Quality,
-            CorporateActions, Pricing, Enrichers.Host, RelatedProducts,
+            CorporateActions, Enrichment, Enrichers.Host,
             Query.Api, Distribution, Admin.Api, Admin.Web (React)
 tests/
 samples/

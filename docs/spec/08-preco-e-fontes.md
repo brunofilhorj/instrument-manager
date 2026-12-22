@@ -4,57 +4,62 @@
 
 | Fonte | Papel | Escopo padrão | Observação |
 | --- | --- | --- | --- |
-| Inoa | Cadastro, identificadores, termos, classificação e prateleira | Cadastro de todas as classes: Active. Preço de fechamento: Shadow | Fonte única de cadastro. O `lastClosingPrice` entra como observação Shadow para validar e comparar (Fase 2); nunca vira preço vigente. |
-| Nelogica | Market data | Preço: Active. Cadastro: Off | O mapeador de cadastro existe e pode ser ligado por campo. |
-| Pricing externo | Preço de modelo (PU) e enriquecimento | Preço com base Model: Active | Publica por Kafka. Calcula curva e preço; o Instrument Manager só consome. |
-| Base de Preços (Bloomberg, B3, modelo) | Preço opcional | Preço: Shadow | Entra quando houver necessidade. |
-| Sistemas da corretora (operações estruturadas, termo) | Produtos relacionados | Faceta `relatedProducts`: Active | Related Products Linker, pelo contrato genérico. |
-| B3, arquivos públicos de empréstimo de ativos | Produto relacionado `SecuritiesLending` (BTC) | Faceta `relatedProducts`: Active | Arquivo baixado à mão; a B3 veda coleta automatizada. Direitos de uso a confirmar. |
+| Inoa | Cadastro, identificadores, termos e classificação | Cadastro de todas as classes: Active | Fonte única de cadastro. O preço do payload não é usado. |
+| Nelogica | Market data (candidata a fonte de `pricing`) | Cadastro: Off (Shadow em `Local` e dev) | Entra como fonte de preço quando o transporte e o volume forem confirmados. |
+| Pricing externo | Preço de modelo | Tipo `pricing`, base Model (Fase 3) | Calcula curva e preço; o Instrument Manager só consome. |
+| Base de Preços (Bloomberg, B3, modelo) | Preço opcional | Tipo `pricing`: Shadow | Entra quando houver necessidade. |
+| Sistemas da corretora (operações estruturadas, COE, termo, BTC) | Operações e ofertas | Tipos `relatedProducts` e `productOfferings` | Pelo contrato genérico. Nenhum definido ainda. |
+| B3, arquivos públicos de empréstimo de ativos | Estatística de BTC do ativo | Sem tipo registrado | Não é operação nem oferta. A B3 veda coleta automatizada; direitos de uso a confirmar. |
 | Fonte nova | Qualquer | Começa em Shadow | Ativada por alvo depois de comparar com as demais. |
+
+A tabela descreve papéis, não regras: a esteira decide pelo tipo do dado e pelo perfil da fonte no Registry.
 
 O Data Lake do negócio é consumidor: lê os tópicos `im.*` (cadastro consolidado, preço vigente e facetas) para relatórios e oportunidades de produtos. O Instrument Manager é a fonte de tudo, e o lake não escreve de volta.
 
-## Fonte de faceta externa
+## Esteira de enriquecimento
 
-O Pricing externo, os sistemas de produtos relacionados e futuros provedores (ratings, pesquisa, risco) seguem o mesmo padrão. Eles publicam por qualquer transporte, o Instrument Manager resolve o instrumento pelo identificador (referência pendente se ele ainda não existe) e atualiza a faceta. Uma faceta nova é registrada no Registry (nome, versão do schema, dono e escopo de autorização) e fica disponível em `include=faceta`. O Related Products Linker e o Pricing são as primeiras instâncias do padrão (Fase 2).
+Todo enriquecimento entra pelo mesmo caminho, seja qual for o produtor (Fase 2.1, `.kiro/specs/fase-2.1-esteira-enriquecimento`):
 
-```
-public interface IFacetMapper
-{
-    string Facet { get; }
-    string Format { get; }
-    IAsyncEnumerable<FacetUpdate> MapAsync(RawEnvelope raw, CancellationToken ct);
-}
+1. **Recebido.** O bruto vai para o Landing. O item traz tipo, versão, chave na fonte, operação, referências a instrumentos, data e conteúdo.
+2. **Identificado.** O Normalizer resolve as referências pelos aliases. Sem match, o item espera o alias e nunca cria instrumento.
+3. **Validado.** Contra o schema do tipo e as regras dele: `Valid`, `Suspect` ou `Invalid`. Esta etapa nunca é dispensada.
+4. **Decidido** pela `EnrichmentPolicy` do Registry, por tipo, fonte e classe:
 
-public sealed record FacetUpdate(
-    string Facet, IdentifierRef Instrument, JsonElement Payload,
-    DateTimeOffset ObservedAt, string? RunId);
-```
+| Política | `Valid` | `Suspect` | `Invalid` |
+| --- | --- | --- | --- |
+| `Automatic` | Aplica | Recusa | Recusa |
+| `ManualOnException` | Aplica | Aprovação | Recusa |
+| `Manual` (padrão, sem regra) | Aprovação | Aprovação | Recusa |
 
-## Preço: seleção e divergência
+O modo da fonte vale antes: `Off` descarta e `Shadow` só registra o que aconteceria. Retirar um dado (`Close`) não pede aprovação, a menos que a política exija.
 
-Para dados cadastrais, a survivorship já trata conflito (Held, Pending e curadoria). Para preço, o desenho era só a Nelogica e não tinha tratamento. Preço é uma série de observações, e fontes diferentes podem divergir de forma legítima (base de mercado ou de modelo, horário, metodologia). Por isso o tratamento é outro:
+O destino depende do tipo. `Facet` fica ligado ao instrumento e sai com `include=<tipo>`. `Claims` segue ao Master e concorre na survivorship: é o caminho do campo cadastral vindo de fonte que não é de cadastro. Um tipo novo é um `EnrichmentType` no Registry; código só quando houver regra própria (`IEnrichmentHandler`).
 
-1. **Validação por observação.** Valor zero ou sentinela, moeda errada, horário no futuro, defasagem acima do máximo e variação contra o último preço acima de um limiar marcam a observação como `Suspect`. Ela fica guardada e nunca vira o preço vigente. Exemplo: o WIN a 5 pontos no payload do Inoa.
-2. **Seleção por política.** Para cada classe e tipo de preço, uma lista ordenada de fonte e base, com idade máxima. O preço vigente é o primeiro elegível e não suspeito. A resposta traz fonte, base, AsOf e um marcador de defasagem.
-3. **Divergência entre fontes.** Observações elegíveis do mesmo instrumento, tipo e data são comparadas. Acima do limiar leve, alerta e marca o preço. Acima do limiar duro, mantém o último preço bom (`HoldLastGood`) e abre ocorrência na Quality. Um preço mantido vira defasado ao passar da idade máxima e depois indisponível, nunca fica para sempre.
-4. **Mercado contra modelo.** A diferença entre preço de mercado e de modelo não é erro. Vira métrica com limiar próprio, útil para risco.
-5. **Mudança de patamar.** Um valor absurdo isolado (10,00 → 1000,00) só fica suspeito. Se a fonte prioritária mantém o novo patamar de forma consistente, abre ocorrência para a curadoria aceitar o patamar ou manter o preço atual.
-6. **Fechamento derivado.** Enquanto a fonte de mercado só manda o último preço, o Close do dia é o último Last válido no corte de cada dia de pregão, marcado como derivado.
-7. **Eventos.** A mudança do preço vigente sai em `price.updated` no `im.price.v1` e o fechamento em `price.eod`. `price.suspect-detected`, `price.divergence-detected` e `price.level-change-detected` vão para o `im.dq.v1`, porque o consumidor é a Quality e o `im.price.v1` tem volume alto (Fase 2).
+## Preço: validação e seleção
+
+Preço é uma série de observações, e fontes diferentes podem divergir de forma legítima (base, horário, metodologia). Por isso não usa a survivorship. Na Fase 2.2 (`.kiro/specs/fase-2.2-pricing`):
+
+1. **Tipo, base e unidade são separados.** Tipo (`Last`, `Close`, `Open`, `High`, `Low`, `Average`, `Bid`, `Ask`, `Reference`), base (`Market`, `Model`, `Indicative`) e unidade (`PerUnit`, `PercentOfPar`). PU, cota e preço teórico são `Reference`.
+2. **Validação por foto.** Zero, moeda errada, horário no futuro e dado velho são inválidos. Salto contra o último preço bom, faixa incoerente e compra acima da venda são suspeitos e vão para aprovação.
+3. **Seleção por política.** Para cada classe e tipo, uma lista ordenada de fonte e base, com idade máxima. O vigente é o primeiro elegível. Sem elegível, o último fica defasado e depois indisponível. Sem política, nada é selecionado.
+4. **Mudança de patamar.** Um salto que a fonte mantém fica numa aprovação só. Aprovado, vira o último preço bom.
+5. **Divergência entre fontes.** Observações comparáveis de fontes ativas acima do limiar marcam o vigente como divergente e abrem issue com aviso ao curador. A prioritária continua vigente até a decisão: confirmar, ou usar a outra fonte até uma data. Mercado contra modelo não se compara.
+6. **Evento.** A mudança do vigente sai em `price.updated` no `im.price.v1`.
+
+Adiado, sem fase definida: diferença entre mercado e modelo como métrica, fechamento derivado, calendário de pregão, cache, throttle e retenção amostrada do bruto.
 
 ## Escopo e ajuste por fonte
 
 | Item | O que controla |
 | --- | --- |
-| Alvos (Targets) | Facetas, caminhos e classes de ativo que a fonte pode afetar. Ex.: a Nelogica só a faceta de preço. |
+| Alvos (Targets) | Tipos de enriquecimento, ou caminhos e classes do cadastro, que a fonte pode afetar. |
 | Modo | Active, Shadow ou Off por alvo. Shadow ingere e compara, sem alterar o registro nem o preço vigente. |
-| Ajustes por campo ou tipo de preço | Prioridade, idade máxima, tolerância, confiança mínima e criticidade. |
+| Ajustes por campo | Prioridade, idade máxima, tolerância, confiança mínima e criticidade (`FieldPolicySet`). |
 | Tabelas de tradução | Tipos de instrumento, bolsas, status e tipos de preço, versionadas. |
-| Limiares de preço | Variação máxima e divergência leve e dura, por classe de ativo. |
+| Limiares e seleção de preço | Variação e idade máximas (`PriceThresholds`); prioridade entre fontes (`PriceSelectionPolicy`). |
 | Landing | Retenção e amostragem por fonte. |
 | Operação | Desligar uma fonte ou um alvo de imediato, com auditoria. Simular uma política nova sobre o histórico antes de ativar. |
 
 Precedência dos alvos (`ScopeDecider`): vale o alvo mais específico que cobre o claim. Primeiro o prefixo de caminho mais longo (casado por segmento: `issuer` cobre `issuer.cnpj`, não `issuerName`; sem prefixo vale o registro inteiro), depois o alvo que cita a classe sobre o que vale para todas. Empate fica com o modo mais restritivo (Off, depois Shadow). Sem alvo que cubra, Off.
 
-O Normalizer descarta o que está fora do escopo (contado em métrica), mas o dado bruto fica no Landing, então ligar um alvo depois vale também para o histórico. Uma fonte nova começa em Shadow, é comparada com as demais e passa a Active por alvo. Exemplo: a Nelogica tem o cadastro em Off. Se o Inoa vier sem o CNPJ do emissor, liga-se só esse campo em Shadow, compara-se e ativa-se.
+O Normalizer descarta o que está fora do escopo (contado em métrica), mas o dado bruto fica no Landing, então ligar um alvo depois vale também para o histórico. Uma fonte nova começa em Shadow, é comparada com as demais e passa a Active por alvo. Exemplo: a Nelogica tem o cadastro em Off. Se o Inoa vier sem o CNPJ do emissor, liga-se só esse campo em Shadow, compara-se e ativa-se. Desde a Fase 2.1, o claim Active de fonte que não é de cadastro passa pela esteira antes de chegar ao Master.

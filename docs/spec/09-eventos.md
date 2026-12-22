@@ -7,7 +7,7 @@
 3. **Chave de partição** é o InstrumentId, o que garante ordem por instrumento. Não há ordem global; consumidores usam `version` para ignorar eventos antigos.
 4. **Dois tópicos para o instrumento:** `im.instrument.events.v1` (mudanças, retenção de 14 dias) e `im.instrument.state.v1` (registro completo, compactado por chave) para snapshot e consumidores que entram depois.
 5. **Entrega ao menos uma vez** via outbox. Consumidores deduplicam por EventId.
-6. **Versionamento:** Schema Registry com compatibilidade backward. Campo novo é opcional. Quebra de contrato cria o tópico v2, com publicação dupla por um prazo combinado. Os schemas Avro ficam em `Contracts/Schemas/<evento>/v<n>.avsc`; o subject é `<tópico>-value` e, num tópico com vários eventos, o schema registrado é a união dos records deles.
+6. **Versionamento:** antes da produção (até o fim da Fase 3), cada evento tem só a `v1`, alterada no lugar; mudança incompatível exige zerar os volumes do compose. Depois do congelamento, Schema Registry com compatibilidade backward: campo novo é opcional e quebra de contrato cria o tópico v2, com publicação dupla por um prazo combinado. Os schemas Avro ficam em `Contracts/Schemas/<evento>/v<n>.avsc`; o subject é `<tópico>-value` e, num tópico com vários eventos, o schema registrado é a união dos records deles.
 7. **Rastreamento.** O produtor põe nos cabeçalhos da mensagem, além de `EventId`, `Type`, `SchemaVersion` e `CorrelationId`, o `traceparent` W3C do span de publicação; o consumidor abre o span dele como filho. Todo span do lote leva o atributo `im.correlation_id`.
 8. **Mensagens pequenas.** Payload bruto acima de 1 MB usa claim check: o Connector grava em staging e envia a URI.
 
@@ -22,26 +22,22 @@
 | `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`; ausente = `Field`), `Criticality`, `InstrumentKind`, `InstrumentName` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
 | `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId` |
-| `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, RelatedProducts, Query | Registro inicial completo |
+| `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Enrichment, Enrichers, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
 | `instrument.state` | Master | im.instrument.state.v1 (compactado); InstrumentId | Distribution, Query | Registro completo e version |
 | `corporate-action.applied` | CorporateActions | im.corporate-actions.v1; InstrumentId | Master, Pricing, Enrichers | Tipo, data ex, razão ou valor |
-| `price.observed` | Normalizer | im.price.observation.v1 (interno); InstrumentId | Pricing | Observação com fonte, base, modo (Active ou Shadow), AsOf e ReceivedAt |
-| `price.updated` | Pricing | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, AsOf, ReceivedAt, fonte, defasagem e marcadores de defasado, divergente, hold e derivado (com throttle) |
-| `price.suspect-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Observação e motivos |
-| `price.divergence-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Tipo, data, observações comparadas, severidade (Soft, Hard), modo |
-| `price.level-change-detected` | Pricing | im.dq.v1; InstrumentId | Quality | Tipo, último preço bom, observações do novo patamar |
-| `price.eod` | Pricing | im.price.eod.v1; InstrumentId | Enrichers, Query | Fechamento, PU ou cota do dia |
+| `price.updated` | Enrichment (biblioteca Pricing) | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, moeda, unidade, base, AsOf, fonte e marca de divergente; só quando algo disso muda |
 | `facet.analytics.updated` | Enrichers | im.facet.analytics.v1; InstrumentId | Query, Distribution | Faceta, versão, payload, AsOf |
-| `facet.related-products.updated` | RelatedProducts | im.facet.related-products.v1 (compactado); InstrumentId | Query, Distribution | Produtos ativos por tipo (sistema, id, papel, estado, resumo de atributos) e version |
-| `related-product.received` | Normalizer | im.related-products.received.v1 (interno); System:ProductId | RelatedProducts | Evento ou snapshot com as pernas já resolvidas |
+| `EnrichmentSubmission` | Qualquer fonte | im.enrichment.inbound.v1 (entrada) ou outro transporte com mapeador; SourceId:Type:ItemKey | Landing | Contrato único de enriquecimento (ver `05-contrato-net.md`) |
+| `enrichment.received` | Normalizer | im.enrichment.received.v1 (interno); SourceId:Type:ItemKey | Enrichment | Item com as referências resolvidas e o modo da fonte |
+| `enrichment.applied`, `enrichment.rejected` | Enrichment | im.enrichment.events.v1; SourceId:Type:ItemKey | Distribution, Admin.Api (diário) | Tipo, instrumentos, versão, motivos e quem decidiu |
+| `related-product.changed`, `product-offering.changed` | Enrichment (biblioteca RelatedProducts) | im.related-products.v1 (compactado); `product:<id>` ou `offering:<id>` | Query, Distribution | Registro completo e version |
 | `source.registered`, `policy.changed` | Admin.Api | im.admin.v1 (compactado); SourceId (perfil de fonte) ou `<Kind>/<Key>` (política) | Connectors, Master, hosts com Registry.Client | Configuração ativada completa e número da versão; `policy.changed` de `FieldPolicySet` dispara recálculo |
-| `RelatedProductEvent`, `RelatedProductSnapshot` | Sistemas de origem (entram por qualquer IInstrumentSource) | im.related-products.inbound.v1 (Avro) ou outro transporte com mapeador; System:ProductId | RelatedProducts | Veja o contrato de entrada abaixo |
 
 ### Campos de `dq.conflict-detected` e `dq.resolved`
 
-Os dois eventos ganharam campos opcionais no schema `v2` (união com `null` e default `null`). Quem já gravou a `v1` continua legível. O `dq.conflict-detected` `v3` acrescenta `InstrumentName`, opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
+`Category` é obrigatória nos dois (Fase 2.0). `InstrumentName` é opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
 
 O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
 
@@ -71,20 +67,11 @@ public sealed record FieldChange(
     ResolutionOutcome Outcome, string WinningSourceId);
 
 public sealed record PriceUpdated(
-    string InstrumentId, PriceType PriceType, decimal Value, string Currency,
-    DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, int DelaySeconds);
-
-// Contrato de entrada genérico para produtos relacionados (substitui o StrategyEvent; Fase 2)
-public sealed record RelatedProductEvent(
-    string System, string ProductType, string ProductId, RelatedProductState State,
-    IReadOnlyList<RelatedProductLeg> Legs, JsonElement? Attributes, string? AttributesSection,
-    DateTimeOffset OccurredAt);
-public sealed record RelatedProductLeg(IdentifierRef Instrument, string Role);
-public sealed record RelatedProductSnapshot(
-    string System, string ProductType, IReadOnlyList<RelatedProductEvent> Open, DateTimeOffset AsOf);
+    string InstrumentId, PriceType PriceType, decimal Value, PriceUnit Unit, string Currency,
+    PriceBasis Basis, DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, bool Divergent);
 ```
 
-Os eventos de produto relacionado (operação estruturada, BTC, termo) podem chegar por Kafka, fila, REST, arquivo ou banco. O mapeador do respectivo transporte os traduz para `RelatedProductEvent`, e o RelatedProducts só conhece esse contrato. O snapshot fecha os produtos do sistema e tipo que não aparecem nele.
+Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` (im.dq.v1) avisa a Quality que as fontes voltaram a concordar.
 
 ## Garantias para o consumidor
 

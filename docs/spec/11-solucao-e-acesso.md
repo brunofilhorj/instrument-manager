@@ -18,9 +18,10 @@
 | Master | Worker + PostgreSQL | Claims, campos resolvidos e outbox. |
 | Quality | Worker + API | Regras, conflitos e curadoria. |
 | CorporateActions | Worker + PostgreSQL | Eventos corporativos e calendários. |
-| Pricing | Worker + API + TimescaleDB | Preços com atraso; Redis para o último valor. |
-| Enrichers.Host | Worker Service | Hospeda os IFacetEnricher. |
-| RelatedProducts | Worker + PostgreSQL | Produtos relacionados (operações estruturadas, BTC, termo) e vínculos. Substitui o StrategyLinker. |
+| Enrichment | Worker + PostgreSQL | Esteira de enriquecimento: validação, política de aprovação e aplicação (Fase 2.1). |
+| Pricing | Biblioteca do Enrichment | Observações e preço vigente (Fase 2.2). Vira host se o volume pedir. |
+| Enrichers.Host | Worker Service | Hospeda os IFacetEnricher (Fase 3), que publicam na esteira. |
+| RelatedProducts | Biblioteca do Enrichment | Produtos, componentes e ofertas (Fase 2.3). |
 | Query.Api | ASP.NET Core | Read model, busca e include de facetas. |
 | Distribution | Worker | Assinaturas, snapshots e webhooks. |
 | Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Fila e decisão de curadoria, perfil e relatório Shadow das fontes, aprovações e notificações (Admin.Web, que chama o Admin.Api e o Quality). |
