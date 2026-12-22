@@ -98,6 +98,12 @@ Decidido na implementação (T-05 da Fase 2.1):
 - **Identificador normalizado na entrada** (T-07): ISIN e CNPJ com dígito verificador conferido, ticker em maiúsculas. ISIN ou CNPJ inválido recusa o item.
 - **O mapeador não valida o conteúdo.** Isso é do schema registrado para o tipo, na esteira.
 
+Decidido na implementação do host (T-09 da Fase 2.1), para conteúdo repetido em `State` e `Links`:
+
+- **O conteúdo inclui os instrumentos.** O mesmo payload com outro instrumento resolvido é conteúdo novo.
+- **A fonte voltou atrás.** Se ela reenvia o conteúdo aplicado enquanto outro espera aprovação, o que esperava é substituído. Entrega atrasada não conta.
+- **Recusa automática é reavaliada** a cada envio, porque o schema ou a política pode ter mudado. O mesmo resultado não gera outro evento. Só a recusa de um curador vale para os próximos envios.
+
 ## Enriquecedor calculado e registro
 
 O `IFacetEnricher` (Fase 3) calcula uma análise a partir de outros dados e entrega o resultado pela mesma esteira.

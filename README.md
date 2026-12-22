@@ -23,6 +23,8 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
 | [InstrumentManager.Query.Api](src/InstrumentManager.Query.Api/README.md) | Consulta por `instrument_id` e por alias. |
 | [InstrumentManager.Admin.Api](src/InstrumentManager.Admin.Api/README.md) | Registry da configuração, com aprovação por quatro olhos. |
+| InstrumentManager.Enrichment | Esteira de enriquecimento: valida, decide pela política e aplica. |
+| InstrumentManager.Sdk.Enrichers | Contratos para tipos de enriquecimento com regra própria. |
 | InstrumentManager.Quality | Issues de curadoria, SLA, notificações e relatório Shadow. |
 | [InstrumentManager.Admin.Web](src/InstrumentManager.Admin.Web/README.md) | Interface de curadoria (React e TypeScript). |
 

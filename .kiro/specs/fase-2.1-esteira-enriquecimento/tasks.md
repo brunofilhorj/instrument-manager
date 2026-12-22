@@ -157,7 +157,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 4 — Esteira e aprovação
 
-- [ ] T-09 — Host Enrichment
+- [x] T-09 — Host Enrichment
 
 **Objetivo:** Validar, decidir e aplicar.
 

@@ -1,4 +1,5 @@
 using InstrumentManager.Admin.Api.Persistence;
+using InstrumentManager.Enrichment.Persistence;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Normalizer.Persistence;
@@ -24,6 +25,7 @@ public sealed class SingleMigrationTests
             MasterSchema.Runner,
             AdminSchema.Runner,
             QualitySchema.Runner,
+            EnrichmentSchema.Runner,
         ];
 
         Assert.All(runners, runner => Assert.Equal(1, runner.CurrentVersion));
