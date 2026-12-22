@@ -35,6 +35,44 @@ public sealed class EnrichmentExitCriteriaTests(PostgresFixture postgres, KafkaF
     public async Task DisposeAsync() => await _stack.DisposeAsync();
 
     [Fact]
+    public async Task Made_up_type_goes_through_approval_and_then_straight_after_the_policy_changes()
+    {
+        await RegisterInstrumentAsync();
+        await _stack.SendAsync(Note("note-buy"));
+        var issue = await ApprovalIssueAsync();
+        Assert.Empty(await _stack.EnrichmentsAsync(Ticker, Type));
+
+        await EnrichmentStack.PostAsync(
+            _stack.Curator,
+            $"/issues/{issue.GetProperty("issueId").GetString()}/decide",
+            new { decision = "Approve", enrichmentItemId = issue.GetProperty("enrichmentItemId").GetString() });
+        await WaitForRatingAsync("Buy");
+
+        await AutomaticAsync();
+        await _stack.SendAsync(Note("note-hold"));
+        await WaitForRatingAsync("Hold");
+        Assert.Empty(await _stack.OpenIssuesAsync(DqCategory.EnrichmentApproval));
+    }
+
+    [Fact]
+    public async Task Bad_item_holds_nothing_back_and_the_pending_reference_settles_by_itself()
+    {
+        await AutomaticAsync();
+        var cdb = Note("note-cdb");
+        await _stack.SendAsync(Note("note-invalid"), cdb with { Type = "neverRegistered" }, Note("note-buy"), cdb);
+
+        // The instruments only come after the items that cite them.
+        await RegisterInstrumentAsync();
+        await WaitForRatingAsync("Buy");
+        await _stack.AddToInboxAsync("cdb-cdbr260086u.json");
+        await EnrichmentStack.WaitUntilAsync(
+            async () => await _stack.InstrumentAsync("CDBR260086U", $"&include={Type}", "CETIP_CODE") is { ValueKind: JsonValueKind.Object } found
+                && found.GetProperty("enrichments").GetProperty(Type).GetArrayLength() == 1,
+            "the note of the CDB");
+        Assert.Single(await _stack.EnrichmentsAsync(Ticker, Type));
+    }
+
+    [Fact]
     public async Task Item_forms_one_trace_from_landing_to_the_applied_event()
     {
         var spans = new ConcurrentQueue<Activity>();
@@ -56,6 +94,14 @@ public sealed class EnrichmentExitCriteriaTests(PostgresFixture postgres, KafkaF
         Assert.Contains("normalizer normalize", names);
         Assert.Contains($"{Topics.EnrichmentReceived} publish", names);
         Assert.Contains($"{Topics.EnrichmentReceived} process", names);
+    }
+
+    private async Task<JsonElement> ApprovalIssueAsync()
+    {
+        IReadOnlyList<JsonElement> open = [];
+        await EnrichmentStack.WaitUntilAsync(
+            async () => (open = await _stack.OpenIssuesAsync(DqCategory.EnrichmentApproval)).Count > 0, "the approval issue");
+        return Assert.Single(open);
     }
 
     private async Task RegisterInstrumentAsync()

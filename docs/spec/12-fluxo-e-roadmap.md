@@ -54,7 +54,14 @@ Contratos Avro e schema do banco voltam a uma versão só, alterada no lugar at�
 
 Base para plugar qualquer enriquecimento: fonte sem código fixo, contrato único, tipos e políticas no Registry, aprovação configurável, referência pendente que se resolve, campo cadastral de outra fonte e `include=` com autorização.
 
-**Status:** especificada em `.kiro/specs/fase-2.1-esteira-enriquecimento`.
+**Status:** entregue (`.kiro/specs/fase-2.1-esteira-enriquecimento`). Uma fonte e um tipo fictícios passam pela esteira só com configuração no Registry, com aprovação na Admin.Web. O roteiro do README roda do zero no compose, e os critérios de saída têm teste.
+
+Seguem em aberto:
+
+- Nenhuma fonte real usa a esteira ainda. Os fixtures sintéticos provam o mecanismo, não a qualidade de uma fonte.
+- A cascata de identidade não usa `INTERNAL_CODE` nem `BBG_TICKER`: o item que só traz um deles fica pendente. A decidir antes da 2.2.
+- `include=` só mostra a visão atual, sem `asOf`.
+- Audiência de parceiro e entrada por HTTP.
 
 ### Fase 2.2 — pricing
 

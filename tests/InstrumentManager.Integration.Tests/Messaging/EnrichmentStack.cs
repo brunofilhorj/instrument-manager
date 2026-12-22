@@ -133,9 +133,9 @@ internal sealed class EnrichmentStack : IAsyncDisposable
             .Select(services => services.GetService<IRegistryCollection<T>>())
             .OfType<IRegistryCollection<T>>();
 
-    public async Task<JsonElement> InstrumentAsync(string ticker, string query = "")
+    public async Task<JsonElement> InstrumentAsync(string code, string query = "", string idType = "TICKER")
     {
-        using var response = await Reader.GetAsync($"/instruments/by-alias?idType=TICKER&idValue={ticker}{query}");
+        using var response = await Reader.GetAsync($"/instruments/by-alias?idType={idType}&idValue={code}{query}");
         if (response.StatusCode is HttpStatusCode.NotFound)
             return default;
 

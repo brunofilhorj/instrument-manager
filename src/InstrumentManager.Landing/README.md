@@ -40,5 +40,3 @@ public sealed record StoredRaw(
 ```
 
 `BatchId` é o hash do payload mais o offset externo, para a entrega ao menos uma vez ser idempotente. O desenho do serviço está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md) e o do evento em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md).
-
-Hoje o `Worker` é o template do Worker Service: registra o host e ainda não grava objeto.

@@ -269,7 +269,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-16 — Critérios de saída e docs/spec
+- [x] T-16 — Critérios de saída e docs/spec
 
 **Objetivo:** Validar o §8 e fechar a documentação.
 
