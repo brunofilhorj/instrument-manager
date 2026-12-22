@@ -64,6 +64,14 @@ internal static class ItemSql
         return (await ReadAsync(command, cancellationToken)).FirstOrDefault();
     }
 
+    public static async Task<StoredItem?> FindAsync(
+        NpgsqlTransaction transaction, Guid itemId, CancellationToken cancellationToken)
+    {
+        await using var command = Command(transaction, $"SELECT {Columns} FROM enrichment_item WHERE item_id = @item_id");
+        command.Parameters.AddWithValue("item_id", itemId);
+        return (await ReadAsync(command, cancellationToken)).FirstOrDefault();
+    }
+
     /// <summary>Whether this very observation of a series was already received.</summary>
     public static async Task<bool> ObservationExistsAsync(
         NpgsqlTransaction transaction, EnrichmentItem item, string contentHash, CancellationToken cancellationToken)

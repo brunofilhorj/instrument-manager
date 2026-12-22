@@ -19,9 +19,11 @@ public static class EnrichmentHostExtensions
 
     public const string ReceivedConsumerGroup = "im.enrichment.received";
 
+    public const string DecisionConsumerGroup = "im.enrichment.dq";
+
     /// <summary>
     /// Validates, decides and applies the enrichment items. With <c>Enrichment:Kafka:Enabled</c> it reads
-    /// <c>im.enrichment.received.v1</c> and publishes its outbox; without it, the outbox goes to the log.
+    /// <c>im.enrichment.received.v1</c> and the decisions in <c>im.dq.v1</c>, and publishes its outbox; without it, the outbox goes to the log.
     /// </summary>
     public static IServiceCollection AddEnrichment(
         this IServiceCollection services,
@@ -84,6 +86,11 @@ public static class EnrichmentHostExtensions
         {
             Topic = Topics.EnrichmentReceived,
             GroupId = ReceivedConsumerGroup,
+        });
+        services.AddKafkaConsumer<object, EnrichmentDecisionHandler>(new KafkaConsumerOptions
+        {
+            Topic = Topics.Dq,
+            GroupId = DecisionConsumerGroup,
         });
     }
 }

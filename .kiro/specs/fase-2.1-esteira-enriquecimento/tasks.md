@@ -173,7 +173,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-10 — Aprovação pela Quality
+- [x] T-10 — Aprovação pela Quality
 
 **Objetivo:** Item em aprovação tem dono, prazo e decisão aplicada.
 

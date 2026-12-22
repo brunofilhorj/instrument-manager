@@ -73,13 +73,23 @@ public class SlaEvaluatorTests
             criticality: null,
             InstrumentKind.Equity,
             alreadyReached: null));
-        Assert.Empty(SlaEvaluator.NewlyReached(
-            MondayMorning,
-            MondayMorning.AddDays(10),
-            RegistryDefaults.CurationSla,
-            Criticality.Critical,
-            kind: null,
-            alreadyReached: null));
+    }
+
+    [Fact]
+    public void Without_a_class_only_the_rules_for_every_class_count()
+    {
+        EscalationStep[] steps = [new(EscalationStage.Warning, TimeSpan.FromHours(1), ["curator"])];
+        var sla = new CurationSla(
+        [
+            new CurationSlaRule(Criticality.Critical, [], steps),
+            new CurationSlaRule(Criticality.Low, [InstrumentKind.Equity], steps),
+        ]);
+
+        Assert.Single(Reached(Criticality.Critical));
+        Assert.Empty(Reached(Criticality.Low));
+
+        IReadOnlyList<EscalationStep> Reached(Criticality criticality) => SlaEvaluator.NewlyReached(
+            MondayMorning, MondayMorning.AddDays(1), sla, criticality, kind: null, alreadyReached: null);
     }
 
     [Fact]

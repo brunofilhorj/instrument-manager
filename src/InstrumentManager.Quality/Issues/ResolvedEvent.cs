@@ -26,7 +26,9 @@ internal static class ResolvedEvent
             issue.IssueId.ToString(),
             outcome.Value,
             outcome.ValidTo,
-            outcome.TargetInstrumentId);
+            outcome.TargetInstrumentId,
+            issue.EnrichmentItemId,
+            outcome.Reason);
 
         return new OutboxMessage(
             NameBasedEventId.Create(Namespace, $"{issue.IssueId}:{outcome.Status}"),

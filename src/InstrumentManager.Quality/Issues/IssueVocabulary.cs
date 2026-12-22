@@ -1,3 +1,5 @@
+using InstrumentManager.Contracts;
+
 namespace InstrumentManager.Quality.Issues;
 
 /// <summary>Decisão gravada na issue e, quando publicada, no <c>dq.resolved</c>.</summary>
@@ -10,6 +12,10 @@ public static class IssueDecisions
     public const string AssignInstrument = "AssignInstrument";
 
     public const string Dismiss = "Dismiss";
+
+    public const string Approve = DqResolved.Approve;
+
+    public const string Decline = DqResolved.Decline;
 
     /// <summary>O conflito deixou de existir, sem decisão de ninguém.</summary>
     public const string Cleared = "Cleared";

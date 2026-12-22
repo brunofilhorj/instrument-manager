@@ -39,7 +39,9 @@ public sealed class SlaJob(
         var open = await IssueSql.ListOpenAsync(connection, transaction, cancellationToken);
         foreach (var issue in open)
         {
-            if (!TryKind(issue.InstrumentKind, out var kind))
+            InstrumentKind? kind = TryKind(issue.InstrumentKind, out var known) ? known : null;
+            // Um item de enriquecimento pode não ter classe, ou ter várias: vale a regra que cobre todas.
+            if (kind is null && issue.Category is not DqCategory.EnrichmentApproval)
                 continue;
 
             var due = SlaEvaluator.NewlyReached(

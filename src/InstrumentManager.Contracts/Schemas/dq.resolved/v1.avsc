@@ -102,6 +102,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "Item que o curador viu, quando category é EnrichmentApproval."
+          },
+          {
+            "name": "reason",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Motivo da recusa, quando decision é Decline."
           }
         ]
       }

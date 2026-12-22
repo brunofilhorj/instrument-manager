@@ -29,7 +29,8 @@ internal static class SampleEvents
             Json("0.12"),
             new DateOnly(2027, 1, 3),
             null,
-            "item-1"))],
+            "item-1",
+            "Fora do preço de mercado."))],
         [Envelope(
             EventTypes.DqConflictCleared,
             new DqConflictCleared("parceiro:analysis:A-1", "pendingReference", DqCategory.PendingReference, "O instrumento apareceu."))],

@@ -37,11 +37,11 @@ public static class SlaEvaluator
         EscalationStage? alreadyReached)
     {
         ArgumentNullException.ThrowIfNull(sla);
-        if (criticality is null || kind is null)
+        if (criticality is null)
             return [];
 
         var due = new List<EscalationStep>();
-        foreach (var step in sla.StepsFor(criticality.Value, kind.Value))
+        foreach (var step in sla.StepsFor(criticality.Value, kind))
         {
             if (alreadyReached is { } current && step.Stage <= current)
                 continue;

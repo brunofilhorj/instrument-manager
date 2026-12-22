@@ -3,6 +3,7 @@
 # Curadoria (papel curator), notificações (qualquer usuário interno) e relatório Shadow (admin, approver ou reader).
 # Os IDs vêm da resposta de GET /issues; troque antes de enviar.
 @issueId = 00000000-0000-0000-0000-000000000000
+@enrichmentItemId = 00000000-0000-0000-0000-000000000000
 @claimId = 00000000-0000-0000-0000-000000000000
 @notificationId = 00000000-0000-0000-0000-000000000000
 
@@ -50,6 +51,20 @@ Content-Type: application/json
 Authorization: Bearer {{login.response.body.access_token}}
 
 { "value": 110, "validTo": "2027-06-30" }
+
+### Aprovar um item de enriquecimento; enrichmentItemId vem da issue
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/decide
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "decision": "Approve", "enrichmentItemId": "{{enrichmentItemId}}" }
+
+### Recusar vários de uma vez; o resultado sai por item
+POST {{InstrumentManager.Quality_HostAddress}}/issues/approvals/decide
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "decision": "Decline", "reason": "Fora do escopo.", "items": [{ "issueId": "{{issueId}}", "enrichmentItemId": "{{enrichmentItemId}}" }] }
 
 ### Descartar (ex.: issue de frescor na subida, ou conflito já resolvido pela política)
 POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/dismiss

@@ -15,6 +15,10 @@ Em `State` e `Links`:
 
 Recusa da validação ou da política é refeita a cada envio, porque a configuração pode ter mudado. Se o resultado for o mesmo, não sai outro evento. Em `Series`, só a mesma observação (conteúdo e data) é repetida.
 
+## Aprovação
+
+A fila é da Quality. Item que precisa de aprovação sai em `dq.conflict-detected` (`EnrichmentApproval`), com uma issue por chave. A decisão volta em `dq.resolved`, e o host confere de novo se o item ainda espera: decisão sobre item substituído é ignorada, porque o item novo já tem a própria issue. Se nada mais espera decisão, sai `dq.conflict-cleared`.
+
 ## Tabelas
 
 `enrichment_item` guarda os itens com estado, motivos e política usada. `enrichment_read` é o conteúdo atual por instrumento, lido pela Query API. `enrichment_outbox` leva os eventos ao Kafka.

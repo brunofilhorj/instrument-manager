@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 namespace InstrumentManager.Contracts;
 
 /// <param name="EnrichmentItemId">The item the curator saw, so that a decision about a replaced item is refused.</param>
+/// <param name="Reason">Why the curator refused the item.</param>
 public sealed record DqResolved(
     string InstrumentId,
     string Path,
@@ -15,4 +16,12 @@ public sealed record DqResolved(
     JsonElement? Value = null,
     DateOnly? ValidTo = null,
     string? TargetInstrumentId = null,
-    string? EnrichmentItemId = null);
+    string? EnrichmentItemId = null,
+    string? Reason = null)
+{
+    /// <summary>The enrichment item takes effect.</summary>
+    public const string Approve = "Approve";
+
+    /// <summary>The enrichment item is refused, with a <see cref="Reason"/>.</summary>
+    public const string Decline = "Decline";
+}

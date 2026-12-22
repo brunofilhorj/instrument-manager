@@ -22,7 +22,7 @@
 | `dq.conflict-detected` | Master (campo), Normalizer (identidade e referência pendente), Enrichment (aprovação) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
 | `dq.conflict-cleared` | Quem abriu o conflito (Normalizer, Enrichment) | im.dq.v1; InstrumentId | Quality | Caminho, `Category` e motivo. Encerra a issue aberta, com ator `system` |
-| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId`, `EnrichmentItemId` |
+| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade), Enrichment (aprovação) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId`, `EnrichmentItemId`, `Reason` |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Enrichment, Enrichers, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
@@ -41,6 +41,8 @@
 `Category` é obrigatória nos dois (Fase 2.0). `InstrumentName` é opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
 
 `EnrichmentItemId` acompanha `EnrichmentApproval`: no conflito, é o item em aprovação; na decisão, o item que o curador viu.
+
+Item em aprovação: `InstrumentId` é a chave do item (`SourceId:Type:ItemKey`) e `Path` é o tipo. `Claims` traz primeiro o item em aprovação e, se houver, o conteúdo em vigor. O `claimId` é o id do item e o valor é `{ operation, instrumentIds, payload }`, para a curadoria ver também a troca de instrumento e a retirada. `InstrumentKind` só vai quando o item é de uma classe só. A decisão é `Approve` ou `Decline`; `Decline` exige `Reason`, que chega à fonte nos motivos do `enrichment.rejected`. Aprovação que perde o sentido antes da decisão sai por `dq.conflict-cleared`.
 
 O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
 

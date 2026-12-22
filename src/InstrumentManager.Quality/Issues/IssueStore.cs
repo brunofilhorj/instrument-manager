@@ -177,6 +177,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             DecisionValue = outcome.Value,
             ValidTo = outcome.ValidTo,
             TargetInstrumentId = outcome.TargetInstrumentId,
+            DecisionReason = outcome.Reason,
         };
         await IssueSql.UpdateDecisionAsync(connection, transaction, closed, cancellationToken);
         if (outcome.Publish)
@@ -212,7 +213,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             ValidTo: null,
             TargetInstrumentId: null,
             SlaStage: null,
-            incoming.InstrumentName);
+            incoming.InstrumentName,
+            incoming.EnrichmentItemId);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -235,6 +237,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             InstrumentName = incoming.InstrumentName ?? open.InstrumentName,
             Reason = incoming.Reason,
             Claims = incoming.Claims,
+            EnrichmentItemId = incoming.EnrichmentItemId,
             UpdatedAt = now,
         };
         await IssueSql.UpdateObservationAsync(connection, transaction, observed, cancellationToken);
@@ -288,7 +291,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             reason,
             conflict.Claims ?? [],
             BlankToNull(envelope.CorrelationId),
-            BlankToNull(conflict.InstrumentName));
+            BlankToNull(conflict.InstrumentName),
+            BlankToNull(conflict.EnrichmentItemId));
     }
 
     private static string Required(string? value, string name)
@@ -313,7 +317,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         string Reason,
         IReadOnlyList<DisputedClaim> Claims,
         string? CorrelationId,
-        string? InstrumentName);
+        string? InstrumentName,
+        string? EnrichmentItemId);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {

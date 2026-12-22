@@ -23,6 +23,8 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
     private readonly FixedCollection<EnrichmentPolicy> _policies = new(policy => policy.Type);
     private readonly RecordingPublisher _published = new();
 
+    protected string ConnectionString { get; private set; } = null!;
+
     protected NpgsqlDataSource DataSource { get; private set; } = null!;
 
     protected ManualTime Clock { get; } = new(new DateTimeOffset(2026, 9, 2, 0, 0, 0, TimeSpan.Zero));
@@ -31,13 +33,18 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
 
     public async Task InitializeAsync()
     {
-        DataSource = NpgsqlDataSource.Create(await postgres.CreateIsolatedDatabaseAsync());
+        ConnectionString = await postgres.CreateIsolatedDatabaseAsync();
+        DataSource = NpgsqlDataSource.Create(ConnectionString);
         await EnrichmentSchema.ApplyAsync(DataSource);
         RegisterType(TypeName, EnrichmentShape.State);
         Build();
+        await StartAsync();
     }
 
-    public async Task DisposeAsync() => await DataSource.DisposeAsync();
+    public virtual async Task DisposeAsync() => await DataSource.DisposeAsync();
+
+    /// <summary>What a test class needs besides the pipeline.</summary>
+    protected virtual Task StartAsync() => Task.CompletedTask;
 
     protected void Build(params IEnrichmentHandler[] handlers) =>
         Pipeline = new EnrichmentPipeline(
