@@ -48,11 +48,16 @@ internal static class SlaRecipients
             : new NotificationDraft(recipient, null, subject, issue.IssueId);
     }
 
-    private static string Subject(Issue issue, EscalationStage stage) => stage switch
+    /// <summary>Texto que a Admin.Web mostra; vai em português, como o resto da tela (decisão 27).</summary>
+    private static string Subject(Issue issue, EscalationStage stage)
     {
-        EscalationStage.Warning => $"Issue {issue.IssueId} reached the warning SLA stage.",
-        EscalationStage.Owner => $"Issue {issue.IssueId} reached the owner SLA stage.",
-        EscalationStage.Alert => $"Issue {issue.IssueId} reached the alert SLA stage.",
-        _ => $"Issue {issue.IssueId} reached SLA stage {stage}.",
-    };
+        var what = $"Conflito em {issue.Path} de {issue.InstrumentName ?? issue.InstrumentId}";
+        return stage switch
+        {
+            EscalationStage.Warning => $"{what}: prazo de aviso do SLA atingido.",
+            EscalationStage.Owner => $"{what}: prazo do responsável atingido; a issue precisa de dono.",
+            EscalationStage.Alert => $"{what}: prazo de alerta do SLA atingido.",
+            _ => $"{what}: etapa {stage} do SLA atingida.",
+        };
+    }
 }

@@ -8,7 +8,11 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { createAuthGateway } from './auth/gateway';
 import { loadConfig } from './config';
+import { applyTheme, readTheme } from './layout/theme';
 import './styles.css';
+
+// Antes da primeira pintura, para a tela não piscar no tema errado.
+applyTheme(readTheme());
 
 const root = createRoot(document.getElementById('root')!);
 

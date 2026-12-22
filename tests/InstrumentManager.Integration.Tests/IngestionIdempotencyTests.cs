@@ -80,7 +80,7 @@ public sealed class IngestionIdempotencyTests(PostgresFixture postgres) : IDispo
             var passes = new List<EventEnvelope<InstrumentCandidate>>();
             for (var time = 0; time < 3; time++)
             {
-                var published = await processor.HandleAsync(batch, CancellationToken.None);
+                var published = (await processor.HandleAsync(batch, CancellationToken.None)).Candidates;
                 Assert.Single(published);
                 passes.Add(published[0]);
             }

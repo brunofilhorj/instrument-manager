@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { formatValue, parseValue, valueKindOf, type ValueKind } from './claimValue';
+import { formatValue, implausibleRange, parseValue, valueKindOf, type ValueKind } from './claimValue';
 import type { Issue, IssueDecision } from './types';
 
 const InformValue = 'inform-value';
@@ -16,8 +16,11 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
   const [raw, setRaw] = useState('');
   const [validTo, setValidTo] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const isField = issue.category === 'Field';
   const kind = valueKindOf(issue.claims);
+  const informed = choice === InformValue ? parseValue(kind, raw) : null;
+  const range = informed?.ok ? implausibleRange(issue.claims, informed.value) : null;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -69,7 +72,28 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
           )}
         </div>
       </fieldset>
-      {choice === InformValue && <ValueInput kind={kind} value={raw} onChange={setRaw} />}
+      {choice === InformValue && (
+        <ValueInput
+          kind={kind}
+          value={raw}
+          onChange={(value) => {
+            setRaw(value);
+            setConfirmed(false);
+          }}
+        />
+      )}
+      {range && (
+        <div className="notice" role="status">
+          <p>
+            O valor informado está longe dos claims em disputa ({formatValue(range.min)} a {formatValue(range.max)}).
+            Confira se não sobrou ou faltou um dígito.
+          </p>
+          <label>
+            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirmo
+            este valor
+          </label>
+        </div>
+      )}
       {isField && (
         <label className="field field-short">
           Válida até (opcional)
@@ -88,7 +112,7 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
         </p>
       )}
       <div className="actions">
-        <button type="submit" className="primary" disabled={!choice || busy}>
+        <button type="submit" className="primary" disabled={!choice || busy || (range !== null && !confirmed)}>
           Decidir
         </button>
       </div>

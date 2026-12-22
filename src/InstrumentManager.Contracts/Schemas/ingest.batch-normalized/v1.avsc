@@ -1,0 +1,45 @@
+{
+  "type": "record",
+  "name": "IngestBatchNormalizedEvent",
+  "namespace": "im.ingest",
+  "doc": "Resumo de um lote normalizado: candidates gerados e itens que não viraram candidate.",
+  "fields": [
+    { "name": "eventId", "type": "string" },
+    { "name": "type", "type": "string" },
+    { "name": "schemaVersion", "type": "int" },
+    { "name": "subject", "type": "string" },
+    { "name": "occurredAt", "type": { "type": "long", "logicalType": "timestamp-micros" } },
+    { "name": "correlationId", "type": ["null", "string"], "default": null },
+    { "name": "causationId", "type": ["null", "string"], "default": null },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "IngestBatchNormalized",
+        "fields": [
+          { "name": "sourceId", "type": "string" },
+          { "name": "batchId", "type": "string" },
+          { "name": "format", "type": "string" },
+          { "name": "candidates", "type": "int" },
+          { "name": "profileVersion", "type": ["null", "int"], "default": null, "doc": "Versão do perfil da fonte em uso; ausente quando vem do padrão do código." },
+          {
+            "name": "skipped",
+            "type": {
+              "type": "array",
+              "items": {
+                "type": "record",
+                "name": "SkippedItems",
+                "fields": [
+                  { "name": "reason", "type": "string", "doc": "ScopeOff, MapperOutOfScope, Unmapped ou Quarantined." },
+                  { "name": "kind", "type": ["null", "string"], "default": null },
+                  { "name": "count", "type": "int" },
+                  { "name": "examples", "type": { "type": "array", "items": "string" } }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

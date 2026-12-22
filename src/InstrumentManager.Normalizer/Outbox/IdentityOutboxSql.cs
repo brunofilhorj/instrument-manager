@@ -52,6 +52,7 @@ internal static class IdentityOutboxSql
     public static string TopicFor(string type) => type switch
     {
         EventTypes.DqConflictDetected => Topics.Dq,
+        EventTypes.IngestBatchNormalized => Topics.Ingest,
         _ => throw new InvalidOperationException($"Tipo '{type}' não sai pela outbox do Normalizer."),
     };
 

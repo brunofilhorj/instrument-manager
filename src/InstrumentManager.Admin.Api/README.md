@@ -20,5 +20,8 @@ Não grave claim nem decida survivorship aqui. Os hosts não leem estas tabelas:
 - `RegistryActivationEvent`: o `source.registered` ou `policy.changed` de cada versão ativada, gravado na `admin_outbox` na mesma transação.
 - `DueVersionActivator` e `ActivationWorker`: ativam as versões aprovadas quando o `effective_from` chega.
 - `OutboxDispatcher` e `OutboxWorker`: publicam a `admin_outbox` no `im.admin.v1` (ou no log, com o Kafka desligado).
+- `EventLogHandler` e `EventLogStore`: diário de eventos (decisão 25 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)). Com o Kafka ligado, consomem `im.admin.v1`, `im.dq.v1`, `im.instrument.events.v1` e `im.ingest.v1` (grupo `admin.event-log`) e gravam cada envelope em `admin_event_log`, deduplicado pelo `EventId`.
+- `EventEndpoints`: `GET /events` (papel `admin`) junta o diário com a `registry_audit`, da mais recente para a mais antiga. Filtros: `origin` (`registry` ou o tópico), `type` (o tipo, ou um prefixo terminado em ponto, como `dq.`), `q` (texto no subject, na correlation ou no payload), `limit` (até 200) e `before` (o `nextCursor` da página anterior).
+- `EventLogRetentionWorker`: apaga do diário, a cada hora, o que passou de `Admin:EventLog:RetentionDays` (30 por padrão). A trilha do Registry não é apagada.
 
 A connection string é `ConnectionStrings:Admin`. O Kafka é configurado em `Admin:Kafka` (`Enabled`, `BootstrapServers`, `SchemaRegistryUrl`).

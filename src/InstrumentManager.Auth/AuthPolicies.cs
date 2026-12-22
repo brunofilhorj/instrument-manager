@@ -18,6 +18,9 @@ public static class AuthPolicies
     /// <summary>Aprovar ou rejeitar versão do Registry.</summary>
     public const string ApproveRegistry = "ApproveRegistry";
 
+    /// <summary>Diário de eventos da Admin.Api (tela Eventos).</summary>
+    public const string ReadEvents = "ReadEvents";
+
     /// <summary>Leitura operacional do Registry (admin, approver e o cliente de serviço).</summary>
     public const string ReadRegistry = "ReadRegistry";
 

@@ -38,7 +38,8 @@ public sealed class MasterHoldTests(PostgresFixture postgres)
         Assert.Equal(Criticality.Critical, conflict.Criticality);
         Assert.Equal(nameof(InstrumentKind.Equity), conflict.InstrumentKind);
         Assert.Equal("identifiers.ISIN", conflict.Path);
-        Assert.Equal(2, await SchemaVersionAsync(connection, instrumentId, EventTypes.DqConflictDetected));
+        Assert.False(string.IsNullOrWhiteSpace(conflict.InstrumentName));
+        Assert.Equal(3, await SchemaVersionAsync(connection, instrumentId, EventTypes.DqConflictDetected));
         Assert.Equal(0, await CountAsync(connection, "SELECT count(*) FROM resolved_field WHERE instrument_id = @instrument_id", instrumentId, null));
     }
 

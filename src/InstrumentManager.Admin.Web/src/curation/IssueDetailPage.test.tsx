@@ -55,6 +55,32 @@ test('an informed value keeps the numeric type of the claims', async () => {
   expect(bodyOf(calls, 'decide')).toEqual({ value: 110.5 });
 });
 
+test('a value far from the disputed claims needs an explicit confirmation', async () => {
+  const calls = stubIssue({}, {
+    decide: () => detail({ status: 'Resolved', decision: 'InformValue', decidedBy: 'curator', decisionValue: 1000.5 }),
+  });
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: 'Informar outro valor' }));
+  await userEvent.type(screen.getByLabelText('Valor'), '1000,5');
+
+  expect(screen.getByText(/longe dos claims em disputa \(110 a 112\)/)).toBeInTheDocument();
+  const decide = screen.getByRole('button', { name: 'Decidir' });
+  expect(decide).toBeDisabled();
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Confirmo este valor' }));
+  await userEvent.click(decide);
+
+  await screen.findByText(/Valor informado por curator/);
+  expect(bodyOf(calls, 'decide')).toEqual({ value: 1000.5 });
+});
+
+test('the queue and the detail show the instrument name', async () => {
+  stubIssue({});
+  renderApp('/issues/issue-1', 'curator');
+
+  expect(await screen.findByText('CDB900TESTE1')).toBeInTheDocument();
+});
+
 test('an identity conflict chooses the target instrument, without value or validity', async () => {
   const calls = stubIssue(
     { category: 'Identity', path: 'identity', claims: [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }] },

@@ -21,6 +21,7 @@ public static class EventSchemas
         [EventTypes.DqShadowDivergenceDetected] = typeof(DqShadowDivergenceDetected),
         [EventTypes.SourceRegistered] = typeof(SourceRegistered),
         [EventTypes.PolicyChanged] = typeof(PolicyChanged),
+        [EventTypes.IngestBatchNormalized] = typeof(IngestBatchNormalized),
     };
 
     private static readonly IReadOnlyDictionary<string, string[]> EventsByTopic = new Dictionary<string, string[]>
@@ -31,12 +32,18 @@ public static class EventSchemas
         [Topics.InstrumentState] = [EventTypes.InstrumentState],
         [Topics.Dq] = [EventTypes.DqConflictDetected, EventTypes.DqResolved, EventTypes.DqShadowDivergenceDetected],
         [Topics.Admin] = [EventTypes.SourceRegistered, EventTypes.PolicyChanged],
+        [Topics.Ingest] = [EventTypes.IngestBatchNormalized],
     };
 
     private static readonly Lazy<IReadOnlyList<EventSchema>> All = new(
         () => DataTypes.Select(entry => new EventSchema(entry.Key, entry.Value, ParseLatest(entry.Key))).ToArray());
 
     public static IReadOnlyCollection<string> AvroTopics => EventsByTopic.Keys.ToArray();
+
+    /// <summary>The topic that carries the event type.</summary>
+    public static string TopicOf(string eventType) =>
+        EventsByTopic.SingleOrDefault(entry => entry.Value.Contains(eventType, StringComparer.Ordinal)).Key
+        ?? throw new InvalidOperationException($"Evento '{eventType}' não está em nenhum tópico.");
 
     public static EventSchema ForEventType(string eventType) =>
         All.Value.SingleOrDefault(schema => schema.EventType == eventType)

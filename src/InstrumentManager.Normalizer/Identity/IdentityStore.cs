@@ -141,11 +141,12 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         DateTimeOffset recordedAt,
         InstrumentKind? kind,
         IReadOnlyList<NormalizedIdentifier> identifiers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? instrumentName = null)
     {
         var quarantineId = Guid.CreateVersion7();
         var parties = instrumentIds.Distinct().ToArray();
-        var (subject, conflict) = IdentityConflict.Create(quarantineId, source, reason, parties, kind);
+        var (subject, conflict) = IdentityConflict.Create(quarantineId, source, reason, parties, kind, instrumentName);
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);

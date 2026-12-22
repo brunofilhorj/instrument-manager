@@ -15,7 +15,8 @@ internal static class IdentityConflict
         SourceCapabilities source,
         string reason,
         IReadOnlyList<Guid> instrumentIds,
-        InstrumentKind? kind)
+        InstrumentKind? kind,
+        string? instrumentName = null)
     {
         var parties = instrumentIds.Distinct().ToArray();
         var subject = parties.Length == 0 ? quarantineId.ToString() : parties[0].ToString();
@@ -30,6 +31,7 @@ internal static class IdentityConflict
             reason,
             DqCategory.Identity,
             criticality: null,
-            kind?.ToString()));
+            kind?.ToString(),
+            instrumentName));
     }
 }

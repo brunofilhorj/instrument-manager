@@ -52,10 +52,42 @@ test('proposes a mode change with a reason and sends it for approval', async () 
   expect(await screen.findByRole('status')).toHaveTextContent('Versão 2 enviada para aprovação');
   expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
     reason: 'Comparada por um mês.',
+    effectiveFrom: null,
     content: { ...nelogica, targets: [{ kinds: ['Equity', 'FII'], pathPrefixes: [], mode: 'Active' }] },
   });
   expect(screen.getByText('Aguardando aprovação')).toBeInTheDocument();
   expect(screen.queryByRole('form')).not.toBeInTheDocument();
+});
+
+test('schedules the change from the form and refuses a moment in the past', async () => {
+  const calls = stubSource();
+  renderApp('/sources/nelogica', 'admin');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Propor mudança' }));
+  await userEvent.selectOptions(screen.getByLabelText('Modo'), 'Active');
+  await userEvent.type(screen.getByLabelText('Motivo'), 'Ativar em junho.');
+  const effective = screen.getByLabelText(/Passa a valer em/);
+  await userEvent.type(effective, '2020-01-01T10:00');
+  expect(screen.getByText('Escolha um momento no futuro ou deixe a vigência vazia.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enviar para aprovação' })).toBeDisabled();
+
+  await userEvent.clear(effective);
+  await userEvent.type(effective, '2099-06-30T12:00');
+  await userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }));
+
+  await screen.findByRole('status');
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+    effectiveFrom: new Date('2099-06-30T12:00').toISOString(),
+  });
+});
+
+test('the version history comes before the Shadow report', async () => {
+  stubSource();
+  renderApp('/sources/nelogica', 'admin');
+
+  const history = await screen.findByRole('region', { name: 'Versões' });
+  const report = await screen.findByRole('region', { name: 'Relatório Shadow' });
+  expect(history.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('a new target needs a class, so that none is not read as all', async () => {

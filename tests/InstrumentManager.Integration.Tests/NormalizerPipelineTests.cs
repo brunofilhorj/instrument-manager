@@ -48,9 +48,13 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         Assert.Equal(1, await CountAliasesAsync("ZZT213"));
 
         var replay = await processor.HandleAsync(batch, CancellationToken.None);
-        Assert.Equal(instrumentId.ToString(), replay[0].Data.InstrumentId);
+        Assert.Equal(instrumentId.ToString(), replay.Candidates[0].Data.InstrumentId);
         Assert.Equal(1, await CountAliasesAsync("ZZT213"));
         Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+
+        var summary = Assert.Single(await SummariesAsync(batch.BatchId));
+        Assert.Equal(1, summary.Candidates);
+        Assert.Empty(summary.Skipped);
     }
 
     [Fact]
@@ -68,6 +72,45 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         Assert.False(bus.TryRead(out _));
         Assert.Equal(0, await CountAliasesAsync("11222333000144"));
         Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+
+        var summary = Assert.Single(await SummariesAsync("batch-fund"));
+        Assert.Equal(0, summary.Candidates);
+        var skipped = Assert.Single(summary.Skipped);
+        Assert.Equal(IngestSkipReasons.ScopeOff, skipped.Reason);
+        Assert.Equal("Fund", skipped.Kind);
+        Assert.True(skipped.Count > 0);
+        Assert.NotEmpty(skipped.Examples);
+    }
+
+    [Fact]
+    public async Task Item_with_every_claim_off_goes_into_the_batch_summary_once()
+    {
+        var profile = new SourceProfile("inoa", canCreateInstruments: true, targets: [new SourceTarget([], [], SourceMode.Off)]);
+        using var host = BuildHost(profile);
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var inbox = host.Services.GetRequiredService<NormalizerInbox>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        var batch = await StoreAsync(storage, dataSource, "inoa", Equity("ZZT230", "900000000230", "vendor-zzt230"), "batch-zzt230");
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+        Assert.False(bus.TryRead(out _));
+
+        var summary = Assert.Single(await SummariesAsync(batch.BatchId));
+        Assert.Equal("inoa", summary.SourceId);
+        Assert.Equal(0, summary.Candidates);
+        Assert.Null(summary.ProfileVersion);
+        var skipped = Assert.Single(summary.Skipped);
+        Assert.Equal(IngestSkipReasons.ScopeOff, skipped.Reason);
+        Assert.Equal("Equity", skipped.Kind);
+        Assert.Equal(1, skipped.Count);
+        Assert.Equal(["TICKER:ZZT230"], skipped.Examples);
+
+        // Um segundo ack do mesmo lote (retentativa) não repete o resumo.
+        await inbox.AcknowledgeAsync(batch, summary, CancellationToken.None);
+        Assert.Single(await SummariesAsync(batch.BatchId));
     }
 
     [Fact]
@@ -178,6 +221,8 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         await connection.OpenAsync();
         await using (var processed = new NpgsqlCommand("DELETE FROM normalizer_processed", connection))
             await processed.ExecuteNonQueryAsync();
+        await using (var summaries = new NpgsqlCommand($"DELETE FROM normalizer_outbox WHERE type = '{EventTypes.IngestBatchNormalized}'", connection))
+            await summaries.ExecuteNonQueryAsync();
         await using var batches = new NpgsqlCommand("DELETE FROM raw_batches", connection);
         await batches.ExecuteNonQueryAsync();
     }
@@ -226,6 +271,26 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         node["id"] = vendorId;
         node["description"] = symbol + " ON";
         return JsonSerializer.SerializeToUtf8Bytes(node);
+    }
+
+    private async Task<IReadOnlyList<IngestBatchNormalized>> SummariesAsync(string batchId)
+    {
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT subject, payload::text FROM normalizer_outbox WHERE type = @type AND correlation_id = @batch_id",
+            connection);
+        command.Parameters.AddWithValue("type", EventTypes.IngestBatchNormalized);
+        command.Parameters.AddWithValue("batch_id", batchId);
+        var summaries = new List<IngestBatchNormalized>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            Assert.Equal("inoa:" + batchId, reader.GetString(0));
+            summaries.Add(JsonSerializer.Deserialize<IngestBatchNormalized>(reader.GetString(1))!);
+        }
+
+        return summaries;
     }
 
     private async Task<long> CountAliasesAsync(string value) =>

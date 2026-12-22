@@ -13,7 +13,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 | 5 | Qualidade e curadoria | T-20 → T-24 |
 | 6 | Retenção | T-25 → T-26 |
 | 7 | Segurança e audiência | T-27 |
-| 8 | Admin.Web | T-28 → T-29 |
+| 8 | Admin.Web | T-28 → T-29b |
 | 9 | Observabilidade | T-30 |
 | 10 | Fechamento | T-31 → T-32 |
 
@@ -494,6 +494,40 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 3. Testes de componente com Vitest.
 
 **Saída:** Critério 7.4 (mudança de modo proposta e aprovada por usuários diferentes) verificado no compose.
+
+---
+
+- [x] T-29a — Diário de eventos e tela Eventos
+
+**Objetivo:** O admin vê na Admin.Web o que aconteceu: mudanças do Registry, lotes normalizados (com o que o escopo barrou), conflitos e decisões, e mudanças de instrumento.
+
+**Entradas:** T-12, T-16, T-21, T-29, `design.md` (decisões 25 e 26), `docs/spec/09-eventos.md`
+
+**Passos:**
+1. Contrato `ingest.batch-normalized` (`IngestBatchNormalized`, `Schemas/ingest.batch-normalized/v1.avsc`, `Topics.Ingest = im.ingest.v1`) no catálogo Avro; tópico e DLQ no `ops/kafka/create-topics.sh`; `09-eventos.md` atualizado.
+2. Normalizer: o `CandidateProcessor` devolve o resumo do lote; o ack grava `normalizer_processed` e a linha da `normalizer_outbox` na mesma transação, só no primeiro ack do lote.
+3. Admin.Api: consumidores dos quatro tópicos gravando em `admin_event_log` (dedupe por `EventId`), limpeza por retenção e `GET /events` (papel `admin`) juntando o diário e a `registry_audit`, com filtros e cursor.
+4. Admin.Web: tela Eventos (menu do admin) com lista, filtros, resumo legível por tipo e o JSON do evento.
+5. Testes: resumo do lote (unidade), ack com outbox (integração), diário e endpoint (integração com Kafka), tela (Vitest).
+
+**Saída:** No compose, aprovar Off para o Inoa e soltar um CDB mostra, na tela Eventos, a aprovação, a ativação (`source.registered`) e o lote com o item barrado por `ScopeOff`.
+
+---
+
+- [x] T-29b — Ajustes da Admin.Web depois do primeiro roteiro
+
+**Objetivo:** Fazer pela tela o que o roteiro pedia pela API e corrigir o que confundiu no teste.
+
+**Entradas:** T-28, T-29, `design.md` (decisão 27)
+
+**Passos:**
+1. Proposta de perfil com vigência opcional ("Passa a valer em"); o histórico de versões sobe para logo depois do perfil vigente.
+2. Seletor de tema claro, escuro ou do sistema no cabeçalho, guardado no `localStorage`.
+3. `dq.conflict-detected` v3 com `InstrumentName` opcional (Master e Normalizer preenchem); Quality grava e devolve; fila e detalhe mostram o nome. Notificações com texto em português.
+4. Aviso de valor implausível ao informar valor numérico, com confirmação explícita.
+5. Testes de componente e de contrato (compatibilidade do v3).
+
+**Saída:** Roteiro de agendamento e cancelamento da versão agendada feito só pela tela; fila mostra o nome do instrumento.
 
 ---
 

@@ -9,6 +9,7 @@ export function issue(overrides: Partial<Issue> = {}): Issue {
     status: 'Open',
     criticality: 'Critical',
     instrumentKind: 'CDB',
+    instrumentName: 'CDB900TESTE1',
     reason: 'divergência',
     claims: [
       { claimId: 'claim-110', sourceId: 'inoa', value: 110 },

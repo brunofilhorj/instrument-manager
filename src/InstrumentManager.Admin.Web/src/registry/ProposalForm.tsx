@@ -15,7 +15,8 @@ interface TargetDraft {
 interface ProposalFormProps {
   profile: SourceProfile;
   busy: boolean;
-  onPropose(content: SourceProfile, reason: string): void;
+  /** `effectiveFrom` em ISO 8601 (UTC), ou `null` para valer na aprovação. */
+  onPropose(content: SourceProfile, reason: string, effectiveFrom: string | null): void;
   onCancel(): void;
 }
 
@@ -23,11 +24,14 @@ interface ProposalFormProps {
 export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFormProps) {
   const [drafts, setDrafts] = useState(() => profile.targets.map(toDraft));
   const [reason, setReason] = useState('');
+  // Valor do `datetime-local`, no fuso do navegador.
+  const [effectiveFrom, setEffectiveFrom] = useState('');
 
   const targets = drafts.map(toTarget);
   // Lista vazia na API vale para todas as classes; desmarcar tudo não pode virar isso sem querer.
   const missingKinds = drafts.some((draft) => !draft.allKinds && draft.kinds.length === 0);
   const unchanged = JSON.stringify(targets) === JSON.stringify(profile.targets.map(toDraft).map(toTarget));
+  const effectiveInPast = effectiveFrom !== '' && new Date(effectiveFrom).getTime() <= Date.now();
 
   const change = (id: number, changes: Partial<TargetDraft>) =>
     setDrafts((current) => current.map((draft) => (draft.id === id ? { ...draft, ...changes } : draft)));
@@ -39,7 +43,7 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onPropose({ ...profile, targets }, reason.trim());
+    onPropose({ ...profile, targets }, reason.trim(), effectiveFrom ? new Date(effectiveFrom).toISOString() : null);
   };
 
   return (
@@ -63,9 +67,20 @@ export function ProposalForm({ profile, busy, onPropose, onCancel }: ProposalFor
         Motivo
         <textarea rows={3} required value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
+      <label className="field field-short">
+        Passa a valer em (opcional)
+        <input
+          type="datetime-local"
+          value={effectiveFrom}
+          min={toLocalInput(new Date())}
+          onChange={(event) => setEffectiveFrom(event.target.value)}
+        />
+        <small>Vazio: vale assim que for aprovada. Com data, fica agendada depois da aprovação.</small>
+      </label>
       {missingKinds && <p className="error">Escolha ao menos uma classe em cada alvo.</p>}
+      {effectiveInPast && <p className="error">Escolha um momento no futuro ou deixe a vigência vazia.</p>}
       <div className="actions">
-        <button type="submit" className="primary" disabled={busy || unchanged || missingKinds || !reason.trim()}>
+        <button type="submit" className="primary" disabled={busy || unchanged || missingKinds || effectiveInPast || !reason.trim()}>
           Enviar para aprovação
         </button>
         <button type="button" onClick={onCancel}>Cancelar</button>
@@ -116,6 +131,12 @@ function TargetFields({ number, draft, onChange, onRemove }: TargetFieldsProps) 
       <button type="button" onClick={onRemove}>Remover alvo {number}</button>
     </fieldset>
   );
+}
+
+/** `yyyy-MM-ddTHH:mm` no fuso do navegador, o formato do `datetime-local`. */
+function toLocalInput(instant: Date): string {
+  const local = new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
 }
 
 const toDraft = (target: SourceTarget, id: number): TargetDraft => ({

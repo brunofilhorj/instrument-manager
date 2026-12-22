@@ -50,7 +50,9 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         await Handler.HandleAsync(
             Conflict("evt-sla", instrumentId, "fixedIncome.indexRate"),
             CancellationToken.None);
-        var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
+        var listed = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0];
+        var issueId = listed.GetProperty("issueId").GetGuid();
+        Assert.Equal("CDB900SLA", listed.GetProperty("instrumentName").GetString());
 
         await Job.RunOnceAsync(CancellationToken.None);
         Assert.Equal(0, (await NotificationsAsync()).GetArrayLength());
@@ -58,7 +60,7 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
 
         _clock.UtcNow = MondayMorning.AddHours(2);
         await Job.RunOnceAsync(CancellationToken.None);
-        Assert.Equal(["Issue " + issueId + " reached the warning SLA stage."], Subjects(await NotificationsAsync()));
+        Assert.Equal(["Conflito em fixedIncome.indexRate de CDB900SLA: prazo de aviso do SLA atingido."], Subjects(await NotificationsAsync()));
         Assert.Equal(0, (await ApproverNotificationsAsync()).GetArrayLength());
         Assert.Equal("Warning", await StageAsync(issueId));
 
@@ -68,11 +70,11 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         await Job.RunOnceAsync(CancellationToken.None);
         Assert.Equal(
             [
-                "Issue " + issueId + " reached the owner SLA stage.",
-                "Issue " + issueId + " reached the warning SLA stage.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo de aviso do SLA atingido.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo do responsável atingido; a issue precisa de dono.",
             ],
             Subjects(await NotificationsAsync()).Order());
-        Assert.Equal(["Issue " + issueId + " reached the owner SLA stage."], Subjects(await ApproverNotificationsAsync()));
+        Assert.Equal(["Conflito em fixedIncome.indexRate de CDB900SLA: prazo do responsável atingido; a issue precisa de dono."], Subjects(await ApproverNotificationsAsync()));
         Assert.Equal("Owner", await StageAsync(issueId));
 
         _clock.UtcNow = MondayMorning.AddDays(1);
@@ -83,15 +85,15 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         var approver = Subjects(await ApproverNotificationsAsync());
         Assert.Equal(
             [
-                "Issue " + issueId + " reached the alert SLA stage.",
-                "Issue " + issueId + " reached the owner SLA stage.",
-                "Issue " + issueId + " reached the warning SLA stage.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo de alerta do SLA atingido.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo de aviso do SLA atingido.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo do responsável atingido; a issue precisa de dono.",
             ],
             curator.Order());
         Assert.Equal(
             [
-                "Issue " + issueId + " reached the alert SLA stage.",
-                "Issue " + issueId + " reached the owner SLA stage.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo de alerta do SLA atingido.",
+                "Conflito em fixedIncome.indexRate de CDB900SLA: prazo do responsável atingido; a issue precisa de dono.",
             ],
             approver.Order());
         Assert.Equal("Alert", await StageAsync(issueId));
@@ -213,7 +215,8 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
                 "Conflito.",
                 DqCategory.Field,
                 Criticality.Critical,
-                "Cdb"));
+                "Cdb",
+                "CDB900SLA"));
 
     private static string NewInstrument() => "inst-" + Guid.CreateVersion7().ToString("n");
 

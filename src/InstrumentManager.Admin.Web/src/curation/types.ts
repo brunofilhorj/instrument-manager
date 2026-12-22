@@ -20,6 +20,8 @@ export interface Issue {
   status: IssueStatus;
   criticality: Criticality | null;
   instrumentKind: string | null;
+  /** Nome do instrumento; ausente em issue aberta antes do `dq.conflict-detected` v3. */
+  instrumentName?: string | null;
   reason: string;
   claims: DisputedClaim[];
   assignee: string | null;

@@ -42,4 +42,6 @@ A ordem da cascata começa pelos identificadores de linha (`B3_SECURITY_ID`, `CE
 
 O perfil do Inoa (`SourceProfile`) vem do Registry pelo `InstrumentManager.Registry.Client` e fica disponível como `[FromKeyedServices("inoa")] IRegistryConfig<SourceProfile>`; o `CandidateProcessor` aplica `ScopeDecider` por classe e caminho, descartando Off e marcando os claims Shadow. A seção é `Normalizer:Registry`, com as mesmas chaves do Master (`BaseAddress`, `LocalCopyDirectory` e os opcionais). Sem `BaseAddress`, vale o perfil do código (Inoa Active nas seis classes da Fase 0). Com `Normalizer:CandidateTransport=Kafka`, as versões novas chegam pelo `im.admin.v1`.
 
+Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
+
 O `Worker` de hoje é o template do Worker Service e ainda não consome `raw.stored`.

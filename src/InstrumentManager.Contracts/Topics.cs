@@ -9,4 +9,5 @@ public static class Topics
     public const string InstrumentState = "im.instrument.state.v1";
     public const string Dq = "im.dq.v1";
     public const string Admin = "im.admin.v1";
+    public const string Ingest = "im.ingest.v1";
 }

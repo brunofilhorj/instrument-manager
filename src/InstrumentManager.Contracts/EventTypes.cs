@@ -14,4 +14,5 @@ public static class EventTypes
     public const string DqShadowDivergenceDetected = "dq.shadow-divergence-detected";
     public const string SourceRegistered = "source.registered";
     public const string PolicyChanged = "policy.changed";
+    public const string IngestBatchNormalized = "ingest.batch-normalized";
 }
