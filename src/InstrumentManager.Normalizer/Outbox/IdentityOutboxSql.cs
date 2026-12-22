@@ -54,6 +54,7 @@ internal static class IdentityOutboxSql
     {
         EventTypes.DqConflictDetected => Topics.Dq,
         EventTypes.IngestBatchNormalized => Topics.Ingest,
+        EventTypes.EnrichmentReceived => Topics.EnrichmentReceived,
         _ => throw new InvalidOperationException($"Tipo '{type}' não sai pela outbox do Normalizer."),
     };
 

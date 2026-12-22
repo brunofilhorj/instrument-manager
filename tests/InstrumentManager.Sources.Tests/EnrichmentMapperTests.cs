@@ -35,6 +35,34 @@ public sealed class EnrichmentMapperTests
         Assert.Equal("10.50", submission.Payload.GetProperty("score").GetRawText());
     }
 
+    [Theory]
+    [InlineData("TICKER", "enbr3 ", "ENBR3")]
+    [InlineData("ISIN", " brenbracnor2", "BRENBRACNOR2")]
+    [InlineData("CVM_CNPJ_SUBCLASS", "11.222.333/0001-81", "11222333000181")]
+    [InlineData("INTERNAL_CODE", " Deb abcd29 ", "Deb abcd29")]
+    [InlineData("ISIN", "BRENBRACNOR3", null)]
+    [InlineData("CVM_CNPJ_SUBCLASS", "11222333000182", null)]
+    public void Identifiers_are_normalized_by_type(string type, string value, string? expected)
+    {
+        var result = Assert.Single(Map(With(
+            "references", JsonNode.Parse($$"""[{"refId":"a","identifiers":[{"type":"{{type}}","value":"{{value}}"}],"required":true}]"""))));
+
+        Assert.Equal(expected, result.Enrichment?.References[0].Identifiers[0].Value);
+        if (expected is null)
+            Assert.Contains($"invalid {type}", result.Reason);
+    }
+
+    [Fact]
+    public void What_is_written_in_the_canonical_format_is_read_back()
+    {
+        var submission = Assert.Single(Map(Item)).Enrichment!;
+
+        var again = Assert.Single(Map(Encoding.UTF8.GetString(EnrichmentFormats.Write(submission)))).Enrichment!;
+
+        Assert.Equal(EnrichmentFormats.Write(submission), EnrichmentFormats.Write(again));
+        Assert.Equal("ENBR3", again.References[0].Identifiers[0].Value);
+    }
+
     [Fact]
     public void A_bad_item_does_not_refuse_the_others_of_the_array()
     {
@@ -66,7 +94,7 @@ public sealed class EnrichmentMapperTests
     [InlineData("references", """[{"refId":"a","identifiers":[{"type":"ISIN","value":"X"}]}]""", "required")]
     [InlineData(
         "references",
-        """[{"refId":"a","identifiers":[{"type":"ISIN","value":"X"}],"required":true},{"refId":"a","identifiers":[{"type":"ISIN","value":"Y"}],"required":true}]""",
+        """[{"refId":"a","identifiers":[{"type":"TICKER","value":"X"}],"required":true},{"refId":"a","identifiers":[{"type":"TICKER","value":"Y"}],"required":true}]""",
         "refId 'a' is repeated")]
     public void Refuses_what_breaks_the_contract(string field, string json, string expected)
     {

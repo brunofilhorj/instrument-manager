@@ -44,7 +44,17 @@ Os perfis de todas as fontes (`SourceProfile`) vêm do Registry pelo `Instrument
 
 `AliasTypes` lista os tipos de identificador que a fonte pode acrescentar a um instrumento que já existe. Sem o campo, só fonte que cria instrumento acrescenta. Um código novo de tipo não permitido é ignorado, sem impedir o vínculo, e conta em `normalizer.aliases.ignored` (`source.id`, `alias.type`).
 
-Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
+Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
+
+## Enriquecimento
+
+Item de enriquecimento não vira candidate. O `EnrichmentProcessor` confere se o tipo está registrado e se o perfil da fonte o libera, acha os instrumentos citados sem criar nenhum e grava `enrichment.received` na `normalizer_outbox`, que sai no `im.enrichment.received.v1`. O conteúdo não é validado aqui.
+
+- Referência obrigatória sem instrumento segura o item, com o motivo `PendingReference` no resumo do lote. A opcional segue sem instrumento.
+- Referência ambígua vai para a quarentena.
+- Fonte em `Off` para o tipo ou para a classe do instrumento descarta o item, sem acrescentar alias.
+
+O que não segue conta em `normalizer.enrichment.discarded` (`source.id`, `enrichment.type`, `reason`).
 
 ## Lote que falha
 

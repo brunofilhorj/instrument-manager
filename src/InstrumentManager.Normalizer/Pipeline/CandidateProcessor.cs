@@ -14,6 +14,7 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// <summary>
 /// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
+/// Item de enriquecimento segue pelo <see cref="EnrichmentProcessor"/>, sem virar candidate.
 /// Item que o mapeador descarta não vira candidate: o motivo fica no log e no resumo do lote (<see cref="NormalizedBatch.Summary"/>).
 /// O mesmo vale para o item com dado que o cadastro não aceita. Falha de infraestrutura ou do lote inteiro sobe,
 /// para o lote ser repetido.
@@ -24,6 +25,7 @@ public sealed class CandidateProcessor(
     IdentityResolver identity,
     IRegistryCollection<SourceProfile> profiles,
     ICandidatePublisher publisher,
+    EnrichmentProcessor enrichment,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
 {
@@ -54,11 +56,13 @@ public sealed class CandidateProcessor(
         var published = new List<EventEnvelope<InstrumentCandidate>>();
         var summary = new BatchSummary();
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        foreach (var result in mappers.Require(raw.Format).Map(raw, today))
+        foreach (var (position, result) in mappers.Require(raw.Format).Map(raw, today).Index())
         {
-            // Fails the batch, which stays in quarantine, instead of confirming it and losing the item.
-            if (result.Enrichment is not null)
-                throw new InvalidOperationException("The Normalizer does not process enrichment items yet.");
+            if (result.Enrichment is { } submission)
+            {
+                await ProcessEnrichmentAsync(batch, position, submission, profile, summary, cancellationToken);
+                continue;
+            }
 
             if (result.ClaimSet is null)
             {
@@ -87,11 +91,34 @@ public sealed class CandidateProcessor(
             }
             catch (Exception exception) when (IsItemError(exception))
             {
-                Reject(batch, result.ClaimSet, exception, summary);
+                Reject(batch, Subject(result.ClaimSet), result.ClaimSet.Kind.ToString(), exception, summary);
             }
         }
 
         return new NormalizedBatch(published, summary.Build(batch, config.Version));
+    }
+
+    private async Task ProcessEnrichmentAsync(
+        StoredBatch batch,
+        int position,
+        EnrichmentSubmission submission,
+        SourceProfile profile,
+        BatchSummary summary,
+        CancellationToken cancellationToken)
+    {
+        var subject = $"{submission.Type}:{submission.ItemKey}";
+        try
+        {
+            var outcome = await enrichment.HandleAsync(batch.BatchId, position, submission, profile, cancellationToken);
+            if (outcome.SkipReason is { } reason)
+                summary.Skipped(reason, null, $"{subject}: {outcome.Detail}");
+            else
+                summary.EnrichmentPublished();
+        }
+        catch (Exception exception) when (IsItemError(exception))
+        {
+            Reject(batch, subject, kind: null, exception, summary);
+        }
     }
 
     /// <summary>Publishes the candidate of one mapped item. Null when the item was skipped, already in the summary.</summary>
@@ -154,12 +181,11 @@ public sealed class CandidateProcessor(
         _ => false,
     };
 
-    private void Reject(StoredBatch batch, InstrumentClaimSet claimSet, Exception exception, BatchSummary summary)
+    private void Reject(StoredBatch batch, string subject, string? kind, Exception exception, BatchSummary summary)
     {
-        var subject = Subject(claimSet);
         var reason = exception is PostgresException postgres ? postgres.MessageText : exception.Message;
         logger.LogWarning(exception, "Batch {BatchId}: item {Subject} rejected.", batch.BatchId, subject);
-        summary.Skipped(IngestSkipReasons.Unmapped, claimSet.Kind.ToString(), $"{subject}: {reason}");
+        summary.Skipped(IngestSkipReasons.Unmapped, kind, $"{subject}: {reason}");
     }
 
     private static string SkipReasonOf(MappingResult result) =>

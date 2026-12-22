@@ -169,6 +169,8 @@ services:
       <<: *otel
       ConnectionStrings__Landing: *database
       Landing__StoragePath: /data/raw
+      Landing__Kafka__BootstrapServers: kafka:29092
+      Landing__Kafka__SchemaRegistryUrl: http://schema-registry:8081
       Landing__Sources__inoa__Directory: /data/inbox/inoa
       Landing__Sources__inoa__Format: inoa.json
       Landing__Sources__nelogica__Directory: /data/inbox/nelogica
@@ -179,6 +181,10 @@ services:
       - ./data/inbox/nelogica:/data/inbox/nelogica
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
         condition: service_healthy
 
   normalizer:

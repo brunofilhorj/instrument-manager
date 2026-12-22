@@ -95,6 +95,7 @@ Decidido na implementação (T-05 da Fase 2.1):
 - **O produtor só depende de `Contracts`.** Por isso a referência leva `EnrichmentIdentifier`, com o tipo pelo nome (`TICKER`, `ISIN`…), e não o `IdentifierRef` de `Sources`.
 - **Formato canônico `enrichment.v1+json`.** Um objeto `EnrichmentSubmission` ou uma lista deles, em *camelCase*. Todos os campos são obrigatórios; `references` pode ser vazia, e `payload` só pode ser `null` em `Close`.
 - **Item inválido recusa só o item**, com motivo: campo ausente, tipo de identificador desconhecido, `refId` repetido, `observedAt` sem fuso ou `sourceId` diferente da fonte do lote.
+- **Identificador normalizado na entrada** (T-07): ISIN e CNPJ com dígito verificador conferido, ticker em maiúsculas. ISIN ou CNPJ inválido recusa o item.
 - **O mapeador não valida o conteúdo.** Isso é do schema registrado para o tipo, na esteira.
 
 ## Enriquecedor calculado e registro

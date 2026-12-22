@@ -34,11 +34,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(time);
 
-        var identifiers = WithIsin(request, source)
-            .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
-                ? identifier with { SourceSystem = source.SourceId }
-                : identifier)
-            .ToList();
+        var identifiers = ScopedTo(source, WithIsin(request, source));
         if (identifiers.Count == 0)
             throw new ArgumentException("A resolução precisa de ao menos um identificador.", nameof(request));
 
@@ -63,7 +59,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             }
 
             if (resolution.IsMatch)
-                return await LinkAsync(source, request, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
+                return await LinkAsync(source, request.Kind, request.Name, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
             {
@@ -86,9 +82,71 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         }
     }
 
+    /// <summary>
+    /// Finds the instrument a reference cites, without knowing its class. It never creates one. Identifiers that
+    /// disagree, or an ISIN with more than one line, go to quarantine.
+    /// </summary>
+    /// <param name="subject">What cites the instrument, for the curator to find it.</param>
+    public async Task<ReferenceMatch> FindReferenceAsync(
+        IReadOnlyList<NormalizedIdentifier> reference,
+        SourceProfile source,
+        string subject,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(source);
+
+        var identifiers = ScopedTo(source, reference);
+        var resolution = AliasCascadeResolver.ResolveReference(identifiers, await LoadAsync(identifiers, cancellationToken));
+        if (resolution.IsConflict)
+        {
+            await _store.QuarantineAsync(
+                source,
+                $"{resolution.Reason} Enriquecimento {subject}.",
+                resolution.InstrumentIds,
+                time.GetUtcNow(),
+                kind: null,
+                identifiers,
+                cancellationToken);
+            return new ReferenceMatch.Quarantined();
+        }
+
+        return resolution.InstrumentId is { } instrumentId
+            ? new ReferenceMatch.Found(instrumentId, await _store.KindOfAsync(instrumentId, cancellationToken))
+            : new ReferenceMatch.NotFound();
+    }
+
+    /// <summary>Adds to the instrument the identifiers of the reference that the source profile allows.</summary>
+    public async Task<ReferenceMatch> LinkReferenceAsync(
+        IReadOnlyList<NormalizedIdentifier> reference,
+        SourceProfile source,
+        ReferenceMatch.Found found,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(found);
+
+        var identifiers = ScopedTo(source, reference);
+        var known = await LoadAsync(identifiers, cancellationToken);
+        return await LinkAsync(source, found.Kind, name: null, identifiers, known, found.InstrumentId, cancellationToken)
+            is IdentityDecision.Resolved
+            ? found
+            : new ReferenceMatch.Quarantined();
+    }
+
+    /// <summary>A vendor id only means something inside the source that gave it.</summary>
+    private static List<NormalizedIdentifier> ScopedTo(SourceProfile source, IEnumerable<NormalizedIdentifier> identifiers) =>
+        identifiers
+            .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
+                ? identifier with { SourceSystem = source.SourceId }
+                : identifier)
+            .ToList();
+
     private async Task<IdentityDecision> LinkAsync(
         SourceProfile source,
-        IdentityRequest request,
+        InstrumentKind kind,
+        string? name,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         IReadOnlyList<AliasCandidate> known,
         Guid instrumentId,
@@ -114,10 +172,10 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 reason,
                 [instrumentId],
                 time.GetUtcNow(),
-                request.Kind,
+                kind,
                 identifiers,
                 cancellationToken,
-                request.Name);
+                name);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
         }
     }

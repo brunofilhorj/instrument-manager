@@ -138,6 +138,15 @@ public class ScopeDeciderTests
     }
 
     [Fact]
+    public void A_type_is_released_when_some_kind_is_not_off()
+    {
+        Assert.True(ScopeDecider.ReleasesEnrichment(
+            Profile(EnrichmentTarget([], SourceMode.Off), EnrichmentTarget([InstrumentKind.FII], SourceMode.Shadow)), "analysis"));
+        Assert.False(ScopeDecider.ReleasesEnrichment(Profile(EnrichmentTarget([], SourceMode.Off)), "analysis"));
+        Assert.False(ScopeDecider.ReleasesEnrichment(Profile(Target([], [], SourceMode.Active)), "analysis"));
+    }
+
+    [Fact]
     public void SourceTarget_cites_paths_or_enrichment_types()
     {
         Assert.Throws<ArgumentException>(() => new SourceTarget([], ["name"], SourceMode.Active, ["analysis"]));

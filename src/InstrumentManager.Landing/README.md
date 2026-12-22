@@ -6,6 +6,8 @@ Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e fo
 
 Cada fonte por arquivo é uma entrada em `Landing:Sources:<sourceId>`, com `Directory` e `Format`. O Landing varre as pastas a cada 2 segundos e não sobe com entrada incompleta ou formato sem mapeador.
 
+Enriquecimento de qualquer fonte chega pelo tópico `im.enrichment.inbound.v1`, ligado com `Landing:Kafka:BootstrapServers` (e `SchemaRegistryUrl`). Cada mensagem vira um lote no formato `enrichment.v1+json`, e o offset só é confirmado com o lote gravado. Se a gravação falhar em todas as tentativas, a mensagem vai para a `.dlq`.
+
 ## Quando usar
 
 Como primeiro durável depois do conector. O adaptador só confirma a mensagem quando `PublishAsync` deste fluxo conclui.

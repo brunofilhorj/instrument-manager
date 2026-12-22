@@ -18,5 +18,11 @@ public static class IngestSkipReasons
     /// <summary>The item went to the identity quarantine.</summary>
     public const string Quarantined = "Quarantined";
 
+    /// <summary>The type of the enrichment item is not registered.</summary>
+    public const string UnregisteredType = "UnregisteredType";
+
+    /// <summary>A required reference of the enrichment item has no instrument yet.</summary>
+    public const string PendingReference = "PendingReference";
+
     public const int MaxExamples = 5;
 }

@@ -24,6 +24,8 @@ Todo instrumento tem um identificador próprio (UUID v7, ordenado no tempo, com 
 7. **Hash sintético só como último recurso.** As entradas são normalizadas (CNPJ com 14 dígitos, decimais com escala fixa, datas sem fuso). Dois CDBs distintos com termos idênticos colidem, e uma correção de termo muda o hash. Por isso ele é alias de baixa confiança, o VENDOR_ID continua sendo a identidade dentro da fonte, e colisão ou mudança vai para a curadoria. O CDB do Inoa já tem código CETIP, então o hash cobre só os casos sem código.
 8. **Conflito vira quarentena.** Dois identificadores que apontam para instrumentos diferentes vão para a fila de curadoria, o mesmo fluxo de Pending e Held. Nada é mesclado nem sobrescrito sozinho. A quarentena emite `dq.conflict-detected` com categoria `Identity` (ver `09-eventos.md`).
 
+9. **Referência de enriquecimento** (Fase 2.1, T-07). O item cita o instrumento só por identificadores, sem a classe. Vale a cascata padrão, sem criar instrumento, e os aliases permitidos pelo perfil são acrescentados. ISIN com mais de uma linha e sem ticker vai para a quarentena. Ticker desconhecido não casa só pelo ISIN: com ENBR3 cadastrada e ENBR3F não, o dado da ENBR3F espera em vez de cair na ENBR3.
+
 ## Pipeline de resolução
 
 1. Extrai todos os identificadores do payload e normaliza por tipo.

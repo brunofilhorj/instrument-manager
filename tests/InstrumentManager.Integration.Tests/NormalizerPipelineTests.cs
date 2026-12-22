@@ -355,31 +355,6 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         Assert.NotNull(candidate.Data.InstrumentId);
     }
 
-    /// <summary>Until the Normalizer handles enrichment, the batch must wait in quarantine instead of being confirmed.</summary>
-    [Fact]
-    public async Task Enrichment_batch_is_kept_in_quarantine()
-    {
-        using var host = BuildHost(maxAttempts: 1);
-        await PrepareAsync(host);
-        const string payload = """
-            {"sourceId":"inoa","type":"analysis","schemaVersion":1,"itemKey":"A-1","operation":"Upsert","references":[],
-             "observedAt":"2026-12-22T10:00:00Z","payload":{"score":1}}
-            """;
-
-        await StoreAsync(
-            host.Services.GetRequiredService<IRawStorage>(),
-            host.Services.GetRequiredService<NpgsqlDataSource>(),
-            "inoa",
-            Encoding.UTF8.GetBytes(payload),
-            "batch-enrichment",
-            EnrichmentFormats.Json);
-
-        Assert.Equal(0, await host.Services.GetRequiredService<NormalizerPump>().DrainAsync(CancellationToken.None));
-        var attempt = await AttemptAsync("batch-enrichment");
-        Assert.Null(attempt!.NextAttemptAt);
-        Assert.Contains("does not process enrichment", attempt.LastError);
-    }
-
     public void Dispose()
     {
         if (Directory.Exists(_storagePath))

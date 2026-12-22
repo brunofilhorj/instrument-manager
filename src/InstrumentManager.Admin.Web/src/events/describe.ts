@@ -109,8 +109,10 @@ function batch(payload: Payload): EventDescription {
     (group): group is { [key: string]: JsonValue } => typeof group === 'object' && group !== null && !Array.isArray(group),
   );
   const skippedCount = skipped.reduce((total, group) => total + number(group.count), 0);
+  const enrichmentItems = number(payload.enrichmentItems);
   const title = [
     `Lote de ${text(payload.sourceId)}: ${plural(number(payload.candidates), 'candidate', 'candidates')}`,
+    ...(enrichmentItems > 0 ? [plural(enrichmentItems, 'item de enriquecimento', 'itens de enriquecimento')] : []),
     ...(skippedCount > 0 ? [plural(skippedCount, 'item não publicado', 'itens não publicados')] : []),
   ].join(', ');
   const details = skipped.map((group) => {

@@ -55,6 +55,18 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         return found;
     }
 
+    public async Task<InstrumentKind> KindOfAsync(Guid instrumentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT kind FROM instrument WHERE instrument_id = @instrument_id",
+            connection);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        return await command.ExecuteScalarAsync(cancellationToken) is string kind
+            ? Enum.Parse<InstrumentKind>(kind)
+            : throw new InvalidOperationException($"Instrument '{instrumentId}' has aliases but does not exist.");
+    }
+
     public async Task<Guid> CreateAsync(
         SourceProfile source,
         IdentityRequest request,

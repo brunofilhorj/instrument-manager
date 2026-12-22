@@ -1,9 +1,11 @@
+using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Intake;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Pipeline;
 using InstrumentManager.Landing.Retention;
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Messaging;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using Npgsql;
@@ -14,6 +16,11 @@ public static class LandingServiceCollectionExtensions
 {
     /// <summary>Seção do Registry no Landing. Sem <c>BaseAddress</c>, valem os padrões do código.</summary>
     public const string RegistrySection = "Landing:Registry";
+
+    /// <summary>Seção do Kafka no Landing. Sem <c>BootstrapServers</c>, o tópico de enriquecimento não é lido.</summary>
+    public const string KafkaSection = "Landing:Kafka";
+
+    public const string EnrichmentConsumerGroup = "im.landing.enrichment";
 
     public static IServiceCollection AddLanding(this IServiceCollection services, IConfiguration configuration)
     {
@@ -39,6 +46,8 @@ public static class LandingServiceCollectionExtensions
         services.AddSingleton<IRawStoredPublisher>(provider => provider.GetRequiredService<RawStoredChannel>());
         var mappers = MapperRegistry.Discover();
         services.AddSingleton(mappers);
+        services.AddSingleton<ICheckpointStore, InMemoryCheckpointStore>();
+        services.AddSingleton<RawReceivedSourceContext>();
         services.AddSingleton<LandingProcessor>();
         services.AddSingleton<LandingPump>();
         services.AddSingleton<CurrentClaimBatches>();
@@ -47,12 +56,13 @@ public static class LandingServiceCollectionExtensions
         services.AddHostedService<LandingWorker>();
         services.AddHostedService<LandingRetentionWorker>();
         AddDirectoryIntake(services, configuration, mappers);
+        AddEnrichmentIntake(services, configuration);
         return services;
     }
 
     /// <summary>
     /// Retenção por fonte vem do Registry. Sem <c>BaseAddress</c>, o padrão do código
-    /// (24 meses com mudança cadastral, 30 dias sem). O Landing não consome Kafka nesta fase.
+    /// (24 meses com mudança cadastral, 30 dias sem). O Landing não consome o <c>im.admin.v1</c> nesta fase.
     /// </summary>
     private static void AddRegistry(IServiceCollection services, IConfiguration configuration)
     {
@@ -78,8 +88,6 @@ public static class LandingServiceCollectionExtensions
         if (sources.Count == 0)
             return;
 
-        services.AddSingleton<ICheckpointStore, InMemoryCheckpointStore>();
-        services.AddSingleton<RawReceivedSourceContext>();
         foreach (var source in sources)
         {
             services.AddSingleton(provider => new FileInstrumentSource(
@@ -90,5 +98,23 @@ public static class LandingServiceCollectionExtensions
         }
 
         services.AddHostedService<DirectoryIntakeWorker>();
+    }
+
+    /// <summary>
+    /// Entrada única de enriquecimento, para qualquer fonte e tipo. O offset só é confirmado com o item gravado.
+    /// </summary>
+    private static void AddEnrichmentIntake(IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(KafkaSection);
+        if (string.IsNullOrWhiteSpace(section["BootstrapServers"]))
+            return;
+
+        services
+            .AddKafkaMessaging(KafkaOptions.From(section))
+            .AddKafkaConsumer<EnrichmentSubmission, EnrichmentIntakeHandler>(new KafkaConsumerOptions
+            {
+                Topic = Topics.EnrichmentInbound,
+                GroupId = EnrichmentConsumerGroup,
+            });
     }
 }

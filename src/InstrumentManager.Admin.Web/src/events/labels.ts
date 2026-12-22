@@ -31,4 +31,6 @@ export const SkipReasonLabels: Record<string, string> = {
   MapperOutOfScope: 'classe que o mapeador não cobre',
   Unmapped: 'falha de mapeamento',
   Quarantined: 'identidade em quarentena',
+  UnregisteredType: 'tipo de enriquecimento não registrado',
+  PendingReference: 'instrumento ainda não cadastrado',
 };

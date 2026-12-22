@@ -1,7 +1,7 @@
 namespace InstrumentManager.Contracts;
 
 /// <summary>
-/// Summary of one raw batch after normalization: how many candidates left and which items did not,
+/// Summary of one raw batch after normalization: how many candidates and enrichment items left and which items did not,
 /// grouped by reason and kind. One event per batch, so a file with thousands of out-of-scope funds
 /// does not flood the topic (design, decision 26).
 /// </summary>
@@ -11,7 +11,8 @@ public sealed record IngestBatchNormalized(
     string Format,
     int Candidates,
     int? ProfileVersion,
-    IReadOnlyList<SkippedItems> Skipped);
+    IReadOnlyList<SkippedItems> Skipped,
+    int EnrichmentItems = 0);
 
 /// <summary>
 /// Items of a batch that did not become a candidate for the same reason and kind.

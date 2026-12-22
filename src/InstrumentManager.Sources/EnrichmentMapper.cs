@@ -10,14 +10,6 @@ namespace InstrumentManager.Sources;
 /// </summary>
 public sealed class EnrichmentMapper : IInstrumentMapper
 {
-    // Case sensitive and strict about missing fields: a wrong name must not become a silent default.
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-    };
-
     public string Format => EnrichmentFormats.Json;
 
     public IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today)
@@ -34,7 +26,7 @@ public sealed class EnrichmentMapper : IInstrumentMapper
     {
         try
         {
-            var submission = item.Deserialize<EnrichmentSubmission>(Options);
+            var submission = item.Deserialize<EnrichmentSubmission>(EnrichmentFormats.Options);
             if (submission is null)
                 return Refused("the item must be a JSON object.");
 
@@ -83,6 +75,8 @@ public sealed class EnrichmentMapper : IInstrumentMapper
                 return $"reference '{reference.RefId}' has an unknown identifier type '{identifier?.Type}'.";
             if (string.IsNullOrWhiteSpace(identifier.Value))
                 return $"reference '{reference.RefId}' has a blank {identifier.Type}.";
+            if (NormalizedValue(identifier) is null)
+                return $"reference '{reference.RefId}' has an invalid {identifier.Type} '{identifier.Value}'.";
         }
 
         return null;
@@ -111,7 +105,7 @@ public sealed class EnrichmentMapper : IInstrumentMapper
                 RefId = reference.RefId.Trim(),
                 Identifiers = reference.Identifiers.Select(identifier => identifier with
                 {
-                    Value = identifier.Value.Trim(),
+                    Value = NormalizedValue(identifier)!,
                     Venue = string.IsNullOrWhiteSpace(identifier.Venue) ? null : identifier.Venue.Trim(),
                 }).ToArray(),
             }).ToArray(),
@@ -119,6 +113,15 @@ public sealed class EnrichmentMapper : IInstrumentMapper
             // The document that owns the element is disposed when the mapping ends.
             Payload = submission.Payload.Clone(),
         };
+
+    /// <summary>The value as the aliases store it. Null when it cannot be of that type.</summary>
+    private static string? NormalizedValue(EnrichmentIdentifier identifier) => identifier.Type switch
+    {
+        nameof(IdentifierType.ISIN) => PayloadValues.Isin(identifier.Value),
+        nameof(IdentifierType.CVM_CNPJ_SUBCLASS) => PayloadValues.Cnpj(identifier.Value),
+        nameof(IdentifierType.TICKER) => identifier.Value.Trim().ToUpperInvariant(),
+        _ => identifier.Value.Trim(),
+    };
 
     private static MappingResult Refused(string problem) =>
         MappingResult.Discarded(MappingDiscard.Unmapped, $"Invalid enrichment item: {problem}");

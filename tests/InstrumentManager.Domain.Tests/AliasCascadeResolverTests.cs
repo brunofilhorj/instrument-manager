@@ -274,6 +274,29 @@ public class AliasCascadeResolverTests
         Assert.Equal(Fractional, result.InstrumentId);
     }
 
+    [Fact]
+    public void Reference_without_a_kind_matches_by_ticker_or_by_ticker_and_shared_isin()
+    {
+        Assert.Equal(Fractional, AliasCascadeResolver.ResolveReference([Id(IdentifierType.TICKER, "ENBR3F")], EnbrBook()).InstrumentId);
+        Assert.Equal(Fractional, AliasCascadeResolver.ResolveReference(
+            [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3F")], EnbrBook()).InstrumentId);
+        Assert.True(AliasCascadeResolver.ResolveReference([Id(IdentifierType.TICKER, "ZZZZ3")], EnbrBook()).IsNone);
+    }
+
+    [Fact]
+    public void Reference_with_only_a_shared_isin_is_a_conflict() =>
+        Assert.True(AliasCascadeResolver.ResolveReference([Id(IdentifierType.ISIN, Isin)], EnbrBook()).IsConflict);
+
+    [Fact]
+    public void Reference_to_a_line_not_registered_yet_does_not_fall_on_its_sibling()
+    {
+        var onlyStandard = EnbrBook().Where(alias => alias.InstrumentId == Standard).ToArray();
+
+        Assert.Equal(Standard, AliasCascadeResolver.ResolveReference([Id(IdentifierType.ISIN, Isin)], onlyStandard).InstrumentId);
+        Assert.True(AliasCascadeResolver.ResolveReference(
+            [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3F")], onlyStandard).IsNone);
+    }
+
     private static IReadOnlyList<AliasCandidate> EnbrBook() =>
     [
         Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", segment: "standard"),

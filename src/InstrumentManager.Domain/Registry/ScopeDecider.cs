@@ -30,6 +30,14 @@ public static class ScopeDecider
             .Target.Mode;
     }
 
+    /// <summary>Se algum alvo libera o tipo para ao menos uma classe. Não depende de saber os instrumentos do item.</summary>
+    public static bool ReleasesEnrichment(SourceProfile profile, string type)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(type);
+        return profile.Targets.Any(target => target.Mode is not SourceMode.Off && target.CoversEnrichment(type));
+    }
+
     /// <summary>
     /// Modo de um enriquecimento. Com instrumentos de várias classes vale o modo mais restritivo entre elas; sem
     /// instrumento, só servem os alvos de todas as classes.

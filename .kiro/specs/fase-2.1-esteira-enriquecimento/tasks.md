@@ -122,7 +122,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Entrada e identidade
 
-- [ ] T-07 — Enriquecimento no Landing e no Normalizer
+- [x] T-07 — Enriquecimento no Landing e no Normalizer
 
 **Objetivo:** Item de enriquecimento chega ao tópico interno sem fingir ser cadastro.
 
