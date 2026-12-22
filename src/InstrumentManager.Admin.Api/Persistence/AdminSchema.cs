@@ -12,6 +12,7 @@ public static class AdminSchema
     [
         (AdminMigrationV001.Version, AdminMigrationV001.Name, AdminMigrationV001.Up),
         (AdminMigrationV002.Version, AdminMigrationV002.Name, AdminMigrationV002.Up),
+        (AdminMigrationV003.Version, AdminMigrationV003.Name, AdminMigrationV003.Up),
     ];
 
     public static async Task ApplyAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default)

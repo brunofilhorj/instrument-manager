@@ -46,7 +46,10 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
       </PageHeader>
       {command.error && <p role="alert" className="error">{command.error.message}</p>}
       {command.data && (
-        <p role="status" className="success">Versão {command.data.version} enviada para aprovação. Outra pessoa precisa aprovar.</p>
+        <p role="status" className="success">
+          Versão {command.data.version} enviada para aprovação. Outra pessoa precisa aprovar
+          {command.data.effectiveFrom ? `; depois disso, passa a valer em ${formatDateTime(command.data.effectiveFrom)}.` : '.'}
+        </p>
       )}
       <div className="card bar-green stack">
         <h2>{active ? `Perfil vigente (versão ${active.version})` : 'Nenhuma versão vigente'}</h2>
@@ -68,19 +71,19 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
           key={active.versionId}
           profile={profile}
           busy={command.isPending}
-          onPropose={(content, reason) =>
-            command.mutate({ type: 'propose', content, reason }, { onSuccess: () => setProposing(false) })
+          onPropose={(content, reason, effectiveFrom) =>
+            command.mutate({ type: 'propose', content, reason, effectiveFrom }, { onSuccess: () => setProposing(false) })
           }
           onCancel={() => setProposing(false)}
         />
       )}
-      {hasAnyRole(session, ShadowRoles) && <ShadowReportView sourceId={sourceId} />}
       <VersionHistory
         versions={versions}
         canSubmit={canPropose}
         busy={command.isPending}
         onSubmit={(versionId) => command.mutate({ type: 'submit', versionId })}
       />
+      {hasAnyRole(session, ShadowRoles) && <ShadowReportView sourceId={sourceId} />}
     </section>
   );
 }

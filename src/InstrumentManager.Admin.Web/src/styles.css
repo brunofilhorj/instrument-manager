@@ -24,8 +24,9 @@
   background: var(--page);
 }
 
+/* Tema: segue o sistema, a menos que o seletor do cabeçalho grave claro ou escuro (data-theme no <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --page: #0f171d;
     --panel: #17222b;
@@ -41,6 +42,23 @@
     --chip: #3b2f1d;
     --chip-ink: #f1e2c6;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0f171d;
+  --panel: #17222b;
+  --card: #1b2833;
+  --ink: #e6edf3;
+  --muted: #9aa9b6;
+  --navy: #86a6df;
+  --dark: #2b4778;
+  --orange: #e3a257;
+  --green: #6ec08e;
+  --gray: #7f8c99;
+  --danger: #f0938b;
+  --chip: #3b2f1d;
+  --chip-ink: #f1e2c6;
 }
 
 * { box-sizing: border-box; }
@@ -89,6 +107,8 @@ button.danger { background: var(--danger-fill); border-color: var(--danger-fill)
 .app-header button { background: transparent; border-color: rgb(255 255 255 / 40%); }
 .app-header button:hover:not(:disabled) { border-color: var(--on-dark); }
 .user { color: var(--on-dark-muted); }
+.app-header select { background: transparent; color: var(--on-dark); border-color: rgb(255 255 255 / 40%); }
+.app-header select option { color: var(--ink); background: var(--card); }
 
 /* Página */
 .content { max-width: 1400px; margin: 0 auto; padding: 1.6rem 2rem 4rem; }
@@ -133,7 +153,7 @@ button.danger { background: var(--danger-fill); border-color: var(--danger-fill)
 .login-users button { padding: 0.8rem; border: 2px solid var(--navy); border-radius: 10px; }
 
 /* Filtros e formulários */
-.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: 1rem; }
 .filters label, .field { display: grid; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
 .filters select, .field select, .field input, .field textarea { color: var(--ink); font-size: 0.95rem; }
 .field-short { justify-self: start; min-width: 14rem; }
@@ -255,3 +275,19 @@ details summary { cursor: pointer; padding: 0.6rem 0; overflow-wrap: anywhere; }
   .split, .comparison { grid-template-columns: minmax(0, 1fr); }
   .arrow { transform: rotate(90deg); justify-self: center; }
 }
+
+/* Eventos */
+.filters .grow { grid-column: span 2; }
+.filters input { color: var(--ink); font-size: 0.95rem; }
+.filters select, .filters input { width: 100%; min-width: 0; }
+.filters > button { align-self: end; justify-self: start; }
+.events { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.event { display: grid; gap: 0.45rem; border-left: 6px solid var(--navy); }
+.event.attention { border-left-color: var(--orange); }
+.event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; font-size: 0.85rem; color: var(--muted); }
+.event-meta .mono, .event-meta a { overflow-wrap: anywhere; }
+.event-title { margin: 0; font-weight: 600; }
+.event-details { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; overflow-wrap: anywhere; }
+button.link { border: 0; padding: 0; background: none; color: var(--navy); text-decoration: underline; font-size: inherit; overflow-wrap: anywhere; text-align: left; }
+@media (max-width: 40rem) { .filters .grow { grid-column: auto; } }
+.facts dd strong { display: block; color: var(--ink); }

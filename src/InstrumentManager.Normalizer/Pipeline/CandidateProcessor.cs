@@ -17,7 +17,7 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// <summary>
 /// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
-/// Item que o mapeador descarta não vira candidate, mas o motivo fica no log do lote.
+/// Item que o mapeador descarta não vira candidate: o motivo fica no log e no resumo do lote (<see cref="NormalizedBatch.Summary"/>).
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
@@ -34,7 +34,7 @@ public sealed class CandidateProcessor(
     private static readonly Counter<long> ScopeClaimsDiscarded =
         Meter.CreateCounter<long>("normalizer.scope.claims.discarded");
 
-    public async Task<IReadOnlyList<EventEnvelope<InstrumentCandidate>>> HandleAsync(
+    public async Task<NormalizedBatch> HandleAsync(
         StoredBatch batch,
         CancellationToken cancellationToken)
     {
@@ -51,11 +51,13 @@ public sealed class CandidateProcessor(
             new Dictionary<string, string>());
 
         var published = new List<EventEnvelope<InstrumentCandidate>>();
+        var summary = new BatchSummary();
         foreach (var result in MapResults(raw))
         {
             if (result.ClaimSet is null)
             {
                 LogSkipped(batch, result);
+                summary.Skipped(SkipReasonOf(result), null, result.Reason ?? "");
                 if (result.Quarantined)
                 {
                     var reason = result.Reason
@@ -76,21 +78,31 @@ public sealed class CandidateProcessor(
                     "Batch {BatchId}: item ignored as out of scope by source profile. Kind {Kind}; all claims resolved to Off.",
                     batch.BatchId,
                     result.ClaimSet.Kind);
+                summary.Skipped(IngestSkipReasons.ScopeOff, result.ClaimSet.Kind.ToString(), Subject(result.ClaimSet));
                 continue;
             }
 
             var source = SourceOf(batch.SourceId, profile);
             var decision = await identity.ResolveAsync(ToRequest(result.ClaimSet), source, cancellationToken);
             if (decision is IdentityDecision.Quarantined)
+            {
+                summary.Skipped(IngestSkipReasons.Quarantined, result.ClaimSet.Kind.ToString(), Subject(result.ClaimSet));
                 continue;
+            }
 
             var candidate = ToEnvelope(batch, result.ClaimSet, source, claims, decision);
             await publisher.PublishAsync(candidate, cancellationToken);
             published.Add(candidate);
+            summary.Published();
         }
 
-        return published;
+        return new NormalizedBatch(published, summary.Build(batch, ConfigFor(batch.SourceId)?.Version));
     }
+
+    private static string SkipReasonOf(MappingResult result) =>
+        result.Quarantined ? IngestSkipReasons.Quarantined
+        : result.OutOfScope ? IngestSkipReasons.MapperOutOfScope
+        : IngestSkipReasons.Unmapped;
 
     private void LogSkipped(StoredBatch batch, MappingResult result)
     {
@@ -109,11 +121,15 @@ public sealed class CandidateProcessor(
         _ => throw new InvalidOperationException($"Format {raw.Format} has no mapper."),
     };
 
-    private SourceProfile ProfileFor(string sourceId) => sourceId.ToLowerInvariant() switch
+    private SourceProfile ProfileFor(string sourceId) =>
+        ConfigFor(sourceId)?.Current
+        ?? throw new InvalidOperationException($"No source profile is registered for '{sourceId}'.");
+
+    private IRegistryConfig<SourceProfile>? ConfigFor(string sourceId) => sourceId.ToLowerInvariant() switch
     {
-        KnownSources.Inoa => inoaProfile.Current,
-        KnownSources.Nelogica => nelogicaProfile.Current,
-        _ => throw new InvalidOperationException($"No source profile is registered for '{sourceId}'."),
+        KnownSources.Inoa => inoaProfile,
+        KnownSources.Nelogica => nelogicaProfile,
+        _ => null,
     };
 
     private async Task<byte[]> ReadAsync(StoredBatch batch, CancellationToken cancellationToken)

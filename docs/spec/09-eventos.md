@@ -16,8 +16,9 @@
 | --- | --- | --- | --- | --- |
 | `raw.received` | Connectors | im.raw.received.v1; SourceId:BatchId | Landing | Envelope bruto, formato, hash |
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
+| `ingest.batch-normalized` | Normalizer | im.ingest.v1; SourceId:BatchId | Admin.Api (diário de eventos) | Fonte, lote, formato, candidates gerados, versão do perfil e itens não publicados agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`) e classe, com quantidade e até cinco exemplos |
 | `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`; ausente = `Field`), `Criticality`, `InstrumentKind` |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`; ausente = `Field`), `Criticality`, `InstrumentKind`, `InstrumentName` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
 | `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId` |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Pricing, Enrichers, RelatedProducts, Query | Registro inicial completo |
@@ -39,7 +40,7 @@
 
 ### Campos de `dq.conflict-detected` e `dq.resolved`
 
-Os dois eventos ganharam campos opcionais no schema `v2` (união com `null` e default `null`). Quem já gravou a `v1` continua legível.
+Os dois eventos ganharam campos opcionais no schema `v2` (união com `null` e default `null`). Quem já gravou a `v1` continua legível. O `dq.conflict-detected` `v3` acrescenta `InstrumentName`, opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
 
 O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
 
@@ -47,7 +48,11 @@ Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims
 
 `Value` em `dq.resolved` é o JSON informado pelo curador quando não escolhe um claim; nesse caso `WinningClaimId` vai vazio. `ValidTo` é a data de calendário em que o override expira. `TargetInstrumentId` é o instrumento escolhido numa decisão de identidade.
 
-A quarentena grava o evento na `normalizer_outbox`, na mesma transação da linha de quarentena. Os hosts compartilham o banco, mas não a tabela `outbox` do Master: a migração dele cria essa tabela sem `IF NOT EXISTS`. O Normalizer drena a própria outbox para o `im.dq.v1`. Sem Kafka (candidate fora do Kafka), o dreno vai para o log.
+A quarentena grava o evento na `normalizer_outbox`, na mesma transação da linha de quarentena. Os hosts compartilham o banco, mas não a tabela `outbox` do Master: a migração dele cria essa tabela sem `IF NOT EXISTS`. O Normalizer drena a própria outbox para o tópico de cada tipo (`im.dq.v1` ou `im.ingest.v1`). Sem Kafka (candidate fora do Kafka), o dreno vai para o log.
+
+### Resumo do lote (`ingest.batch-normalized`)
+
+Um evento por lote, gravado na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e só no primeiro processamento: lote que volta pela retentativa não repete o resumo. O `Subject` é `SourceId:BatchId`. `Reason` é texto, não enum Avro, para que um motivo novo não quebre quem lê o schema antigo. Os exemplos são o identificador preferencial do item (`TICKER:…`, `CETIP_CODE:…`) quando o mapeamento chegou a ele, ou o motivo do mapeador quando não chegou. `ProfileVersion` é a versão do perfil da fonte em uso e fica ausente quando o host usa o padrão do código. O Admin.Api grava o evento no diário que alimenta a tela Eventos (decisão 25 do design da Fase 1).
 
 ## Contratos em C#
 

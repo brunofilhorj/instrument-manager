@@ -131,6 +131,7 @@ public static class AuthServiceCollectionExtensions
         auth.AddPolicy(AuthPolicies.Curate, policy => InternalRole(policy, AuthRoles.Curator));
         auth.AddPolicy(AuthPolicies.ProposeRegistry, policy => InternalRole(policy, AuthRoles.Admin));
         auth.AddPolicy(AuthPolicies.ApproveRegistry, policy => InternalRole(policy, AuthRoles.Approver));
+        auth.AddPolicy(AuthPolicies.ReadEvents, policy => InternalRole(policy, AuthRoles.Admin));
         auth.AddPolicy(AuthPolicies.ReadRegistry, policy => InternalRole(policy, AuthRoles.Reader, AuthRoles.Admin, AuthRoles.Approver));
         auth.AddPolicy(AuthPolicies.ReadShadow, policy => InternalRole(policy, AuthRoles.Curator, AuthRoles.Admin, AuthRoles.Approver));
     }

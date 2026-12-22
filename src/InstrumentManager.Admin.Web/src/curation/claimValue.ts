@@ -62,5 +62,25 @@ function parseJson(text: string): ParsedValue {
   }
 }
 
+/** Faixa dos claims numéricos em disputa, quando o valor informado fica longe dela. */
+export interface DisputedRange {
+  min: number;
+  max: number;
+}
+
+/**
+ * Aviso de digitação, não regra de domínio (decisão 27): com todos os claims numéricos e positivos, o valor abaixo
+ * da metade do menor ou acima do dobro do maior pede confirmação. Ex.: 1000,5 contra 110 e 112.
+ */
+export function implausibleRange(claims: readonly DisputedClaim[], value: JsonValue): DisputedRange | null {
+  const numbers = claims.map((claim) => claim.value);
+  if (typeof value !== 'number' || numbers.length === 0 || !numbers.every((item) => typeof item === 'number' && item > 0))
+    return null;
+
+  const min = Math.min(...(numbers as number[]));
+  const max = Math.max(...(numbers as number[]));
+  return value < min / 2 || value > max * 2 ? { min, max } : null;
+}
+
 export const formatValue = (value: JsonValue): string =>
   typeof value === 'string' ? value : JSON.stringify(value);

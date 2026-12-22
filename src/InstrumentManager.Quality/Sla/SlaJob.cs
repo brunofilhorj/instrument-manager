@@ -114,8 +114,8 @@ public sealed class SlaJob(
         }
 
         var reason = lastBatchAt is { } recorded
-            ? $"Source '{profile.SourceId}' last batch at {recorded:O} is past the freshness SLA of {profile.FreshnessSla}."
-            : $"Source '{profile.SourceId}' has no Landing batch within the freshness SLA of {profile.FreshnessSla}.";
+            ? $"O último lote da fonte '{profile.SourceId}' chegou em {recorded:O} e passou do SLA de frescor de {profile.FreshnessSla}."
+            : $"A fonte '{profile.SourceId}' não tem lote no Landing dentro do SLA de frescor de {profile.FreshnessSla}.";
         var issue = new Issue(
             Guid.CreateVersion7(),
             profile.SourceId,

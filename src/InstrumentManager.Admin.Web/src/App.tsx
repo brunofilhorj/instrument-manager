@@ -11,12 +11,13 @@ import { LoginPage } from './auth/LoginPage';
 import { CallbackPath } from './auth/oidcGateway';
 import { hasAnyRole } from './auth/session';
 import { IssueDetailPage } from './curation/IssueDetailPage';
+import { EventsPage } from './events/EventsPage';
 import { IssueQueuePage } from './curation/IssueQueuePage';
 import { AppLayout } from './layout/AppLayout';
 import { ApprovalsPage } from './registry/ApprovalsPage';
 import { SourceListPage } from './registry/SourceListPage';
 import { SourceProfilePage } from './registry/SourceProfilePage';
-import { Approvals, Curation, Sections, Sources } from './sections';
+import { Approvals, Curation, Events, Sections, Sources } from './sections';
 
 export function App({ gateway }: { gateway: AuthGateway }) {
   const [queries] = useState(createQueryClient);
@@ -39,6 +40,7 @@ export function App({ gateway }: { gateway: AuthGateway }) {
                   <Route path=":sourceId" element={<SourceProfilePage />} />
                 </Route>
                 <Route path={Approvals.path} element={<RequireRole roles={Approvals.roles}><ApprovalsPage /></RequireRole>} />
+                <Route path={Events.path} element={<RequireRole roles={Events.roles}><EventsPage /></RequireRole>} />
                 <Route path="*" element={<p>Página não encontrada.</p>} />
               </Route>
             </Route>

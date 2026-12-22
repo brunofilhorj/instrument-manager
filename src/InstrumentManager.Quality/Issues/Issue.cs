@@ -26,7 +26,8 @@ public sealed record Issue(
     JsonElement? DecisionValue,
     DateOnly? ValidTo,
     string? TargetInstrumentId,
-    EscalationStage? SlaStage);
+    EscalationStage? SlaStage,
+    string? InstrumentName = null);
 
 /// <summary>Quem fez o quê na issue, na ordem em que aconteceu.</summary>
 public sealed record IssueEvent(

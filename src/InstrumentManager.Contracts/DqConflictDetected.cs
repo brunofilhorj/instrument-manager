@@ -18,7 +18,8 @@ public sealed record DqConflictDetected
         string reason,
         DqCategory? category = null,
         Criticality? criticality = null,
-        string? instrumentKind = null)
+        string? instrumentKind = null,
+        string? instrumentName = null)
     {
         InstrumentId = instrumentId;
         Path = path;
@@ -27,6 +28,7 @@ public sealed record DqConflictDetected
         Category = category ?? DqCategory.Field;
         Criticality = criticality;
         InstrumentKind = instrumentKind;
+        InstrumentName = instrumentName;
     }
 
     public string InstrumentId { get; init; }
@@ -42,6 +44,9 @@ public sealed record DqConflictDetected
     public Criticality? Criticality { get; init; }
 
     public string? InstrumentKind { get; init; }
+
+    /// <summary>Instrument name for the curation queue. Missing in older events.</summary>
+    public string? InstrumentName { get; init; }
 }
 
 public sealed record DisputedClaim(

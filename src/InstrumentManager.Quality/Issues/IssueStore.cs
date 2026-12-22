@@ -171,7 +171,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             DecisionValue: null,
             ValidTo: null,
             TargetInstrumentId: null,
-            SlaStage: null);
+            SlaStage: null,
+            incoming.InstrumentName);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -190,6 +191,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             Category = incoming.Category,
             Criticality = incoming.Criticality,
             InstrumentKind = incoming.InstrumentKind,
+            // Evento antigo, sem o nome, não apaga o que já se sabe.
+            InstrumentName = incoming.InstrumentName ?? open.InstrumentName,
             Reason = incoming.Reason,
             Claims = incoming.Claims,
             UpdatedAt = now,
@@ -244,7 +247,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             BlankToNull(conflict.InstrumentKind),
             reason,
             conflict.Claims ?? [],
-            BlankToNull(envelope.CorrelationId));
+            BlankToNull(envelope.CorrelationId),
+            BlankToNull(conflict.InstrumentName));
     }
 
     private static string Required(string? value, string name)
@@ -268,7 +272,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         string? InstrumentKind,
         string Reason,
         IReadOnlyList<DisputedClaim> Claims,
-        string? CorrelationId);
+        string? CorrelationId,
+        string? InstrumentName);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {

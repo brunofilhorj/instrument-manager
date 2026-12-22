@@ -26,5 +26,6 @@ create_topic_with_dlq im.instrument.events.v1 "retention.ms=$retention_14_days"
 create_topic_with_dlq im.instrument.state.v1 "cleanup.policy=compact"
 create_topic_with_dlq im.dq.v1 "retention.ms=$retention_30_days"
 create_topic_with_dlq im.admin.v1 "cleanup.policy=compact"
+create_topic_with_dlq im.ingest.v1 "retention.ms=$retention_14_days"
 
 "$topics_cli" --bootstrap-server "$bootstrap" --list

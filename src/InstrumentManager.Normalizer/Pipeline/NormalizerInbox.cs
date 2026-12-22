@@ -1,4 +1,8 @@
+using System.Text.Json;
+using InstrumentManager.Contracts;
+using InstrumentManager.Contracts.Avro;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
@@ -37,21 +41,58 @@ public sealed class NormalizerInbox(NpgsqlDataSource dataSource, TimeProvider ti
         return pending;
     }
 
-    public async Task AcknowledgeAsync(string batchId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Marks the batch as normalized and, in the same transaction, queues its summary in the
+    /// <c>normalizer_outbox</c>. Only the first ack queues it: a batch acked twice keeps one summary.
+    /// </summary>
+    public async Task AcknowledgeAsync(StoredBatch batch, IngestBatchNormalized summary, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(batchId))
-            throw new ArgumentException("BatchId vazio.", nameof(batchId));
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentNullException.ThrowIfNull(summary);
+        if (string.IsNullOrWhiteSpace(batch.BatchId))
+            throw new ArgumentException("BatchId vazio.", nameof(batch));
 
+        var now = time.GetUtcNow();
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var processed = new NpgsqlCommand(
             """
             INSERT INTO normalizer_processed (batch_id, processed_at)
             VALUES (@batch_id, @processed_at)
             ON CONFLICT (batch_id) DO NOTHING
             """,
-            connection);
-        command.Parameters.AddWithValue("batch_id", batchId.Trim());
-        command.Parameters.AddWithValue("processed_at", time.GetUtcNow());
-        await command.ExecuteNonQueryAsync(cancellationToken);
+            connection,
+            transaction))
+        {
+            processed.Parameters.AddWithValue("batch_id", batch.BatchId.Trim());
+            processed.Parameters.AddWithValue("processed_at", now);
+            if (await processed.ExecuteNonQueryAsync(cancellationToken) == 0)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
+        }
+
+        await using (var outbox = new NpgsqlCommand(
+            """
+            INSERT INTO normalizer_outbox (
+                event_id, type, schema_version, subject, occurred_at, correlation_id, payload)
+            VALUES (
+                @event_id, @type, @schema_version, @subject, @occurred_at, @correlation_id, @payload)
+            """,
+            connection,
+            transaction))
+        {
+            outbox.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
+            outbox.Parameters.AddWithValue("type", EventTypes.IngestBatchNormalized);
+            outbox.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(EventTypes.IngestBatchNormalized).Version);
+            outbox.Parameters.AddWithValue("subject", $"{batch.SourceId}:{batch.BatchId}");
+            outbox.Parameters.AddWithValue("occurred_at", now);
+            outbox.Parameters.AddWithValue("correlation_id", batch.BatchId);
+            outbox.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(summary) });
+            await outbox.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 }

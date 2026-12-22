@@ -16,6 +16,7 @@ app.UseHttpsRedirection();
 app.UseInstrumentManagerAuth();
 app.MapInstrumentManagerAuth();
 app.MapRegistryEndpoints();
+app.MapEventEndpoints();
 
 app.Run();
 

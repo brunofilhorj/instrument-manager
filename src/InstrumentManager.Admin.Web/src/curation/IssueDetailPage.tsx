@@ -100,6 +100,7 @@ function Summary({ issue }: { issue: Issue }) {
         <Fact label="Responsável">{issue.assignee ?? '—'}</Fact>
         <Fact label="Aberta em">{formatDateTime(issue.openedAt)}</Fact>
         <Fact label={issue.category === 'SourceFreshness' ? 'Fonte' : 'Instrumento'}>
+          {issue.instrumentName && <strong>{issue.instrumentName}</strong>}
           <span className="mono">{issue.instrumentId}</span>
         </Fact>
       </dl>

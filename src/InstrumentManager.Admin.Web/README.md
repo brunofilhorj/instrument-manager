@@ -11,6 +11,7 @@ Para resolver conflitos de campo e de identidade, ver os avisos do SLA e mudar o
 | Curadoria | `curator` |
 | Fontes | `reader`, `admin` e `approver` leem; só `admin` propõe. O relatório Shadow não aparece para `reader`. |
 | Aprovações | `approver` revisa; `admin` acompanha. Quem propôs não revisa. |
+| Eventos | `admin`. Diário da Admin.Api (`GET /events`): trilha do Registry, lotes normalizados com o que o escopo barrou, conflitos, decisões e mudanças de instrumento. |
 
 ## Quando não usar
 
@@ -34,14 +35,16 @@ O `npm run build` inclui o typecheck.
 - `src/sections.ts`: itens do menu e papéis de cada área. Área nova entra aqui e em `App.tsx`, com `RequireRole`.
 - `src/auth`: sessão, papéis e os dois provedores (`localGateway`, `oidcGateway`). `useSession().subject` é o nome que as APIs gravam como autor, revisor ou responsável.
 - `src/api`: `useApi()` devolve um cliente por API (`quality`, `admin`), já com o Bearer. Falha vira `ApiError`, com o `code` do `ProblemDetails`; `401` volta ao login.
-- `src/curation`, `src/registry` e `src/notifications`: as telas.
+- `src/curation`, `src/registry`, `src/events` e `src/notifications`: as telas. Em `src/events/describe.ts` fica o resumo em português de cada tipo de evento; tipo novo sem resumo aparece só com o nome.
 - `src/test`: `renderApp` monta a aplicação com um papel, e `stubApi` responde por rota.
+
+Ao informar um valor numérico, a tela pede confirmação quando ele fica abaixo da metade do menor ou acima do dobro do maior claim em disputa. É só um aviso de digitação, não uma regra.
 
 Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de SLA é filtrada na tela, sobre a resposta.
 
-Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita só alvos e modo, e cada versão substitui o perfil inteiro.
+Nas aprovações entram todos os tipos do Registry, inclusive o que foi proposto pela API. O perfil de fonte aparece em tabela, ao lado do vigente; os outros tipos, e o perfil gravado em outra grafia, aparecem em JSON. A proposta edita alvos, modo e a vigência opcional ("Passa a valer em"), e cada versão substitui o perfil inteiro.
 
-O visual segue o [diagrama de fluxo de dados](../../docs/diagrams/fluxo-de-dados.html): mesma paleta, painéis e caixas, com tema claro e escuro conforme o sistema. As cores ficam em variáveis no início de `src/styles.css`. As fontes IBM Plex vão na imagem, porque a CSP só aceita recursos da própria origem.
+O visual segue o [diagrama de fluxo de dados](../../docs/diagrams/fluxo-de-dados.html): mesma paleta, painéis e caixas, com tema claro e escuro. O seletor do cabeçalho grava a escolha no `localStorage` (`im.theme`); sem escolha, vale o tema do sistema. As cores ficam em variáveis no início de `src/styles.css`. As fontes IBM Plex vão na imagem, porque a CSP só aceita recursos da própria origem.
 
 A cobertura do relatório Shadow vem do Quality, que só conhece os caminhos com evento de divergência. Os campos que a fonte não trouxe estão na métrica `master.shadow.coverage`.
 

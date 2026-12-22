@@ -55,7 +55,7 @@ const listVersions = (admin: HttpClient, kind: RegistryItemKind, key: string) =>
   admin.get<RegistryVersion[]>(`/registry/items/${kind}/${encodeURIComponent(key)}/versions`);
 
 export type RegistryCommand =
-  | { type: 'propose'; content: SourceProfile; reason: string }
+  | { type: 'propose'; content: SourceProfile; reason: string; effectiveFrom: string | null }
   | { type: 'submit'; versionId: string }
   | { type: 'approve' | 'reject'; versionId: string; reason: string };
 
@@ -68,9 +68,9 @@ export function useRegistryCommand() {
     mutationFn: async (command: RegistryCommand) => {
       switch (command.type) {
         case 'propose': {
-          const { content, reason } = command;
+          const { content, reason, effectiveFrom } = command;
           const url = `/registry/items/SourceProfile/${encodeURIComponent(content.sourceId)}/versions`;
-          const draft = await admin.post<RegistryVersion>(url, { content, reason });
+          const draft = await admin.post<RegistryVersion>(url, { content, reason, effectiveFrom });
           return submit(draft.versionId).catch((error: Error) => {
             throw new Error(`A versão ${draft.version} ficou em rascunho, porque o envio falhou: ${error.message}`);
           });

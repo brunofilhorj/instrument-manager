@@ -105,6 +105,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
         <thead>
           <tr>
             <th>Conflito</th>
+            <th>Instrumento</th>
             <th>Categoria</th>
             <th>Classe</th>
             <th>Criticidade</th>
@@ -119,6 +120,9 @@ function IssueTable({ issues }: { issues: Issue[] }) {
             <tr key={issue.issueId}>
               <td>
                 <Link to={`/issues/${issue.issueId}`}>{issue.path}</Link>
+              </td>
+              <td>
+                {issue.instrumentName ?? '—'}
                 <small className="mono">{issue.instrumentId}</small>
               </td>
               <td>{CategoryLabels[issue.category]}</td>

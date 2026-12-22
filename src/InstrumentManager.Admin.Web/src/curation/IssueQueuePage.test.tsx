@@ -17,6 +17,7 @@ test('shows only pending issues by default and links to the detail', async () =>
   expect(await screen.findByRole('link', { name: 'fixedIncome.indexPercent' })).toHaveAttribute('href', '/issues/on-time');
   expect(screen.getByRole('link', { name: 'issuer.cnpj' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'fixedIncome.type' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('cell', { name: /^CDB900TESTE1/ })).not.toHaveLength(0);
 });
 
 test('sends category and criticality to the API', async () => {

@@ -583,7 +583,7 @@ public sealed class CandidateApplier(
     {
         await using var command = new NpgsqlCommand(
             """
-            SELECT kind, status
+            SELECT kind, status, name
             FROM instrument
             WHERE instrument_id = @instrument_id
             FOR UPDATE
@@ -598,7 +598,8 @@ public sealed class CandidateApplier(
         return new InstrumentRow(
             instrumentId,
             Enum.Parse<InstrumentKind>(reader.GetString(0)),
-            reader.GetString(1));
+            reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2));
     }
 
     private async Task<bool> RecomputeExpiredAsync(
@@ -1363,7 +1364,8 @@ public sealed class CandidateApplier(
                     decision.Result.Conflict.Reason,
                     DqCategory.Field,
                     CriticalityOf(policy, instrument.Kind, decision.Path),
-                    instrument.Kind.ToString()),
+                    instrument.Kind.ToString(),
+                    instrument.Name),
                 cancellationToken);
         }
     }
@@ -1476,7 +1478,7 @@ public sealed class CandidateApplier(
         OutboxCause Cause,
         DateTimeOffset AsOf);
 
-    private sealed record InstrumentRow(Guid InstrumentId, InstrumentKind Kind, string Status);
+    private sealed record InstrumentRow(Guid InstrumentId, InstrumentKind Kind, string Status, string? Name);
 
     private sealed record OpenField(ResolvedField Field);
 

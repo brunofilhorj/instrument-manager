@@ -40,6 +40,13 @@ internal static class SampleEvents
                 "Overruled"))],
         [Envelope(EventTypes.SourceRegistered, new SourceRegistered("inoa", 2, Json("""{"sourceId":"inoa","canCreateInstruments":true}""")))],
         [Envelope(EventTypes.PolicyChanged, new PolicyChanged("RetentionPolicy", "default", 2, Json("""{"candidateInboxDays":7}""")))],
+        [Envelope(EventTypes.IngestBatchNormalized, new IngestBatchNormalized(
+            "inoa",
+            "hash:cdb-cdbr260086u.json",
+            "inoa.json",
+            0,
+            3,
+            [new SkippedItems(IngestSkipReasons.ScopeOff, "CDB", 1, ["TICKER:CDBR260086U"])]))],
     ];
 
     public static JsonElement Cdb { get; } = LoadCdb();
@@ -95,7 +102,8 @@ internal static class SampleEvents
             "Divergência acima da tolerância.",
             DqCategory.Field,
             Criticality.Critical,
-            "CDB");
+            "CDB",
+            "CDBR260086U");
 
     private static JsonElement Json(string json)
     {

@@ -3,6 +3,7 @@ import { useAuth, useSession } from '../auth/AuthProvider';
 import { hasAnyRole } from '../auth/session';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { Sections } from '../sections';
+import { ThemeSelect } from './ThemeSelect';
 
 export function AppLayout() {
   const { signOut } = useAuth();
@@ -18,6 +19,7 @@ export function AppLayout() {
             ))}
           </nav>
           <NotificationCenter />
+          <ThemeSelect />
           <span className="user" title={session.roles.join(', ')}>{session.displayName}</span>
           <button type="button" onClick={() => void signOut()}>Sair</button>
         </div>
