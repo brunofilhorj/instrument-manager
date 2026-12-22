@@ -2,6 +2,7 @@ using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Master;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Normalizer.Persistence;
+using InstrumentManager.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -24,7 +25,7 @@ public sealed class SchemaOwnershipTests(PostgresFixture postgres)
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
-        Assert.Equal(IdentitySchema.CurrentVersion, await SchemaJournal.IdentityVersionAsync(connection));
+        Assert.Equal(IdentitySchema.Runner.CurrentVersion, await IdentitySchema.Runner.AppliedVersionAsync(connection));
         Assert.Equal(1, await CountAsync(connection, "SELECT count(*) FROM schema_migrations WHERE version = 1"));
     }
 
@@ -42,7 +43,7 @@ public sealed class SchemaOwnershipTests(PostgresFixture postgres)
         await using (var connection = new NpgsqlConnection(connectionString))
         {
             await connection.OpenAsync();
-            Assert.Equal(0, await SchemaJournal.IdentityVersionAsync(connection));
+            Assert.Equal(0, await IdentitySchema.Runner.AppliedVersionAsync(connection));
             Assert.False(await TableExistsAsync(connection, "instrument"));
             Assert.False(await TableExistsAsync(connection, "master_schema_migrations"));
         }
@@ -55,9 +56,31 @@ public sealed class SchemaOwnershipTests(PostgresFixture postgres)
         await using (var connection = new NpgsqlConnection(connectionString))
         {
             await connection.OpenAsync();
-            Assert.Equal(IdentitySchema.CurrentVersion, await SchemaJournal.IdentityVersionAsync(connection));
+            Assert.Equal(IdentitySchema.Runner.CurrentVersion, await IdentitySchema.Runner.AppliedVersionAsync(connection));
             Assert.True(await TableExistsAsync(connection, "instrument_read"));
         }
+    }
+
+    [Fact]
+    public async Task Master_initializer_fails_at_once_when_an_owner_schema_has_drifted()
+    {
+        var connectionString = await postgres.CreateIsolatedDatabaseAsync();
+        await LandingSchema.ApplyAsync(connectionString);
+        await using (var connection = new NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                "UPDATE landing_schema_migrations SET checksum = 'other' WHERE version = 1", connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        using var master = BuildMaster(connectionString);
+        var initializer = master.Services.GetServices<IHostedService>().OfType<MasterDatabaseInitializer>().Single();
+
+        var error = await Assert.ThrowsAsync<SchemaDriftException>(
+            () => initializer.StartAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(LandingSchema.Runner.Journal, error.Journal);
     }
 
     private static IHost BuildMaster(string connectionString)

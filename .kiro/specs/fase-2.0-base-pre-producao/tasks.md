@@ -37,7 +37,7 @@ A orientação no `AGENTS.md` e em `docs/spec/` já foi incluída junto com esta
 
 ## Grupo 2 — Banco
 
-- [ ] T-02 — Executor único com checksum
+- [x] T-02 — Executor único com checksum
 
 **Objetivo:** Detectar banco criado por outra `V001`.
 

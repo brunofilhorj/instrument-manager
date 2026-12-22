@@ -76,7 +76,7 @@ Sem fase definida: diferença entre preço de mercado e de modelo, fechamento de
 
 Pricing externo pela esteira (preço de modelo), debêntures, títulos públicos e fundos completos, enriquecedores de análise e Streaming Gateway opcional.
 
-**Critério de saída: congelar a base.** A `v1` dos contratos Avro e a `V001` de cada diário deixam de mudar no lugar. Saem os testes que exigem versão única e a seção "Antes da produção" do `AGENTS.md`; passam a valer versão nova, compatibilidade backward e expand/contract. Se antes disso surgir um ambiente com dado a preservar ou um consumidor externo, o congelamento é antecipado.
+**Critério de saída: congelar a base.** A `v1` dos contratos Avro e a `V001` de cada diário deixam de mudar no lugar. Saem os testes que exigem versão única e a seção "Antes da produção" do `AGENTS.md`; passam a valer versão nova, compatibilidade backward e expand/contract. O `SchemaRunner` recusa versão de banco que o código não conhece; com expand/contract, é preciso aceitar o banco à frente do código. Se antes disso surgir um ambiente com dado a preservar ou um consumidor externo, o congelamento é antecipado.
 
 ## Fase 4 — Data Lake
 

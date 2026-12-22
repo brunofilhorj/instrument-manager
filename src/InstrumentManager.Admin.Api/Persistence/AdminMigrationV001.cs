@@ -11,15 +11,6 @@ public static class AdminMigrationV001
 
     public const string Name = "registry";
 
-    public static string Journal { get; } =
-        """
-        CREATE TABLE IF NOT EXISTS admin_schema_migrations (
-            version integer PRIMARY KEY,
-            name text NOT NULL,
-            applied_at timestamptz NOT NULL DEFAULT now()
-        );
-        """;
-
     public static string Up { get; } =
         """
         CREATE TABLE registry_item (

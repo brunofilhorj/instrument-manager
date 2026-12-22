@@ -6,14 +6,7 @@ public static class IdentityMigrationV001
 {
     public const int Version = 1;
 
-    public static string Journal { get; } =
-        """
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            version integer PRIMARY KEY,
-            name text NOT NULL,
-            applied_at timestamptz NOT NULL DEFAULT now()
-        );
-        """;
+    public const string Name = "instrument_aliases";
 
     public static string Up { get; } = Build();
 

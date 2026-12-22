@@ -10,15 +10,6 @@ public static class MasterMigrationV001
 
     public const string Name = "master_write";
 
-    public static string Journal { get; } =
-        """
-        CREATE TABLE IF NOT EXISTS master_schema_migrations (
-            version integer PRIMARY KEY,
-            name text NOT NULL,
-            applied_at timestamptz NOT NULL DEFAULT now()
-        );
-        """;
-
     public static string Up { get; } =
         """
         CREATE TABLE claim (
