@@ -1,19 +1,21 @@
+using System.Diagnostics.Metrics;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using Npgsql;
 
 namespace InstrumentManager.Normalizer.Identity;
 
 public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache cache, TimeProvider time)
 {
+    private static readonly Meter Meter = new("InstrumentManager.Normalizer");
+    private static readonly Counter<long> AliasesIgnored = Meter.CreateCounter<long>(
+        "normalizer.aliases.ignored",
+        description: "New identifiers not added to the instrument because the source profile does not allow their type.");
+
     private readonly IdentityStore _store = new(dataSource);
 
-    public Task<IdentityDecision> ResolveAsync(
-        IdentityRequest request,
-        CancellationToken cancellationToken = default) =>
-        ResolveAsync(request, SourceCapabilities.Inoa, cancellationToken);
-
     public Task<Guid> QuarantineAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         CancellationToken cancellationToken = default)
     {
@@ -24,7 +26,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
     public async Task<IdentityDecision> ResolveAsync(
         IdentityRequest request,
-        SourceCapabilities source,
+        SourceProfile source,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -34,7 +36,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
         var identifiers = WithIsin(request, source)
             .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
-                ? identifier with { SourceSystem = source.SourceSystem }
+                ? identifier with { SourceSystem = source.SourceId }
                 : identifier)
             .ToList();
         if (identifiers.Count == 0)
@@ -61,7 +63,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             }
 
             if (resolution.IsMatch)
-                return await LinkAsync(source, request, identifiers, resolution.InstrumentId!.Value, cancellationToken);
+                return await LinkAsync(source, request, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
             {
@@ -85,19 +87,22 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
     }
 
     private async Task<IdentityDecision> LinkAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         IdentityRequest request,
         IReadOnlyList<NormalizedIdentifier> identifiers,
+        IReadOnlyList<AliasCandidate> known,
         Guid instrumentId,
         CancellationToken cancellationToken)
     {
-        if (!source.CanAddAliases)
+        var allowed = identifiers.Where(identifier => source.CanAddAlias(identifier.Type)).ToArray();
+        CountIgnored(source, identifiers.Except(allowed), known, instrumentId);
+        if (allowed.Length == 0)
             return new IdentityDecision.Resolved(instrumentId, Created: false);
 
         try
         {
-            await _store.AddAliasesAsync(source, instrumentId, identifiers, cancellationToken);
-            await InvalidateAsync(identifiers, cancellationToken);
+            await _store.AddAliasesAsync(source, instrumentId, allowed, cancellationToken);
+            await InvalidateAsync(allowed, cancellationToken);
             return new IdentityDecision.Resolved(instrumentId, Created: false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -114,6 +119,29 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 cancellationToken,
                 request.Name);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
+        }
+    }
+
+    /// <summary>Only identifiers the instrument does not have yet: the others lost nothing.</summary>
+    private static void CountIgnored(
+        SourceProfile source,
+        IEnumerable<NormalizedIdentifier> refused,
+        IReadOnlyList<AliasCandidate> known,
+        Guid instrumentId)
+    {
+        foreach (var identifier in refused)
+        {
+            var exists = known.Any(alias => alias.InstrumentId == instrumentId
+                && alias.ValidTo is null
+                && alias.Type == identifier.Type
+                && alias.Value == identifier.Value);
+            if (!exists)
+            {
+                AliasesIgnored.Add(
+                    1,
+                    new KeyValuePair<string, object?>("source.id", source.SourceId),
+                    new KeyValuePair<string, object?>("alias.type", identifier.Type.ToString()));
+            }
         }
     }
 
@@ -170,7 +198,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             await cache.InvalidateAsync(identifier.Type, identifier.Value, cancellationToken);
     }
 
-    private static List<NormalizedIdentifier> WithIsin(IdentityRequest request, SourceCapabilities source)
+    private static List<NormalizedIdentifier> WithIsin(IdentityRequest request, SourceProfile source)
     {
         var identifiers = request.Identifiers.ToList();
         if (request.Isin is null)
@@ -184,7 +212,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             identifiers.Add(new NormalizedIdentifier(
                 IdentifierType.ISIN,
                 request.Isin,
-                source.SourceSystem,
+                source.SourceId,
                 null,
                 null,
                 null));

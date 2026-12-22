@@ -8,8 +8,6 @@ using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using Npgsql;
-using Microsoft.Extensions.DependencyInjection;
-using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 
 namespace InstrumentManager.Normalizer.Pipeline;
 
@@ -24,8 +22,7 @@ public sealed class CandidateProcessor(
     IRawStorage storage,
     MapperRegistry mappers,
     IdentityResolver identity,
-    [FromKeyedServices(KnownSources.Inoa)] IRegistryConfig<SourceProfile> inoaProfile,
-    [FromKeyedServices(KnownSources.Nelogica)] IRegistryConfig<SourceProfile> nelogicaProfile,
+    IRegistryCollection<SourceProfile> profiles,
     ICandidatePublisher publisher,
     TimeProvider time,
     ILogger<CandidateProcessor> logger)
@@ -40,6 +37,10 @@ public sealed class CandidateProcessor(
     {
         ArgumentNullException.ThrowIfNull(batch);
 
+        // Read once: the whole batch uses the same profile, and a batch without one fails before touching any item.
+        var config = profiles.Find(batch.SourceId)
+            ?? throw new InvalidOperationException($"No source profile is registered for '{batch.SourceId}'.");
+        var profile = config.Current;
         var payload = await ReadAsync(batch, cancellationToken);
         var raw = new RawEnvelope(
             batch.SourceId,
@@ -64,14 +65,13 @@ public sealed class CandidateProcessor(
                     var reason = result.Reason
                         ?? throw new InvalidOperationException("Quarantined mapping result has no reason.");
                     await identity.QuarantineAsync(
-                        new SourceCapabilities(batch.SourceId, false, false),
+                        profile,
                         reason,
                         cancellationToken);
                 }
                 continue;
             }
 
-            var profile = ProfileFor(batch.SourceId);
             try
             {
                 var candidate = await ProcessItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken);
@@ -87,7 +87,7 @@ public sealed class CandidateProcessor(
             }
         }
 
-        return new NormalizedBatch(published, summary.Build(batch, ConfigFor(batch.SourceId)?.Version));
+        return new NormalizedBatch(published, summary.Build(batch, config.Version));
     }
 
     /// <summary>Publishes the candidate of one mapped item. Null when the item was skipped, already in the summary.</summary>
@@ -109,22 +109,21 @@ public sealed class CandidateProcessor(
             return null;
         }
 
-        var source = SourceOf(batch.SourceId, profile);
-        var decision = await ResolveAsync(claimSet, source, cancellationToken);
+        var decision = await ResolveAsync(claimSet, profile, cancellationToken);
         if (decision is IdentityDecision.Quarantined)
         {
             summary.Skipped(IngestSkipReasons.Quarantined, claimSet.Kind.ToString(), Subject(claimSet));
             return null;
         }
 
-        var candidate = ToEnvelope(batch, claimSet, source, claims, decision);
+        var candidate = ToEnvelope(batch, claimSet, profile, claims, decision);
         await publisher.PublishAsync(candidate, cancellationToken);
         return candidate;
     }
 
     private async Task<IdentityDecision> ResolveAsync(
         InstrumentClaimSet claimSet,
-        SourceCapabilities source,
+        SourceProfile source,
         CancellationToken cancellationToken)
     {
         try
@@ -175,17 +174,6 @@ public sealed class CandidateProcessor(
             logger.LogWarning("Batch {BatchId}: item could not be mapped. Reason: {Reason}", batch.BatchId, result.Reason);
     }
 
-    private SourceProfile ProfileFor(string sourceId) =>
-        ConfigFor(sourceId)?.Current
-        ?? throw new InvalidOperationException($"No source profile is registered for '{sourceId}'.");
-
-    private IRegistryConfig<SourceProfile>? ConfigFor(string sourceId) => sourceId.ToLowerInvariant() switch
-    {
-        KnownSources.Inoa => inoaProfile,
-        KnownSources.Nelogica => nelogicaProfile,
-        _ => null,
-    };
-
     private async Task<byte[]> ReadAsync(StoredBatch batch, CancellationToken cancellationToken)
     {
         var payload = (await storage.GetAsync(batch.ObjectUri, cancellationToken)).ToArray();
@@ -233,7 +221,7 @@ public sealed class CandidateProcessor(
     private EventEnvelope<InstrumentCandidate> ToEnvelope(
         StoredBatch batch,
         InstrumentClaimSet claimSet,
-        SourceCapabilities source,
+        SourceProfile source,
         IReadOnlyList<CandidateClaim> claims,
         IdentityDecision decision)
     {
@@ -252,12 +240,12 @@ public sealed class CandidateProcessor(
             null,
             new InstrumentCandidate(
                 instrumentId,
-                source.SourceSystem,
+                source.SourceId,
                 claimSet.ObservedAt,
                 instrumentId is null ? 0d : 1d,
                 claims,
                 claimSet.Identifiers
-                    .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceSystem))
+                    .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceId))
                     .ToArray()));
     }
 
@@ -277,15 +265,6 @@ public sealed class CandidateProcessor(
             null,
             Text(claimSet, "segment"),
             identifiers);
-    }
-
-    private static SourceCapabilities SourceOf(string sourceId, SourceProfile profile)
-    {
-        if (!sourceId.Equals(profile.SourceId, StringComparison.OrdinalIgnoreCase))
-            return new SourceCapabilities(sourceId, CanCreateInstruments: false, CanAddAliases: false);
-
-        var canAddAliases = sourceId.Equals(SourceCapabilities.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase);
-        return new SourceCapabilities(profile.SourceId, profile.CanCreateInstruments, canAddAliases);
     }
 
     private static string Subject(InstrumentClaimSet claimSet)

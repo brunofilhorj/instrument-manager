@@ -37,7 +37,7 @@ public sealed class NelogicaShadowAcceptanceTests(PostgresFixture postgres) : IA
     {
         using var host = BuildNormalizerHost();
         await PrepareAsync(host);
-        var profiles = host.Services.GetRequiredKeyedService<IRegistryConfig<SourceProfile>>(KnownSources.Nelogica);
+        var profiles = host.Services.GetRequiredService<IRegistryCollection<SourceProfile>>().Find(KnownSources.Nelogica)!;
         Assert.False(profiles.Current.CanCreateInstruments);
         Assert.Equal(SourceMode.Shadow, Assert.Single(profiles.Current.Targets).Mode);
 
@@ -199,7 +199,7 @@ public sealed class NelogicaShadowAcceptanceTests(PostgresFixture postgres) : IA
         });
         builder.Services.AddNormalizer(builder.Configuration, builder.Environment.EnvironmentName);
         if (nelogicaProfile is not null)
-            builder.Services.AddKeyedSingleton(KnownSources.Nelogica, nelogicaProfile);
+            builder.Services.AddSingleton<IRegistryCollection<SourceProfile>>(new FixedSourceProfiles(nelogicaProfile));
         return builder.Build();
     }
 

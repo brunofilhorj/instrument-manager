@@ -10,7 +10,6 @@ using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using SourceProfileConfig = InstrumentManager.Domain.Registry.SourceProfile;
 
 namespace InstrumentManager.Master;
 
@@ -35,12 +34,14 @@ public static class ReprojectCommand
 
         --batch        Lote em raw_batches. A data do lote é o 'hoje' do mapeador.
         --instrument   Instrumento já correlacionado. Os lotes saem do correlation_id da outbox.
-        --source       Reprocessa os lotes Landing da fonte usando o perfil vigente.
+        --source       Todos os lotes da fonte no Landing.
         --since        Data UTC inclusiva para limitar os lotes de --source.
         --help         Mostra este texto.
 
+        Vale o perfil vigente da fonte: claim fora dos alvos Active e Shadow não é aplicado.
+
         Configuração: ConnectionStrings:Master, Master:StoragePath e, opcional, Master:Registry
-        (a política de campo vem do Registry; sem ele, vale a semente do código).
+        (a política de campo e os perfis de fonte vêm do Registry; sem ele, vale a semente do código).
         """;
 
     public static async Task<int> ExecuteAsync(
@@ -117,9 +118,10 @@ public static class ReprojectCommand
 
         var policy = await LoadFieldPolicyAsync(configuration, cancellationToken);
         Console.WriteLine($"Política de campo: {policy.Origin}, versão {policy.Version?.ToString() ?? "-"}.");
-        var reprojector = Create(configuration, policy);
+        var profiles = await LoadSourceProfilesAsync(configuration, cancellationToken);
+        var reprojector = Create(configuration, policy, profiles);
         var result = sourceId is not null
-            ? await ReplaySourceAsync(reprojector, configuration, sourceId, since, cancellationToken)
+            ? await ReplaySourceAsync(reprojector, profiles, sourceId, since, cancellationToken)
             : batchId is null
                 ? await reprojector.ReplayInstrumentAsync(instrumentId!.Value, cancellationToken)
                 : await reprojector.ReplayBatchAsync(batchId, instrumentId, cancellationToken);
@@ -131,22 +133,27 @@ public static class ReprojectCommand
 
     private static async Task<ReprojectResult> ReplaySourceAsync(
         Reprojector reprojector,
-        IConfiguration configuration,
+        IRegistryCollection<SourceProfile> profiles,
         string sourceId,
         DateOnly? since,
         CancellationToken cancellationToken)
     {
-        var sourceProfile = await LoadSourceProfileAsync(configuration, sourceId, cancellationToken);
+        var sourceProfile = profiles.Find(sourceId)
+            ?? throw new InvalidOperationException($"No source profile is registered for '{sourceId}'.");
         Console.WriteLine(
             $"Perfil da fonte {sourceProfile.Current.SourceId}: {sourceProfile.Origin}, versão {sourceProfile.Version?.ToString() ?? "-"}.");
-        return await reprojector.ReplaySourceAsync(sourceId, since, sourceProfile.Current, cancellationToken);
+        return await reprojector.ReplaySourceAsync(sourceId, since, cancellationToken);
     }
 
-    /// <summary>Reprojetor com a política de campo informada (a do Registry, ou o padrão do código nos testes).</summary>
-    public static Reprojector Create(IConfiguration configuration, IRegistryConfig<FieldPolicySet> policy)
+    /// <summary>Reprojetor com a política de campo e os perfis informados (os do Registry, ou os padrões do código nos testes).</summary>
+    public static Reprojector Create(
+        IConfiguration configuration,
+        IRegistryConfig<FieldPolicySet> policy,
+        IRegistryCollection<SourceProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(profiles);
         var connectionString = configuration.GetConnectionString("Master");
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Master' ausente.");
@@ -162,6 +169,7 @@ public static class ReprojectCommand
             new LocalDiskRawStorage(storagePath),
             new RawBatchStore(dataSource),
             MapperRegistry.Discover(),
+            profiles,
             new IdentityResolver(dataSource, new InMemoryAliasCache(), time),
             new CandidateApplier(
                 dataSource,
@@ -195,38 +203,26 @@ public static class ReprojectCommand
         return policy;
     }
 
-    private static async Task<IRegistryConfig<SourceProfileConfig>> LoadSourceProfileAsync(
+    /// <summary>Os perfis de todas as fontes, com a mesma cascata da política e numa carga só.</summary>
+    public static async Task<IRegistryCollection<SourceProfile>> LoadSourceProfilesAsync(
         IConfiguration configuration,
-        string sourceId,
         CancellationToken cancellationToken)
     {
-        var item = SourceProfileItem(configuration, sourceId);
+        ArgumentNullException.ThrowIfNull(configuration);
+        var environmentName = configuration["DOTNET_ENVIRONMENT"]
+            ?? configuration["ASPNETCORE_ENVIRONMENT"]
+            ?? "Production";
+        var set = RegistryItems.SourceProfiles(environmentName);
         var options = RegistryClientOptions.From(configuration.GetSection(MasterServiceCollectionExtensions.RegistrySection));
         if (options is null)
-            return new CodeDefaultRegistryConfig<SourceProfileConfig>(item);
+            return new CodeDefaultRegistryCollection<SourceProfile>(set);
 
-        var profile = new RegistryConfig<SourceProfileConfig>(
-            item,
+        var profiles = new RegistryCollection<SourceProfile>(
+            set,
             RegistryApiClient.For(options),
             new RegistryLocalCopy(options.LocalCopyDirectory, NullLogger<RegistryLocalCopy>.Instance),
-            NullLogger<RegistryConfig<SourceProfileConfig>>.Instance);
-        await profile.LoadAsync(cancellationToken);
-        return profile;
-    }
-
-    private static RegistryItem<SourceProfileConfig> SourceProfileItem(IConfiguration configuration, string sourceId)
-    {
-        if (sourceId.Equals(KnownSources.Inoa, StringComparison.OrdinalIgnoreCase))
-            return RegistryItems.InoaProfile;
-
-        if (sourceId.Equals(KnownSources.Nelogica, StringComparison.OrdinalIgnoreCase))
-        {
-            var environmentName = configuration["DOTNET_ENVIRONMENT"]
-                ?? configuration["ASPNETCORE_ENVIRONMENT"]
-                ?? "Production";
-            return RegistryItems.SourceProfile(RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
-        }
-
-        throw new InvalidOperationException($"No source profile is registered for '{sourceId}'.");
+            NullLoggerFactory.Instance);
+        await profiles.LoadAsync(cancellationToken);
+        return profiles;
     }
 }

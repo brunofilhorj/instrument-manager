@@ -1,4 +1,4 @@
-import { describeKinds, describePaths, describeSla } from './profile';
+import { describeAliasTypes, describeKinds, describePaths, describeSla } from './profile';
 import type { SourceProfile } from './types';
 
 export function ProfileView({ profile }: { profile: SourceProfile }) {
@@ -8,6 +8,10 @@ export function ProfileView({ profile }: { profile: SourceProfile }) {
         <div>
           <dt>Cria instrumentos</dt>
           <dd>{profile.canCreateInstruments ? 'Sim' : 'Não'}</dd>
+        </div>
+        <div>
+          <dt>Aliases que acrescenta</dt>
+          <dd>{describeAliasTypes(profile)}</dd>
         </div>
         <div>
           <dt>SLA de frescor</dt>

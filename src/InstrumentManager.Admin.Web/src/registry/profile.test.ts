@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { asSourceProfile, describeSla } from './profile';
+import { asSourceProfile, describeAliasTypes, describeSla } from './profile';
 
 const profile = {
   sourceId: 'inoa',
@@ -21,6 +21,16 @@ test.each([
   ['not an object', 'inoa'],
 ])('refuses to interpret %s', (_, content) => {
   expect(asSourceProfile(content)).toBeNull();
+});
+
+test.each([
+  [null, true, 'Todos (padrão de quem cria)'],
+  [undefined, false, 'Nenhum (padrão de quem não cria)'],
+  [[], true, 'Nenhum'],
+  [['INTERNAL_CODE', 'TICKER'], false, 'INTERNAL_CODE, TICKER'],
+])('describes the alias types %j', (aliasTypes, canCreateInstruments, text) => {
+  const parsed = asSourceProfile({ ...profile, canCreateInstruments, ...(aliasTypes === undefined ? {} : { aliasTypes }) });
+  expect(describeAliasTypes(parsed!)).toBe(text);
 });
 
 test.each([

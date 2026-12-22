@@ -37,7 +37,7 @@ public static class RegistryClientServiceCollectionExtensions
 
     /// <summary>
     /// Lê o item no host. O valor fica disponível como <see cref="IRegistryConfig{T}"/> (o primeiro item de cada tipo)
-    /// e com a chave do item (<c>[FromKeyedServices("inoa")]</c>), para tipos com vários itens, como o perfil de fonte.
+    /// e com a chave do item (<c>[FromKeyedServices]</c>). Para ler todos os itens de um tipo, use <see cref="AddRegistryCollection{T}"/>.
     /// Os <see cref="IRegistryConfigObserver{T}"/> registrados no host são avisados a cada versão nova do item.
     /// </summary>
     public static IServiceCollection AddRegistryConfig<T>(this IServiceCollection services, RegistryItem<T> item)
@@ -71,6 +71,30 @@ public static class RegistryClientServiceCollectionExtensions
         services.TryAddSingleton<IRegistryConfig<T>>(config);
         return services;
     }
+
+    /// <summary>
+    /// Lê todos os itens de um tipo, inclusive os criados com o host no ar, e os expõe como
+    /// <see cref="IRegistryCollection{T}"/>.
+    /// </summary>
+    public static IServiceCollection AddRegistryCollection<T>(this IServiceCollection services, RegistryItemSet<T> set)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        services.AddSingleton(provider => new RegistryCollection<T>(
+            set,
+            provider.GetRequiredService<RegistryApiClient>(),
+            provider.GetRequiredService<RegistryLocalCopy>(),
+            provider.GetRequiredService<ILoggerFactory>(),
+            provider.GetServices<IRegistryConfigObserver<T>>()));
+        services.AddSingleton<IRegistryCollection<T>>(provider => provider.GetRequiredService<RegistryCollection<T>>());
+        services.AddSingleton<IRegistryCollectionEntry>(provider => provider.GetRequiredService<RegistryCollection<T>>());
+        return services;
+    }
+
+    /// <summary>Para host com o Registry desligado: a coleção fica nos padrões do código.</summary>
+    public static IServiceCollection AddRegistryCollectionCodeDefault<T>(this IServiceCollection services, RegistryItemSet<T> set)
+        where T : class =>
+        services.AddSingleton<IRegistryCollection<T>>(new CodeDefaultRegistryCollection<T>(set));
 
     // Grupo novo a cada subida: lê o tópico compactado desde o início, e a versão descarta o que já está em uso.
     private static void AddReloadOnEvents(IServiceCollection services, RegistryClientOptions options, KafkaOptions kafka) =>

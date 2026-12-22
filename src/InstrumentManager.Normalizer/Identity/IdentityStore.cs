@@ -2,6 +2,7 @@ using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Telemetry;
 using Npgsql;
 using NpgsqlTypes;
@@ -55,7 +56,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task<Guid> CreateAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         IdentityRequest request,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
@@ -100,7 +101,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 transaction,
                 instrumentId,
                 identifier,
-                source.SourceSystem,
+                source.SourceId,
                 cancellationToken);
         }
 
@@ -109,7 +110,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task AddAliasesAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         Guid instrumentId,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
@@ -128,7 +129,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 transaction,
                 instrumentId,
                 identifier,
-                source.SourceSystem,
+                source.SourceId,
                 cancellationToken);
         }
 
@@ -136,7 +137,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task<Guid> QuarantineAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         DateTimeOffset recordedAt,
@@ -250,7 +251,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task<Guid> PendAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         IdentityRequest request,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         DateTimeOffset recordedAt,
@@ -271,7 +272,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             """,
             connection);
         command.Parameters.AddWithValue("pending_id", pendingId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
+        command.Parameters.AddWithValue("source_system", source.SourceId);
         command.Parameters.AddWithValue("kind", request.Kind.ToString());
         command.Parameters.Add(new NpgsqlParameter("identifiers", NpgsqlDbType.Jsonb) { Value = payload });
         command.Parameters.AddWithValue("recorded_at", recordedAt);
@@ -283,7 +284,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid quarantineId,
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         Guid[] instrumentIds,
         DateTimeOffset recordedAt,
@@ -300,7 +301,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             connection,
             transaction);
         command.Parameters.AddWithValue("quarantine_id", quarantineId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
+        command.Parameters.AddWithValue("source_system", source.SourceId);
         command.Parameters.AddWithValue("reason", reason);
         command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
         {

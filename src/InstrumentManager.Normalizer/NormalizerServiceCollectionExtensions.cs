@@ -1,7 +1,6 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
-using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Outbox;
 using InstrumentManager.Normalizer.Pipeline;
@@ -44,7 +43,7 @@ public static class NormalizerServiceCollectionExtensions
             throw new InvalidOperationException("Normalizer:StoragePath ausente.");
 
         services.AddSingleton(TimeProvider.System);
-        AddRegistry(services, configuration, RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
+        AddRegistry(services, configuration, environmentName);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
@@ -68,30 +67,27 @@ public static class NormalizerServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Perfil do Inoa vindo do Registry (decisão 11 do design da Fase 1), injetado como
-    /// <c>IRegistryConfig&lt;SourceProfile&gt;</c>. Registrado antes dos outros serviços de fundo: a carga da subida
+    /// Perfis de todas as fontes vindos do Registry, injetados como <c>IRegistryCollection&lt;SourceProfile&gt;</c>
+    /// e buscados pelo <c>SourceId</c> do lote. Registrado antes dos outros serviços de fundo: a carga da subida
     /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
     /// </summary>
     private static void AddRegistry(
         IServiceCollection services,
         IConfiguration configuration,
-        SourceProfile nelogicaProfile)
+        string environmentName)
     {
         var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
-        var nelogicaItem = RegistryItems.SourceProfile(nelogicaProfile);
+        var profiles = RegistryItems.SourceProfiles(environmentName);
         if (options is null)
         {
-            services
-                .AddRegistryCodeDefault(RegistryItems.InoaProfile)
-                .AddRegistryCodeDefault(nelogicaItem);
+            services.AddRegistryCollectionCodeDefault(profiles);
             return;
         }
 
         var kafka = TransportOf(configuration) == CandidateTransport.Kafka ? NormalizerKafka(configuration) : null;
         services
             .AddRegistryClient(options, kafka)
-            .AddRegistryConfig(RegistryItems.InoaProfile)
-            .AddRegistryConfig(nelogicaItem);
+            .AddRegistryCollection(profiles);
     }
 
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>

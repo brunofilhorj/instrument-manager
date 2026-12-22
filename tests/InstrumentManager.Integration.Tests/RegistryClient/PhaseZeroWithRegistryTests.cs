@@ -62,7 +62,7 @@ public sealed class PhaseZeroWithRegistryTests(PostgresFixture postgres) : IAsyn
         await IngestAsync(normalizer, master);
 
         Assert.Equal(("Equity", "CDB"), (await KindByAliasAsync("TICKER", "ENBR3F"), await KindByAliasAsync("CETIP_CODE", "CDBR260086U")));
-        AssertFromRegistry(normalizer.Services.GetRequiredKeyedService<IRegistryConfig<SourceProfile>>(RegistryDefaults.InoaProfile.SourceId));
+        AssertFromRegistry(normalizer.Services.GetRequiredService<IRegistryCollection<SourceProfile>>().Find(RegistryDefaults.InoaProfile.SourceId)!);
         AssertFromRegistry(master.Services.GetRequiredService<IRegistryConfig<FieldPolicySet>>());
         AssertFromRegistry(master.Services.GetRequiredService<IRegistryConfig<RetentionPolicy>>());
     }
@@ -76,7 +76,7 @@ public sealed class PhaseZeroWithRegistryTests(PostgresFixture postgres) : IAsyn
         await IngestAsync(normalizer, master);
 
         Assert.Equal("CDB", await KindByAliasAsync("CETIP_CODE", "CDBR260086U"));
-        var profile = normalizer.Services.GetRequiredKeyedService<IRegistryConfig<SourceProfile>>(RegistryDefaults.InoaProfile.SourceId);
+        var profile = normalizer.Services.GetRequiredService<IRegistryCollection<SourceProfile>>().Find(RegistryDefaults.InoaProfile.SourceId)!;
         var policy = master.Services.GetRequiredService<IRegistryConfig<FieldPolicySet>>();
         var retention = master.Services.GetRequiredService<IRegistryConfig<RetentionPolicy>>();
         Assert.All([profile.Origin, policy.Origin, retention.Origin], origin => Assert.Equal(RegistryConfigOrigin.CodeDefault, origin));

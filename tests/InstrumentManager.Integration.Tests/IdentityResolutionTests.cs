@@ -1,6 +1,7 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Persistence;
 using Npgsql;
@@ -121,7 +122,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
     public async Task Quarantine_without_an_instrument_uses_the_quarantine_id_as_the_event_key()
     {
         await using var resolver = await ResolverAsync();
-        var quarantineId = await resolver.QuarantineAsync(SourceCapabilities.Inoa, "indexador desconhecido");
+        var quarantineId = await resolver.QuarantineAsync(RegistryDefaults.InoaProfile, "indexador desconhecido");
 
         await using var connection = await OpenAsync();
         var conflict = await ConflictAsync(connection);
@@ -138,7 +139,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         await using var resolver = await ResolverAsync();
         var decision = Assert.IsType<IdentityDecision.Unresolved>(await resolver.ResolveAsync(
             Line("FANTASMA3", "SEC-FANTASMA", null, null),
-            new SourceCapabilities("nelogica", CanCreateInstruments: false, CanAddAliases: false)));
+            RegistryDefaults.NelogicaProfile));
 
         await using var connection = await OpenAsync();
         Assert.Equal(0, await CountAsync(
@@ -155,12 +156,12 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
     {
         await using var resolver = await ResolverAsync();
         var existing = Assert.IsType<IdentityDecision.Resolved>(
-            await resolver.ResolveAsync(VendorInstrument("SHARED-ID", "INOA3"), SourceCapabilities.Inoa));
+            await resolver.ResolveAsync(VendorInstrument("SHARED-ID", "INOA3"), RegistryDefaults.InoaProfile));
 
         var pending = Assert.IsType<IdentityDecision.Unresolved>(
             await resolver.ResolveAsync(
                 VendorInstrument("SHARED-ID", "NLOG3"),
-                new SourceCapabilities("nelogica", CanCreateInstruments: false, CanAddAliases: false)));
+                RegistryDefaults.NelogicaProfile));
 
         await using var connection = await OpenAsync();
         Assert.Equal(1, await CountAsync(
@@ -176,6 +177,87 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         Assert.NotEqual(Guid.Empty, existing.InstrumentId);
     }
 
+    [Fact]
+    public async Task Source_without_alias_types_only_adds_codes_when_it_creates_instruments()
+    {
+        await using var resolver = await ResolverAsync();
+        var instrument = Assert.IsType<IdentityDecision.Resolved>(
+            await resolver.ResolveAsync(Line("ALIA3", "SEC-ALIAS", null, null)));
+
+        await resolver.ResolveAsync(WithInternalCode("ALIA3", "NEL-1"), RegistryDefaults.NelogicaProfile);
+        Assert.Empty(await AliasesAsync(instrument.InstrumentId, "INTERNAL_CODE"));
+
+        await resolver.ResolveAsync(WithInternalCode("ALIA3", "INO-1"), RegistryDefaults.InoaProfile);
+        Assert.Equal(["inoa:INO-1"], await AliasesAsync(instrument.InstrumentId, "INTERNAL_CODE"));
+    }
+
+    [Fact]
+    public async Task Source_with_alias_types_only_adds_the_allowed_types()
+    {
+        await using var resolver = await ResolverAsync();
+        var instrument = Assert.IsType<IdentityDecision.Resolved>(
+            await resolver.ResolveAsync(Line("ALIB3", "SEC-ALIAS-B", null, null)));
+        var source = new SourceProfile("parceiro", canCreateInstruments: false, targets: [], aliasTypes: [IdentifierType.INTERNAL_CODE]);
+        var ignored = new List<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (metric, meterListener) =>
+        {
+            if (metric.Name == "normalizer.aliases.ignored")
+                meterListener.EnableMeasurementEvents(metric);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            var values = tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value?.ToString());
+            if (values["source.id"] == "parceiro")
+                ignored.Add(values["alias.type"]!);
+        });
+        listener.Start();
+
+        var linked = Assert.IsType<IdentityDecision.Resolved>(await resolver.ResolveAsync(
+            WithInternalCode("ALIB3", "PAR-1", new NormalizedIdentifier(IdentifierType.VENDOR_ID, "VEN-1", null, null, null, null)),
+            source));
+
+        Assert.Equal(instrument.InstrumentId, linked.InstrumentId);
+        Assert.Equal(["parceiro:PAR-1"], await AliasesAsync(instrument.InstrumentId, "INTERNAL_CODE"));
+        Assert.Empty(await AliasesAsync(instrument.InstrumentId, "VENDOR_ID", "parceiro"));
+        Assert.Equal(["VENDOR_ID"], ignored);
+    }
+
+    private static IdentityRequest WithInternalCode(string ticker, string code, params NormalizedIdentifier[] others) => new(
+        InstrumentKind.Equity,
+        ticker,
+        "BRL",
+        null,
+        null,
+        null,
+        null,
+        null,
+        [
+            new(IdentifierType.TICKER, ticker, null, null, null, null),
+            new(IdentifierType.INTERNAL_CODE, code, null, null, null, null),
+            .. others,
+        ]);
+
+    private async Task<IReadOnlyList<string>> AliasesAsync(Guid instrumentId, string type, string? source = null)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT source_system || ':' || id_value FROM instrument_aliases
+            WHERE instrument_id = @id AND id_type = @type AND (@source::text IS NULL OR source_system = @source)
+            ORDER BY 1
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", instrumentId);
+        command.Parameters.AddWithValue("type", type);
+        command.Parameters.AddWithValue("source", (object?)source ?? DBNull.Value);
+        var aliases = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            aliases.Add(reader.GetString(0));
+        return aliases;
+    }
+
     private async Task<ResolverScope> ResolverAsync()
     {
         await IdentitySchema.ApplyAsync(_connectionString);
@@ -188,15 +270,15 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 
         public Task<IdentityDecision> ResolveAsync(IdentityRequest request, CancellationToken cancellationToken = default) =>
-            resolver.ResolveAsync(request, cancellationToken);
+            resolver.ResolveAsync(request, RegistryDefaults.InoaProfile, cancellationToken);
 
         public Task<IdentityDecision> ResolveAsync(
             IdentityRequest request,
-            SourceCapabilities source,
+            SourceProfile source,
             CancellationToken cancellationToken = default) =>
             resolver.ResolveAsync(request, source, cancellationToken);
 
-        public Task<Guid> QuarantineAsync(SourceCapabilities source, string reason) =>
+        public Task<Guid> QuarantineAsync(SourceProfile source, string reason) =>
             resolver.QuarantineAsync(source, reason);
     }
 

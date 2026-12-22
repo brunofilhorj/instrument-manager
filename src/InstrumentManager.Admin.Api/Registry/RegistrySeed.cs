@@ -1,4 +1,3 @@
-using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 
 namespace InstrumentManager.Admin.Api.Registry;
@@ -13,11 +12,8 @@ public static class RegistrySeed
 
     public static IReadOnlyList<RegistrySeedItem> FromDefaults(string? environmentName = null) =>
     [
-        new(RegistryItemKind.SourceProfile, RegistryDefaults.InoaProfile.SourceId, RegistryContentJson.Serialize(RegistryDefaults.InoaProfile)),
-        new(
-            RegistryItemKind.SourceProfile,
-            KnownSources.Nelogica,
-            RegistryContentJson.Serialize(RegistryDefaults.NelogicaProfileForEnvironment(environmentName))),
+        .. RegistryDefaults.SourceProfiles(environmentName).Select(profile =>
+            new RegistrySeedItem(RegistryItemKind.SourceProfile, profile.SourceId, RegistryContentJson.Serialize(profile))),
         new(RegistryItemKind.FieldPolicySet, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.FieldPolicySet)),
         new(RegistryItemKind.CurationSla, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.CurationSla)),
         new(RegistryItemKind.RetentionPolicy, RegistryKeys.Default, RegistryContentJson.Serialize(RegistryDefaults.RetentionPolicy)),

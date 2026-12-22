@@ -39,6 +39,8 @@ export interface SourceProfile {
   targets: SourceTarget[];
   /** `TimeSpan` do .NET: `[d.]hh:mm:ss`. */
   freshnessSla?: string | null;
+  /** Tipos de identificador que a fonte acrescenta a instrumento existente; ausente, vale `canCreateInstruments`. */
+  aliasTypes?: string[] | null;
 }
 
 export interface ShadowDivergence {

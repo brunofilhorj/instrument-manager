@@ -321,6 +321,38 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         Assert.Empty(summary.Skipped);
     }
 
+    [Fact]
+    public async Task Profile_approved_with_the_host_running_releases_the_batches_of_a_new_source()
+    {
+        using var host = BuildHost(maxAttempts: 1, registry: true);
+        await PrepareAsync(host);
+        var catalog = host.Services.GetRequiredService<RegistryConfigCatalog>();
+        await catalog.LoadAllAsync(CancellationToken.None);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        await StoreAsync(storage, dataSource, "nova", Equity("ZZT250", "900000000250", "vendor-zzt250"), "batch-new-source");
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+        var attempt = await AttemptAsync("batch-new-source");
+        Assert.Null(attempt!.NextAttemptAt);
+        Assert.Contains("No source profile is registered for 'nova'", attempt.LastError);
+
+        // O mesmo caminho do source.registered que chega pelo im.admin.v1.
+        var approved = new SourceProfile("nova", canCreateInstruments: true, targets: [new SourceTarget([], [], SourceMode.Active)]);
+        await catalog.ApplyAsync(
+            RegistryItemKey.ForSourceProfile("nova"),
+            new RegistryActiveVersion(1, JsonSerializer.SerializeToElement(approved, RegistryContent.Options)),
+            CancellationToken.None);
+        Assert.True(await host.Services.GetRequiredService<BatchAttempts>().RetryAsync("batch-new-source", CancellationToken.None));
+
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+        var candidate = Take(bus, "ZZT250");
+        Assert.Equal("nova", candidate.Data.SourceId);
+        Assert.NotNull(candidate.Data.InstrumentId);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_storagePath))
@@ -332,7 +364,8 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         SourceProfile? nelogicaProfile = null,
         TimeProvider? time = null,
         ICandidatePublisher? publisher = null,
-        int maxAttempts = 5)
+        int maxAttempts = 5,
+        bool registry = false)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -342,13 +375,20 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             ["Normalizer:CandidateTransport"] = "Memory",
             ["Normalizer:Retry:MaxAttempts"] = maxAttempts.ToString(),
         });
+        if (registry)
+        {
+            // Porta discard: a conexão é recusada na hora, como um Admin.Api fora do ar.
+            builder.Configuration["Normalizer:Registry:BaseAddress"] = "http://127.0.0.1:9/";
+            builder.Configuration["Normalizer:Registry:LocalCopyDirectory"] = Path.Combine(_storagePath, "registry");
+        }
+
         builder.Services.AddNormalizer(builder.Configuration);
-        if (profile is not null)
-            builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>("inoa", new StaticRegistryConfig(profile));
-        if (nelogicaProfile is not null)
-            builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>(
-                "nelogica",
-                new StaticRegistryConfig(nelogicaProfile));
+        if (profile is not null || nelogicaProfile is not null)
+        {
+            builder.Services.AddSingleton<IRegistryCollection<SourceProfile>>(
+                new FixedSourceProfiles(new[] { profile, nelogicaProfile }.OfType<SourceProfile>().ToArray()));
+        }
+
         if (time is not null)
             builder.Services.AddSingleton(time);
         if (publisher is not null)
@@ -573,14 +613,5 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         }
 
         public void Dispose() => _listener.Dispose();
-    }
-
-    private sealed class StaticRegistryConfig(SourceProfile current) : IRegistryConfig<SourceProfile>
-    {
-        public SourceProfile Current { get; } = current;
-
-        public RegistryConfigOrigin Origin => RegistryConfigOrigin.CodeDefault;
-
-        public int? Version => null;
     }
 }

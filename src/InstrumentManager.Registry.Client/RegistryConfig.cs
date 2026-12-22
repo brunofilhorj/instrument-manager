@@ -38,7 +38,11 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
 
     public RegistryItemKey Key => _item.Key;
 
-    public T Current => _snapshot.Value;
+    /// <summary>Falso só para item sem padrão do código que ainda não carregou nenhuma versão.</summary>
+    public bool HasValue => _snapshot.Value is not null;
+
+    public T Current => _snapshot.Value
+        ?? throw new InvalidOperationException($"Registry item {Key} has no version loaded.");
 
     public RegistryConfigOrigin Origin => _snapshot.Origin;
 
@@ -50,6 +54,12 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
             {
                 if (await TryAdoptFromRegistryAsync(cancellationToken) || await TryAdoptLocalCopyAsync(cancellationToken))
                     return;
+
+                if (_item.CodeDefault is null)
+                {
+                    _logger.LogWarning("Registry item {Item} has no version to load and no code default.", Key);
+                    return;
+                }
 
                 Adopt(new Snapshot(_item.CodeDefault, RegistryConfigOrigin.CodeDefault, Version: null));
             },
@@ -129,7 +139,7 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
                 _logger.LogWarning("Registry has no active version of {Item}.", Key);
             return fetched;
         }
-        catch (Exception exception) when (IsUnavailable(exception, cancellationToken))
+        catch (Exception exception) when (RegistryApiClient.IsUnavailable(exception, cancellationToken))
         {
             _logger.LogWarning("Registry unavailable for {Item}: {Reason}", Key, exception.Message);
             return null;
@@ -151,12 +161,13 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
 
     private void Adopt(Snapshot snapshot)
     {
+        var value = snapshot.Value ?? throw new ArgumentException("Snapshot without a value.", nameof(snapshot));
         var previous = _snapshot;
         _snapshot = snapshot;
         var level = snapshot.Origin == RegistryConfigOrigin.Registry ? LogLevel.Information : LogLevel.Warning;
         _logger.Log(level, "Registry item {Item} in use: version {Version} from {Origin}.", Key, snapshot.Version, snapshot.Origin);
         if (previous.Version != snapshot.Version)
-            Notify(new RegistryConfigChange<T>(Key, snapshot.Value, snapshot.Origin, snapshot.Version));
+            Notify(new RegistryConfigChange<T>(Key, value, snapshot.Origin, snapshot.Version));
     }
 
     /// <summary>
@@ -190,10 +201,5 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
         }
     }
 
-    // Timeout do HttpClient chega como TaskCanceledException sem o token de quem chamou cancelado.
-    private static bool IsUnavailable(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or System.Text.Json.JsonException
-        || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested);
-
-    private sealed record Snapshot(T Value, RegistryConfigOrigin Origin, int? Version);
+    private sealed record Snapshot(T? Value, RegistryConfigOrigin Origin, int? Version);
 }

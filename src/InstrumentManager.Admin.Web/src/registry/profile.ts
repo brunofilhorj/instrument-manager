@@ -5,7 +5,7 @@ import type { SourceMode, SourceProfile, SourceTarget } from './types';
 export const InstrumentKinds = ['Equity', 'Unit', 'BDR', 'FII', 'ETF', 'CDB', 'Fund'] as const;
 export const SourceModes: readonly SourceMode[] = ['Active', 'Shadow', 'Off'];
 
-const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla'];
+const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla', 'aliasTypes'];
 // `coversAll*` são derivados das listas: a carga inicial os grava, e os hosts os ignoram ao ler.
 const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'coversAllKinds', 'coversAllPaths'];
 
@@ -15,11 +15,12 @@ const TargetFields = ['kinds', 'pathPrefixes', 'mode', 'coversAllKinds', 'covers
  */
 export function asSourceProfile(content: JsonValue): SourceProfile | null {
   if (!isObject(content) || !hasOnly(content, ProfileFields)) return null;
-  const { sourceId, canCreateInstruments, targets, freshnessSla = null } = content;
+  const { sourceId, canCreateInstruments, targets, freshnessSla = null, aliasTypes = null } = content;
   const valid =
     typeof sourceId === 'string' &&
     typeof canCreateInstruments === 'boolean' &&
     (freshnessSla === null || typeof freshnessSla === 'string') &&
+    (aliasTypes === null || isTextList(aliasTypes)) &&
     Array.isArray(targets) &&
     targets.every(isTarget);
   return valid ? (content as unknown as SourceProfile) : null;
@@ -44,6 +45,12 @@ const hasOnly = (value: object, fields: readonly string[]) => Object.keys(value)
 
 export const describeKinds = (target: SourceTarget) => target.kinds.join(', ') || 'Todas as classes';
 export const describePaths = (target: SourceTarget) => target.pathPrefixes.join(', ') || 'Registro inteiro';
+
+/** Sem a lista, vale o direito de criar instrumentos; lista vazia não permite nenhum tipo. */
+export function describeAliasTypes(profile: SourceProfile): string {
+  if (!profile.aliasTypes) return profile.canCreateInstruments ? 'Todos (padrão de quem cria)' : 'Nenhum (padrão de quem não cria)';
+  return profile.aliasTypes.join(', ') || 'Nenhum';
+}
 
 /** `1.02:00:00` vira `26 h`. */
 export function describeSla(sla: string | null | undefined): string {

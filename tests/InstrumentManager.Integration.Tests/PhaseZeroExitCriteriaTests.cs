@@ -111,7 +111,8 @@ public sealed class PhaseZeroExitCriteriaTests(PostgresFixture postgres) : IAsyn
         var configuration = MasterConfiguration();
         var reprojector = ReprojectCommand.Create(
             configuration,
-            await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None));
+            await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None),
+            await ReprojectCommand.LoadSourceProfilesAsync(configuration, CancellationToken.None));
         foreach (var (batchId, _) in LandedBatches.Where(batch => batch.BatchId != FundsBatchId))
             await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
 

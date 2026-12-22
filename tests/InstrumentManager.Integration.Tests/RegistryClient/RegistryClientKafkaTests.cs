@@ -49,6 +49,25 @@ public sealed class RegistryClientKafkaTests(PostgresFixture postgres, KafkaFixt
         Assert.Equal(2, saved?.Version);
     }
 
+    [Fact]
+    public async Task Profile_of_a_new_source_approved_with_the_host_running_is_available_without_a_restart()
+    {
+        await using var bed = await RegistryTestBed.CreateAsync(postgres);
+        var sourceId = $"new-{Guid.CreateVersion7():n}";
+        using var host = await StartHostAsync(OffEverywhere("other"));
+        var profiles = host.Services.GetRequiredService<IRegistryCollection<SourceProfile>>();
+        Assert.Null(profiles.Find(sourceId));
+
+        await ActivateAsync(bed, RegistryTestBed.NewSourceProfile(sourceId, "alice"));
+        await WaitUntilAsync(() => profiles.Find(sourceId) is not null);
+        Assert.Equal(SourceMode.Shadow, Assert.Single(profiles.Find(sourceId)!.Current.Targets).Mode);
+
+        await ActivateAsync(bed, ActiveEverywhere(sourceId, "alice"));
+        await WaitUntilAsync(() => profiles.Find(sourceId)!.Version == 2);
+        Assert.Equal(SourceMode.Active, Assert.Single(profiles.Find(sourceId)!.Current.Targets).Mode);
+        await host.StopAsync();
+    }
+
     private async Task<IHost> StartHostAsync(SourceProfile codeDefault)
     {
         var builder = Host.CreateApplicationBuilder();
@@ -61,7 +80,8 @@ public sealed class RegistryClientKafkaTests(PostgresFixture postgres, KafkaFixt
                     LocalCopyDirectory = _localCopies.Path,
                 },
                 kafka.Options)
-            .AddRegistryConfig(RegistryItems.SourceProfile(codeDefault));
+            .AddRegistryConfig(RegistryItems.SourceProfile(codeDefault))
+            .AddRegistryCollection(RegistryItems.SourceProfiles("Local"));
         var host = builder.Build();
         await host.StartAsync();
         return host;

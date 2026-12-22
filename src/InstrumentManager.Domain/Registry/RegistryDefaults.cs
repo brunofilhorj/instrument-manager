@@ -59,6 +59,10 @@ public static class RegistryDefaults
             targets: [new SourceTarget(PhaseKinds, pathPrefixes: [], mode)]);
     }
 
+    /// <summary>Os perfis da semente, com o modo da Nelogica conforme o ambiente.</summary>
+    public static IReadOnlyList<SourceProfile> SourceProfiles(string? environmentName) =>
+        [InoaProfile, NelogicaProfileForEnvironment(environmentName)];
+
     public static FieldPolicySet FieldPolicySet { get; } = new(FieldPolicySeed.Load());
 
     public static CurationSla CurationSla { get; } = new(

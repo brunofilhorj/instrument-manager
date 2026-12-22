@@ -167,7 +167,7 @@ public sealed class RegistryConfigFallbackTests : IDisposable
                 BaseAddress = new Uri("http://127.0.0.1:9/"),
                 LocalCopyDirectory = _localCopies.Path,
             })
-            .AddRegistryConfig(RegistryItems.InoaProfile)
+            .AddRegistryConfig(RegistryItems.SourceProfile(RegistryDefaults.InoaProfile))
             .AddRegistryConfig(RegistryItems.FieldPolicySet);
         using var host = builder.Build();
 

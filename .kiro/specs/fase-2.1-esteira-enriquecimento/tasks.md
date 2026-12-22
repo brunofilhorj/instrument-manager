@@ -54,7 +54,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-03 — Perfis de fonte dinâmicos
+- [x] T-03 — Perfis de fonte dinâmicos
 
 **Objetivo:** Fonte nova só com perfil no Registry.
 

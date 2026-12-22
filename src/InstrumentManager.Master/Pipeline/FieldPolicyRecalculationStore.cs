@@ -188,7 +188,7 @@ public sealed class FieldPolicyRecalculationStore(NpgsqlDataSource dataSource, T
             connection,
             transaction);
         return await command.ExecuteScalarAsync(cancellationToken) as string
-            ?? Serialize(RegistryItems.FieldPolicySet.CodeDefault);
+            ?? Serialize(RegistryDefaults.FieldPolicySet);
     }
 
     private async Task SupersedeRunningAsync(
