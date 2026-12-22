@@ -11,8 +11,6 @@ public static class LandingSchema
     public static SchemaRunner Runner { get; } = new("landing_schema_migrations",
     [
         new(LandingMigrationV001.Version, LandingMigrationV001.Name, LandingMigrationV001.Up),
-        new(LandingMigrationV002.Version, LandingMigrationV002.Name, LandingMigrationV002.Up),
-        new(LandingMigrationV003.Version, LandingMigrationV003.Name, LandingMigrationV003.Up),
     ]);
 
     public static Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default) =>

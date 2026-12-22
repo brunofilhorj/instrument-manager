@@ -2,11 +2,14 @@ using InstrumentManager.Domain;
 
 namespace InstrumentManager.Normalizer.Persistence;
 
+/// <summary>
+/// Papéis, instrumentos e aliases, com a quarentena, as referências pendentes e a outbox do conflito de identidade.
+/// </summary>
 public static class IdentityMigrationV001
 {
     public const int Version = 1;
 
-    public const string Name = "instrument_aliases";
+    public const string Name = "identity";
 
     public static string Up { get; } = Build();
 
@@ -36,6 +39,7 @@ public static class IdentityMigrationV001
                 instrument_id uuid PRIMARY KEY,
                 kind text NOT NULL,
                 subtype text NULL,
+                segment text NULL,
                 status text NOT NULL,
                 name text NOT NULL,
                 currency text NOT NULL,
@@ -80,6 +84,70 @@ public static class IdentityMigrationV001
             -- Cobre o ISIN, que não entra no índice único, e o histórico com valid_to preenchido.
             CREATE INDEX ix_instrument_aliases_type_value
                 ON instrument_aliases (id_type, id_value);
+
+            -- Guarda os identificadores do conflito para a decisão reatribuir o alias.
+            CREATE TABLE quarantine (
+                quarantine_id uuid PRIMARY KEY,
+                source_system text NOT NULL,
+                reason text NOT NULL,
+                instrument_ids uuid[] NOT NULL,
+                identifiers jsonb NOT NULL DEFAULT '[]'::jsonb,
+                recorded_at timestamptz NOT NULL,
+                resolved_at timestamptz NULL,
+                issue_id text NULL,
+                decision text NULL,
+                target_instrument_id uuid NULL,
+                CONSTRAINT ck_quarantine_source CHECK (length(btrim(source_system)) > 0),
+                CONSTRAINT ck_quarantine_reason CHECK (length(btrim(reason)) > 0),
+                CONSTRAINT ck_quarantine_identifiers CHECK (jsonb_typeof(identifiers) = 'array'),
+                CONSTRAINT ck_quarantine_issue_id CHECK (issue_id IS NULL OR length(btrim(issue_id)) > 0),
+                CONSTRAINT ck_quarantine_decision CHECK (decision IS NULL OR length(btrim(decision)) > 0)
+            );
+
+            CREATE INDEX ix_quarantine_open
+                ON quarantine (recorded_at)
+                WHERE resolved_at IS NULL;
+
+            CREATE TABLE pending_references (
+                pending_id uuid PRIMARY KEY,
+                source_system text NOT NULL,
+                kind text NOT NULL,
+                identifiers jsonb NOT NULL,
+                recorded_at timestamptz NOT NULL,
+                CONSTRAINT ck_pending_source CHECK (length(btrim(source_system)) > 0),
+                CONSTRAINT ck_pending_kind CHECK (length(btrim(kind)) > 0)
+            );
+
+            -- Outbox do conflito de identidade. O prefixo existe porque o Normalizer e o Master usam o mesmo banco.
+            -- trace_parent é o traceparent W3C do span que gravou a linha; sem tracing, nulo.
+            CREATE TABLE normalizer_outbox (
+                event_id text PRIMARY KEY,
+                type text NOT NULL,
+                schema_version integer NOT NULL,
+                subject text NOT NULL,
+                occurred_at timestamptz NOT NULL,
+                correlation_id text NULL,
+                causation_id text NULL,
+                payload jsonb NOT NULL,
+                trace_parent text NULL,
+                published_at timestamptz NULL,
+                CONSTRAINT ck_normalizer_outbox_event_id CHECK (length(btrim(event_id)) > 0),
+                CONSTRAINT ck_normalizer_outbox_type CHECK (length(btrim(type)) > 0),
+                CONSTRAINT ck_normalizer_outbox_schema_version CHECK (schema_version > 0),
+                CONSTRAINT ck_normalizer_outbox_subject CHECK (length(btrim(subject)) > 0),
+                CONSTRAINT ck_normalizer_outbox_payload CHECK (jsonb_typeof(payload) = 'object')
+            );
+
+            CREATE INDEX ix_normalizer_outbox_unpublished
+                ON normalizer_outbox (occurred_at)
+                WHERE published_at IS NULL;
+
+            -- Tabela própria: o Master já usa applied_dq_resolved no mesmo banco.
+            CREATE TABLE normalizer_applied_dq_resolved (
+                event_id text PRIMARY KEY,
+                applied_at timestamptz NOT NULL,
+                CONSTRAINT ck_normalizer_applied_dq_resolved_event CHECK (length(btrim(event_id)) > 0)
+            );
             """;
     }
 

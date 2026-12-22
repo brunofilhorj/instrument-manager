@@ -11,7 +11,6 @@ public static class NormalizerSchema
     public static SchemaRunner Runner { get; } = new("normalizer_schema_migrations",
     [
         new(NormalizerMigrationV001.Version, NormalizerMigrationV001.Name, NormalizerMigrationV001.Up),
-        new(NormalizerMigrationV002.Version, NormalizerMigrationV002.Name, NormalizerMigrationV002.Up),
     ]);
 
     public static Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default) =>

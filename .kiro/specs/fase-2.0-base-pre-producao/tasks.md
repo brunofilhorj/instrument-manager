@@ -53,7 +53,7 @@ A orientação no `AGENTS.md` e em `docs/spec/` já foi incluída junto com esta
 
 ---
 
-- [ ] T-03 — Uma migração para Landing, identidade e Normalizer
+- [x] T-03 — Uma migração para Landing, identidade e Normalizer
 
 **Objetivo:** Consolidar os donos que o Master espera.
 
