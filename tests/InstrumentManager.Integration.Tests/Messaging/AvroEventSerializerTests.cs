@@ -50,8 +50,8 @@ public sealed class AvroEventSerializerTests(KafkaFixture kafka)
         object[] envelopes =
         [
             Envelope(EventTypes.DqConflictDetected, new DqConflictDetected("instr-cdb", "fixedIncome.indexPercentage",
-                [new DisputedClaim("claim-1", "inoa", register.GetProperty("interestRateAsIndexPercentage"))], "Divergência.")),
-            Envelope(EventTypes.DqResolved, new DqResolved("instr-cdb", "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator")),
+                [new DisputedClaim("claim-1", "inoa", register.GetProperty("interestRateAsIndexPercentage"))], "Divergência.", DqCategory.Field)),
+            Envelope(EventTypes.DqResolved, new DqResolved("instr-cdb", "fixedIncome.indexPercentage", "ChooseClaim", "claim-1", "curator", DqCategory.Field)),
         ];
 
         foreach (var envelope in envelopes)
@@ -71,6 +71,25 @@ public sealed class AvroEventSerializerTests(KafkaFixture kafka)
         Assert.Equal(ConfluentMagicByte, payload[0]);
         Assert.Equal(registered.Id, BinaryPrimitives.ReadInt32BigEndian(payload.AsSpan(1, 4)));
         Assert.Equal(Compatibility.Backward, await registry.GetCompatibilityAsync(subject));
+    }
+
+    [Fact]
+    public async Task Incompatible_schema_is_refused_with_the_cleanup_instruction()
+    {
+        const string previous = """{"type":"record","name":"Sample","fields":[{"name":"id","type":"string"}]}""";
+        const string changed =
+            """{"type":"record","name":"Sample","fields":[{"name":"id","type":"string"},{"name":"category","type":"string"}]}""";
+        using var registry = kafka.CreateSchemaRegistryClient();
+        var topic = "test.incompatible-" + Guid.CreateVersion7().ToString("n");
+        await TopicSchemaRegistration.RegisterAsync(registry, topic, previous);
+
+        var error = await Assert.ThrowsAsync<IncompatibleTopicSchemaException>(
+            () => TopicSchemaRegistration.RegisterAsync(registry, topic, changed));
+
+        Assert.Equal(TopicSchemaRegistration.SubjectFor(topic), error.Subject);
+        Assert.Contains(error.Subject, error.Message, StringComparison.Ordinal);
+        Assert.Contains("docker compose down -v", error.Message, StringComparison.Ordinal);
+        Assert.Single(await registry.GetSubjectVersionsAsync(error.Subject));
     }
 
     private static async Task<object?> RoundTripAsync(ISchemaRegistryClient registry, object envelope, string topic)

@@ -139,7 +139,7 @@ public sealed class CandidateApplier(
             return new CandidateApplyResult(false, null);
         }
 
-        if ((resolved.Category ?? DqCategory.Field) != DqCategory.Field || !IsValueDecision(resolved.Decision))
+        if (resolved.Category != DqCategory.Field || !IsValueDecision(resolved.Decision))
         {
             await transaction.CommitAsync(cancellationToken);
             return new CandidateApplyResult(false, null);

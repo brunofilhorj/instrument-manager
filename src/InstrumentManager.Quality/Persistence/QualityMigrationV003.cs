@@ -1,6 +1,6 @@
 namespace InstrumentManager.Quality.Persistence;
 
-/// <summary>Nome do instrumento na issue, vindo do <c>dq.conflict-detected</c> v3, para a fila mostrar o que é o UUID.</summary>
+/// <summary>Nome do instrumento na issue, vindo do <c>dq.conflict-detected</c>, para a fila mostrar o que é o UUID.</summary>
 public static class QualityMigrationV003
 {
     public const int Version = 3;

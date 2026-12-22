@@ -6,7 +6,7 @@ A Fase 0 publica os eventos do catálogo em [`docs/spec/09-eventos.md`](../../do
 
 ## Quando usar
 
-No produtor que publica um fato e no consumidor que desserializa o mesmo fato. Campo novo entra opcional, com compatibilidade para trás.
+No produtor que publica um fato e no consumidor que desserializa o mesmo fato. A regra para mudar um campo está em "Evolução dos schemas".
 
 ## Quando não usar
 
@@ -43,7 +43,9 @@ var updated = new EventEnvelope<InstrumentUpdated>(
 
 ## Evolução dos schemas
 
-Um schema publicado não muda. Mudança de contrato é um arquivo novo, `v<n+1>.avsc`, ao lado dos anteriores, e o `SchemaVersion` do envelope acompanha.
+**Antes da produção** (até o fim da Fase 3; ver "Antes da produção" no [`AGENTS.md`](../../AGENTS.md)), cada evento tem só a `v1.avsc`, alterada no lugar. Não crie `v2` nem campo opcional só por compatibilidade: opcional é o campo que pode mesmo faltar. Se a mudança for incompatível com o que o ambiente local já gravou, o registry recusa o schema e a mensagem pede para zerar os volumes; até lá o evento espera na outbox.
+
+**Depois do congelamento**, um schema publicado não muda. Mudança de contrato é um arquivo novo, `v<n+1>.avsc`, ao lado dos anteriores, e o `SchemaVersion` do envelope acompanha.
 
 - **Campo novo é opcional com default:** união com `null` e `"default": null`. Assim o leitor novo lê o que a versão anterior escreveu (compatibilidade backward).
 - **Não remova nem renomeie campo, não troque tipo e não acrescente campo obrigatório.** Isso é quebra.

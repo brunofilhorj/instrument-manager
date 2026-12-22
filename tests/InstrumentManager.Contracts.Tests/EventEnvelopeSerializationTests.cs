@@ -227,7 +227,8 @@ public class EventEnvelopeSerializationTests
                     new DisputedClaim("claim-a", "inoa", left.RootElement.Clone()),
                     new DisputedClaim("claim-b", "manual", right.RootElement.Clone()),
                 ],
-                "tolerance"));
+                "tolerance",
+                DqCategory.Field));
 
         var back = RoundTrip(conflict);
         Assert.Equal(2, back.Data.Claims.Count);
@@ -246,30 +247,34 @@ public class EventEnvelopeSerializationTests
             conflict.OccurredAt,
             conflict.CorrelationId,
             conflict.EventId,
-            new DqResolved(conflict.Subject, "fixedIncome.fixedRate", "accept", "claim-a", "ops"));
+            new DqResolved(conflict.Subject, "fixedIncome.fixedRate", "accept", "claim-a", "ops", DqCategory.Field));
 
         var done = RoundTrip(resolved);
         Assert.Equal("accept", done.Data.Decision);
         Assert.Equal("claim-a", done.Data.WinningClaimId);
         Assert.Equal("ops", done.Data.DecidedBy);
         Assert.Equal(conflict.EventId, done.CausationId);
-        Assert.Null(done.Data.Category);
+        Assert.Equal(DqCategory.Field, done.Data.Category);
         Assert.Null(done.Data.Value);
         Assert.Null(done.Data.ValidTo);
     }
 
     [Fact]
-    public void Conflict_json_written_before_optional_fields_defaults_category_to_field()
+    public void Conflict_json_without_category_is_rejected()
     {
         const string json =
             """{"InstrumentId":"instr-1","Path":"name","Claims":[],"Reason":"divergência"}""";
 
-        var conflict = JsonSerializer.Deserialize<DqConflictDetected>(json, Json);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DqConflictDetected>(json, Json));
+    }
 
-        Assert.NotNull(conflict);
-        Assert.Equal(DqCategory.Field, conflict.Category);
-        Assert.Null(conflict.Criticality);
-        Assert.Null(conflict.InstrumentKind);
+    [Fact]
+    public void Resolution_json_without_category_is_rejected()
+    {
+        const string json =
+            """{"InstrumentId":"instr-1","Path":"name","Decision":"accept","WinningClaimId":"claim-a","DecidedBy":"ops"}""";
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DqResolved>(json, Json));
     }
 
     private static T RoundTrip<T>(T value)

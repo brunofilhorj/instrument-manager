@@ -2,7 +2,7 @@
   "type": "record",
   "name": "DqConflictDetectedEvent",
   "namespace": "im.dq",
-  "doc": "Conflito de campo que pede curadoria.",
+  "doc": "Conflito que pede curadoria.",
   "fields": [
     {
       "name": "eventId",
@@ -29,18 +29,12 @@
     },
     {
       "name": "correlationId",
-      "type": [
-        "null",
-        "string"
-      ],
+      "type": ["null", "string"],
       "default": null
     },
     {
       "name": "causationId",
-      "type": [
-        "null",
-        "string"
-      ],
+      "type": ["null", "string"],
       "default": null
     },
     {
@@ -85,6 +79,29 @@
           {
             "name": "reason",
             "type": "string"
+          },
+          {
+            "name": "category",
+            "type": "string",
+            "doc": "Field, Identity ou SourceFreshness."
+          },
+          {
+            "name": "criticality",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Critical, Normal ou Low."
+          },
+          {
+            "name": "instrumentKind",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Classe canônica."
+          },
+          {
+            "name": "instrumentName",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Nome do instrumento, para a fila de curadoria; ausente na quarentena sem instrumento."
           }
         ]
       }

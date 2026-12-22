@@ -18,7 +18,7 @@ A orientação no `AGENTS.md` e em `docs/spec/` já foi incluída junto com esta
 
 ## Grupo 1 — Contratos
 
-- [ ] T-01 — Avro com uma versão por evento
+- [x] T-01 — Avro com uma versão por evento
 
 **Objetivo:** Consolidar os schemas na `v1`.
 

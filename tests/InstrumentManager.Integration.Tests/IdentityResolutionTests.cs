@@ -114,7 +114,7 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
             new[] { cetip.InstrumentId.ToString(), b3.InstrumentId.ToString() },
             id => id == conflict.InstrumentId);
         Assert.False(string.IsNullOrWhiteSpace(conflict.InstrumentName));
-        Assert.Equal(3, await OutboxSchemaVersionAsync(connection));
+        Assert.Equal(1, await OutboxSchemaVersionAsync(connection));
     }
 
     [Fact]

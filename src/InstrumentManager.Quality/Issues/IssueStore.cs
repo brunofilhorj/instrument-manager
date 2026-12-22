@@ -242,7 +242,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             eventId,
             instrumentId,
             path,
-            conflict.Category ?? DqCategory.Field,
+            conflict.Category,
             conflict.Criticality,
             BlankToNull(conflict.InstrumentKind),
             reason,

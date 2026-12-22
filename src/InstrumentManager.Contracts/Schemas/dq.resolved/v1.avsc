@@ -29,18 +29,12 @@
     },
     {
       "name": "correlationId",
-      "type": [
-        "null",
-        "string"
-      ],
+      "type": ["null", "string"],
       "default": null
     },
     {
       "name": "causationId",
-      "type": [
-        "null",
-        "string"
-      ],
+      "type": ["null", "string"],
       "default": null
     },
     {
@@ -68,6 +62,40 @@
           {
             "name": "decidedBy",
             "type": "string"
+          },
+          {
+            "name": "category",
+            "type": "string",
+            "doc": "Field, Identity ou SourceFreshness."
+          },
+          {
+            "name": "issueId",
+            "type": ["null", "string"],
+            "default": null
+          },
+          {
+            "name": "value",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "JSON informado pelo curador quando não escolhe um claim."
+          },
+          {
+            "name": "validTo",
+            "type": [
+              "null",
+              {
+                "type": "int",
+                "logicalType": "date"
+              }
+            ],
+            "default": null,
+            "doc": "Validade do override. Data de calendário."
+          },
+          {
+            "name": "targetInstrumentId",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Instrumento escolhido numa decisão de identidade."
           }
         ]
       }

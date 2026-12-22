@@ -30,7 +30,7 @@ internal static class IdentityConflict
             claims,
             reason,
             DqCategory.Identity,
-            criticality: null,
+            Criticality: null,
             kind?.ToString(),
             instrumentName));
     }
