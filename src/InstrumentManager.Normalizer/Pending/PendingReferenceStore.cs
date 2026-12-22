@@ -65,6 +65,19 @@ public sealed class PendingReferenceStore(NpgsqlDataSource dataSource, TimeProvi
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>How much waits, by source and type.</summary>
+    public async Task<IReadOnlyList<Backlog>> BacklogAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT source_system, item_type, count(*), min(recorded_at) FROM pending_references GROUP BY source_system, item_type");
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var now = time.GetUtcNow();
+        var backlog = new List<Backlog>();
+        while (await reader.ReadAsync(cancellationToken))
+            backlog.Add(new Backlog(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), now - reader.GetFieldValue<DateTimeOffset>(3)));
+        return backlog;
+    }
+
     /// <summary>Drops what waited for the key, unless it is newer than the item that has just gone on.</summary>
     public Task ReleaseAsync(PendingKey key, DateTimeOffset observedAt, CancellationToken cancellationToken) =>
         DeleteAsync(

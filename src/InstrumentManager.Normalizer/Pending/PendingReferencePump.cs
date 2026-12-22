@@ -21,6 +21,7 @@ public sealed class PendingReferencePump(
     CandidateProcessor candidates,
     IRegistryCollection<SourceProfile> profiles,
     IRegistryCollection<EnrichmentType> types,
+    PendingReferenceMetrics metrics,
     ILogger<PendingReferencePump> logger)
 {
     /// <summary>Returns how many items stopped waiting.</summary>
@@ -43,6 +44,7 @@ public sealed class PendingReferencePump(
             }
         }
 
+        metrics.Record(await store.BacklogAsync(cancellationToken));
         return settled;
     }
 

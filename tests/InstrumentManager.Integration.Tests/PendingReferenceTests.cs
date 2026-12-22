@@ -35,6 +35,22 @@ public sealed class PendingReferenceTests(PostgresFixture postgres) : Enrichment
     }
 
     [Fact]
+    public async Task Metrics_tell_how_many_wait_and_for_how_long()
+    {
+        await StartAsync(Target(SourceMode.Active));
+        using var metrics = new BacklogListener(Service<PendingReferenceMetrics>());
+        await NormalizeAsync("b1", Item("A-1", Reference("main", ("TICKER", "ENBR3"))));
+        Clock.Advance(TimeSpan.FromHours(5));
+        await NormalizeAsync("b2", Item("A-2", Reference("main", ("TICKER", "ENBR3"))));
+        await DrainAsync();
+        Assert.Equal((2, TimeSpan.FromHours(5)), metrics.Read(Source, "analysis"));
+
+        await RegisterAsync("ENBR3", "A");
+        await DrainAsync();
+        Assert.Equal((0, TimeSpan.Zero), metrics.Read(Source, "analysis"));
+    }
+
+    [Fact]
     public async Task Newer_item_takes_the_place_of_the_one_that_waits_and_keeps_the_deadline()
     {
         await StartAsync(Target(SourceMode.Active));

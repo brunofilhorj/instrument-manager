@@ -60,6 +60,7 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton<BatchBacklogMetrics>();
         services.AddSingleton<EnrichmentOutbox>();
         services.AddSingleton<PendingReferenceStore>();
+        services.AddSingleton<PendingReferenceMetrics>();
         services.AddSingleton<PendingReferencePump>();
         services.AddSingleton<EnrichmentProcessor>();
         services.AddSingleton<CandidateProcessor>();

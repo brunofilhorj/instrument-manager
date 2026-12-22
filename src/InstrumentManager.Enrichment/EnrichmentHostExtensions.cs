@@ -48,9 +48,11 @@ public static class EnrichmentHostExtensions
         services.AddSingleton<EnrichmentHandlers>();
         services.AddSingleton<EnrichmentPipeline>();
         services.AddSingleton<OutboxDispatcher>();
+        services.AddSingleton<ApprovalQueueMetrics>();
         services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
         services.AddHostedService<EnrichmentDatabaseInitializer>();
         services.AddHostedService<OutboxWorker>();
+        services.AddHostedService<ApprovalQueueWorker>();
         AddKafka(services, kafka);
         return services;
     }

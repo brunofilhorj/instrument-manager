@@ -22,11 +22,16 @@ internal static class InoaSamples
         return Assert.Single(new InoaMapper().Map(raw, DateOnly.FromDateTime(observedAt.UtcDateTime)).ClaimSets());
     }
 
-    public static string PathOf(string fileName)
+    public static string PathOf(string fileName) => Find("inoa", fileName);
+
+    /// <summary>Fonte e tipo inventados, de <c>samples/synthetic</c>.</summary>
+    public static string SyntheticPathOf(string fileName) => Find("synthetic", fileName);
+
+    private static string Find(string folder, string fileName)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "samples", "inoa", fileName);
+            var candidate = Path.Combine(directory.FullName, "samples", folder, fileName);
             if (File.Exists(candidate))
                 return candidate;
         }

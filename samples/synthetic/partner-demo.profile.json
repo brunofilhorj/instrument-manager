@@ -1,0 +1,7 @@
+{
+  "sourceId": "partner-demo",
+  "canCreateInstruments": false,
+  "targets": [
+    { "kinds": [], "pathPrefixes": [], "mode": "Active", "enrichmentTypes": ["analystNote"] }
+  ]
+}

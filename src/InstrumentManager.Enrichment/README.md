@@ -29,6 +29,15 @@ Em `Series`, uma observação nova não substitui a que o curador está vendo. A
 
 Implemente `IEnrichmentHandler` (`InstrumentManager.Sdk.Enrichers`). Sem handler, vale o genérico do destino. Em `Facet`, o schema valida e o conteúdo é guardado como veio. Em `Claims`, o conteúdo é um mapa de caminho para valor e sai em `instrument.candidate`, com a fonte e a data originais.
 
+## Métricas
+
+| Métrica | Rótulos | O que diz |
+| --- | --- | --- |
+| `enrichment.items` | `enrichment.type`, `source.id`, `outcome` | Itens por resultado: o estado em que ficaram, ou `Repeated`. |
+| `enrichment.approval.pending`, `enrichment.approval.oldest_age` | `enrichment.type`, `source.id` | Quantos esperam aprovação, e há quanto tempo espera o mais antigo. |
+
+O painel Enriquecimento do Grafana mostra as duas, com as referências pendentes do Normalizer (`normalizer.references.*`).
+
 ## Configuração
 
 | Chave | Uso |

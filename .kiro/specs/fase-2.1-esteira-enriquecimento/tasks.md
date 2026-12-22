@@ -254,7 +254,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 6 — Fechamento
 
-- [ ] T-15 — Observabilidade, compose e roteiro
+- [x] T-15 — Observabilidade, compose e roteiro
 
 **Objetivo:** Rodar e observar a esteira localmente.
 

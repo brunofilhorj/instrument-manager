@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
+using InstrumentManager.Enrichment.Pipeline;
 using InstrumentManager.Quality.Endpoints;
 using InstrumentManager.Quality.Issues;
 using InstrumentManager.Quality.Sla;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace InstrumentManager.Integration.Tests;
 
@@ -54,6 +56,25 @@ public sealed class EnrichmentApprovalTests(PostgresFixture postgres) : Enrichme
         Assert.Equal(["Declined"], await StatesAsync());
         Assert.Empty(await IssuesAsync());
         Assert.Null(await ReadAsync());
+    }
+
+    [Fact]
+    public async Task Metrics_tell_how_many_wait_and_for_how_long()
+    {
+        using var metrics = new ApprovalQueueMetrics();
+        using var listener = new BacklogListener(metrics);
+        using var worker = new ApprovalQueueWorker(DataSource, metrics, Clock, NullLogger<ApprovalQueueWorker>.Instance);
+        Policy(ApprovalMode.Manual);
+        await SendAsync(Item(1));
+        Clock.Advance(TimeSpan.FromHours(2));
+        await worker.MeasureAsync(CancellationToken.None);
+        Assert.Equal((1, TimeSpan.FromHours(2)), listener.Read(Source, TypeName));
+
+        using var response = await DecideAsync(Assert.Single(await IssuesAsync()), "Approve");
+        await DeliverDecisionsAsync();
+        await worker.MeasureAsync(CancellationToken.None);
+
+        Assert.Equal((0, TimeSpan.Zero), listener.Read(Source, TypeName));
     }
 
     [Fact]

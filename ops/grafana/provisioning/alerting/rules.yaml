@@ -169,3 +169,67 @@ groups:
         annotations:
           summary: "{{ $labels.job }} usa o padrão do código para {{ $labels.kind }}/{{ $labels.key }}."
           description: "O Registry (Admin.Api) não respondeu e não havia cópia local. O host segue com a configuração embutida até o Registry voltar."
+      - uid: im-enrichment-approval-age
+        title: Enriquecimento parado na aprovação
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (enrichment_type, source_id) (enrichment_approval_oldest_age_seconds)'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 86400
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Há item de {{ $labels.enrichment_type }} da fonte {{ $labels.source_id }} esperando aprovação há mais de 1 dia."
+          description: "Abra a fila na Admin.Web, na categoria Enriquecimento em aprovação. Se o volume for alto, reveja a política do tipo."
+      - uid: im-pending-reference-age
+        title: Item esperando instrumento
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (enrichment_type, source_id) (normalizer_references_oldest_age_seconds)'
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 259200
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Há item de {{ $labels.enrichment_type }} da fonte {{ $labels.source_id }} esperando há mais de 3 dias um instrumento que não está no cadastro."
+          description: "Veja as issues da categoria Instrumento não encontrado: o identificador pode estar errado na fonte, ou falta o cadastro."

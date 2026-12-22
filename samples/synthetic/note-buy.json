@@ -1,0 +1,12 @@
+{
+  "sourceId": "partner-demo",
+  "type": "analystNote",
+  "schemaVersion": 1,
+  "itemKey": "N-1",
+  "operation": "Upsert",
+  "references": [
+    { "refId": "main", "identifiers": [{ "type": "TICKER", "value": "ENBR3F" }], "required": true }
+  ],
+  "observedAt": "2026-12-22T13:00:00Z",
+  "payload": { "rating": "Buy", "targetPrice": 24.5 }
+}
