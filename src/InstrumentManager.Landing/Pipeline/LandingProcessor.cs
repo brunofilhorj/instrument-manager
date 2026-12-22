@@ -1,6 +1,7 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Sources;
 using InstrumentManager.Telemetry;
 
 namespace InstrumentManager.Landing.Pipeline;
@@ -14,6 +15,7 @@ public sealed class LandingProcessor(
     IRawStorage storage,
     IRawBatchStore batches,
     IRawStoredPublisher publisher,
+    MapperRegistry mappers,
     TimeProvider time)
 {
     public async Task<EventEnvelope<RawStored>> StoreAsync(
@@ -70,7 +72,7 @@ public sealed class LandingProcessor(
         byte[] payload,
         CancellationToken cancellationToken)
     {
-        var cadastralHash = CadastralHasher.TryHash(received.SourceId, payload);
+        var cadastralHash = (mappers.Find(received.Format) as ICadastralFingerprint)?.CadastralHash(payload);
         if (cadastralHash is null)
             return (null, null);
 

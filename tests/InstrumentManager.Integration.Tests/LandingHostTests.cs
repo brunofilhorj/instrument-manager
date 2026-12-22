@@ -1,3 +1,4 @@
+using InstrumentManager.Sources;
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing;
 using InstrumentManager.Landing.Persistence;
@@ -84,6 +85,7 @@ public sealed class LandingHostTests(PostgresFixture postgres) : IDisposable
             new StepStorage(steps),
             new StepBatches(steps),
             new StepPublisher(steps),
+            MapperRegistry.Discover(),
             TimeProvider.System);
         var pump = new LandingPump(inbox, processor);
         using var stop = new CancellationTokenSource();

@@ -44,7 +44,7 @@ public sealed class NelogicaMapper : IInstrumentMapper
 {
     public string Format => "nelogica.instrument.v1";
 
-    public IAsyncEnumerable<InstrumentClaimSet> MapAsync(RawEnvelope raw, CancellationToken ct)
+    public IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today)
     {
         var m = JsonSerializer.Deserialize<NelogicaInstrument>(raw.Payload.Span, Json.Options)!;
         var kind = TypeMap.Resolve(m.InstrumentType);   // desconhecido => quarentena
@@ -67,14 +67,12 @@ public sealed class NelogicaMapper : IInstrumentMapper
             .AddIssuerOrFund(kind, m.Cnpj, m.LegalName)
             .Build();
 
-        var prices = new[] { new PriceObservation(PriceType.Last, m.LastPrice, m.Currency, at) };
-        var set = new InstrumentClaimSet(kind, ids, claims, at, prices);
-        return new[] { set }.ToAsyncEnumerable();
+        return [MappingResult.Mapped(new InstrumentClaimSet(kind, ids, claims, at))];
     }
 }
 ```
 
-O InstrumentClaimSet ganhou a lista opcional `Prices`. Valores como zero, vazio e as sentinelas do exemplo ("string", data 0001) são descartados no mapeador, sem claim, com aviso para a Quality.
+O preço não passa pelo claim set: entra pela esteira de enriquecimento (Fase 2.2). Valores como zero, vazio e as sentinelas do exemplo ("string", data 0001) são descartados no mapeador, sem claim, com aviso para a Quality.
 
 ## Mesma mensagem, dois ritmos
 

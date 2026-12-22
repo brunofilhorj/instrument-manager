@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using InstrumentManager.Domain;
 using InstrumentManager.Sources.Inoa;
@@ -10,47 +9,22 @@ public sealed class NelogicaMapper : IInstrumentMapper
 {
     public string Format => NelogicaFormats.Json;
 
-    public IAsyncEnumerable<InstrumentClaimSet> MapAsync(RawEnvelope raw, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(raw);
-        cancellationToken.ThrowIfCancellationRequested();
-        return Enumerate(Map(raw), cancellationToken);
-    }
-
-    public IReadOnlyList<InstrumentClaimSet> Map(RawEnvelope raw) =>
-        ClaimSets(MapResults(raw));
-
-    public IReadOnlyList<NelogicaMapResult> MapResults(RawEnvelope raw)
+    /// <remarks>No rule of this format depends on the current day.</remarks>
+    public IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(raw);
         if (!string.Equals(raw.Format, Format, StringComparison.Ordinal))
             throw new ArgumentException($"Format {raw.Format} is not {Format}.", nameof(raw));
 
         using var document = JsonDocument.Parse(raw.Payload);
-        return MapResults(document.RootElement, raw.ReceivedAt);
-    }
-
-    public static IReadOnlyList<InstrumentClaimSet> Map(JsonElement payload, DateTimeOffset receivedAt) =>
-        ClaimSets(MapResults(payload, receivedAt));
-
-    public static IReadOnlyList<NelogicaMapResult> MapResults(JsonElement payload, DateTimeOffset receivedAt)
-    {
-        var results = new List<NelogicaMapResult>();
-        if (payload.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in payload.EnumerateArray())
-                results.Add(TryMapOne(item, receivedAt));
-        }
-        else
-        {
-            results.Add(TryMapOne(payload, receivedAt));
-        }
-
-        return results;
+        var payload = document.RootElement;
+        return payload.ValueKind == JsonValueKind.Array
+            ? payload.EnumerateArray().Select(item => TryMapOne(item, raw.ReceivedAt)).ToArray()
+            : [TryMapOne(payload, raw.ReceivedAt)];
     }
 
     // The mapping is pure, so any exception comes from the item's data: it rejects the item, not the payload.
-    private static NelogicaMapResult TryMapOne(JsonElement item, DateTimeOffset receivedAt)
+    private static MappingResult TryMapOne(JsonElement item, DateTimeOffset receivedAt)
     {
         try
         {
@@ -58,34 +32,34 @@ public sealed class NelogicaMapper : IInstrumentMapper
         }
         catch (Exception exception)
         {
-            return NelogicaMapResult.Unresolved($"Failed to map the item: {exception.Message}");
+            return MappingResult.Discarded(MappingDiscard.Unmapped, $"Failed to map the item: {exception.Message}");
         }
     }
 
-    private static NelogicaMapResult MapOne(JsonElement item, DateTimeOffset receivedAt)
+    private static MappingResult MapOne(JsonElement item, DateTimeOffset receivedAt)
     {
         if (item.ValueKind != JsonValueKind.Object)
-            return NelogicaMapResult.Quarantine("Instrument payload must be a JSON object.");
+            return MappingResult.Discarded(MappingDiscard.Quarantined, "Instrument payload must be a JSON object.");
 
         var typeName = Text(item, "instrumentType");
         var kind = ResolveKind(typeName);
         if (kind is null)
         {
             if (IsDerivative(typeName))
-                return NelogicaMapResult.Unresolved("Sem mapeamento para derivativos.");
+                return MappingResult.Discarded(MappingDiscard.Unmapped, "Sem mapeamento para derivativos.");
 
-            return NelogicaMapResult.Quarantine($"Unsupported Nelogica instrumentType '{typeName ?? "(missing)"}'.");
+            return MappingResult.Discarded(MappingDiscard.Quarantined, $"Unsupported Nelogica instrumentType '{typeName ?? "(missing)"}'.");
         }
 
         var symbol = Text(item, "symbol")?.ToUpperInvariant();
         var currency = Currency(item);
         var name = Text(item, "description");
         if (name is null || currency is null || symbol is null)
-            return NelogicaMapResult.Quarantine("Nelogica instrument is missing a required name, currency, or ticker.");
+            return MappingResult.Discarded(MappingDiscard.Quarantined, "Nelogica instrument is missing a required name, currency, or ticker.");
 
         var identifiers = Identifiers(item, symbol);
         if (identifiers.Count == 0)
-            return NelogicaMapResult.Quarantine("Nelogica instrument has no supported identity identifiers.");
+            return MappingResult.Discarded(MappingDiscard.Quarantined, "Nelogica instrument has no supported identity identifiers.");
 
         var observedAt = UpdatedAt(item) ?? receivedAt;
         var claims = new List<Claim>
@@ -104,7 +78,7 @@ public sealed class NelogicaMapper : IInstrumentMapper
         var cnpj = Cnpj(item);
         AddText(claims, kind is InstrumentKind.FII or InstrumentKind.ETF ? "fund.cnpj" : "issuer.cnpj", cnpj);
 
-        return NelogicaMapResult.Mapped(new InstrumentClaimSet(kind.Value, identifiers, claims, observedAt));
+        return MappingResult.Mapped(new InstrumentClaimSet(kind.Value, identifiers, claims, observedAt));
     }
 
     private static List<IdentifierRef> Identifiers(JsonElement item, string symbol)
@@ -202,22 +176,4 @@ public sealed class NelogicaMapper : IInstrumentMapper
 
     private static Claim TextClaim(string path, string value) =>
         new(path, JsonSerializer.SerializeToElement(value), null, null);
-
-    private static IReadOnlyList<InstrumentClaimSet> ClaimSets(IReadOnlyList<NelogicaMapResult> results) =>
-        results.Where(result => result.ClaimSet is not null)
-            .Select(result => result.ClaimSet!)
-            .ToArray();
-
-    private static async IAsyncEnumerable<InstrumentClaimSet> Enumerate(
-        IReadOnlyList<InstrumentClaimSet> sets,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        foreach (var set in sets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return set;
-        }
-
-        await ValueTask.CompletedTask;
-    }
 }

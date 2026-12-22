@@ -7,6 +7,7 @@ using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Registry.Client;
+using InstrumentManager.Sources;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using SourceProfileConfig = InstrumentManager.Domain.Registry.SourceProfile;
@@ -160,6 +161,7 @@ public static class ReprojectCommand
             dataSource,
             new LocalDiskRawStorage(storagePath),
             new RawBatchStore(dataSource),
+            MapperRegistry.Discover(),
             new IdentityResolver(dataSource, new InMemoryAliasCache(), time),
             new CandidateApplier(
                 dataSource,

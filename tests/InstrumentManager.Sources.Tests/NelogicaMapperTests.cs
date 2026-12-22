@@ -9,12 +9,13 @@ namespace InstrumentManager.Sources.Tests;
 public sealed class NelogicaMapperTests
 {
     private static readonly DateTimeOffset ReceivedAt = new(2026, 12, 17, 18, 5, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 12, 17);
     private readonly NelogicaMapper _mapper = new();
 
     [Fact]
     public void Enbr3f_maps_shadow_claim_fields_and_source_scoped_identifiers()
     {
-        var set = Assert.Single(_mapper.Map(Envelope("enbr3f.json")));
+        var set = Assert.Single(_mapper.Map(Envelope("enbr3f.json"), Today).ClaimSets());
 
         Assert.Equal(InstrumentKind.Equity, set.Kind);
         Assert.Equal(new DateTimeOffset(2026, 12, 17, 18, 0, 0, TimeSpan.Zero), set.ObservedAt);
@@ -42,7 +43,7 @@ public sealed class NelogicaMapperTests
         payload["updatedAt"] = updatedAt;
         payload["expirationDate"] = "9999-12-31T00:00:00Z";
 
-        var set = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload))));
+        var set = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload)), Today).ClaimSets());
 
         Assert.Equal(ReceivedAt, set.ObservedAt);
         Assert.DoesNotContain(set.Claims, claim =>
@@ -54,13 +55,13 @@ public sealed class NelogicaMapperTests
     {
         var stock = JsonNode.Parse(File.ReadAllText(FixturePath("enbr3f.json")))!.AsObject();
         stock["cnpj"] = "05000005000138";
-        var stockSet = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(stock))));
+        var stockSet = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(stock)), Today).ClaimSets());
         Assert.Equal("05000005000138", Text(stockSet, "issuer.cnpj"));
         Assert.DoesNotContain(stockSet.Claims, claim => claim.Path == "fund.cnpj");
 
         var fund = JsonNode.Parse(stock.ToJsonString())!.AsObject();
         fund["instrumentType"] = "fii";
-        var fundSet = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(fund))));
+        var fundSet = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(fund)), Today).ClaimSets());
         Assert.Equal("05000005000138", Text(fundSet, "fund.cnpj"));
         Assert.DoesNotContain(fundSet.Claims, claim => claim.Path == "issuer.cnpj");
         Assert.DoesNotContain(fundSet.Claims, claim => claim.Path.StartsWith("equity.", StringComparison.Ordinal));
@@ -71,15 +72,15 @@ public sealed class NelogicaMapperTests
     {
         var payload = JsonNode.Parse(File.ReadAllText(FixturePath("enbr3f.json")))!.AsObject();
         payload["instrumentType"] = "future";
-        var derivative = Assert.Single(_mapper.MapResults(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload))));
+        var derivative = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload)), Today));
         Assert.Null(derivative.ClaimSet);
-        Assert.False(derivative.Quarantined);
+        Assert.Equal(MappingDiscard.Unmapped, derivative.Discard);
         Assert.Equal("Sem mapeamento para derivativos.", derivative.Reason);
 
         payload["instrumentType"] = "bond";
-        var unknown = Assert.Single(_mapper.MapResults(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload))));
+        var unknown = Assert.Single(_mapper.Map(Envelope(JsonSerializer.SerializeToUtf8Bytes(payload)), Today));
         Assert.Null(unknown.ClaimSet);
-        Assert.True(unknown.Quarantined);
+        Assert.Equal(MappingDiscard.Quarantined, unknown.Discard);
         Assert.Contains("bond", unknown.Reason, StringComparison.Ordinal);
     }
 

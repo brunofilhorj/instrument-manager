@@ -1,4 +1,3 @@
-using System.Text.Json;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 
@@ -11,8 +10,15 @@ internal static class InoaSamples
 {
     public static InstrumentClaimSet Map(string fileName, DateTimeOffset observedAt)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(PathOf(fileName)));
-        return Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.UtcDateTime)));
+        var raw = new RawEnvelope(
+            InoaFileSource.DefaultSourceId,
+            "batch",
+            InoaFormats.Json,
+            File.ReadAllBytes(PathOf(fileName)),
+            observedAt,
+            fileName,
+            new Dictionary<string, string>());
+        return Assert.Single(new InoaMapper().Map(raw, DateOnly.FromDateTime(observedAt.UtcDateTime)).ClaimSets());
     }
 
     public static string PathOf(string fileName)

@@ -35,20 +35,37 @@ Função pura e testável com arquivos de exemplo. Mapeamentos simples podem ser
 public interface IInstrumentMapper
 {
     string Format { get; }   // ex.: fornecedor-a.csv.v2
-    IAsyncEnumerable<InstrumentClaimSet> MapAsync(RawEnvelope raw, CancellationToken ct);
+    IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today);
+}
+
+public sealed record MappingResult   // claim set ou descarte com motivo, nunca os dois
+{
+    public InstrumentClaimSet? ClaimSet { get; }
+    public MappingDiscard? Discard { get; }   // Unmapped | OutOfScope | Quarantined
+    public string? Reason { get; }
+}
+
+public interface ICadastralFingerprint   // opcional, no mapeador
+{
+    string? CadastralHash(ReadOnlyMemory<byte> payload);
 }
 
 public sealed record InstrumentClaimSet(
     InstrumentKind Kind, IReadOnlyList<IdentifierRef> Identifiers,
     IReadOnlyList<Claim> Claims, DateTimeOffset ObservedAt,
-    IReadOnlyList<PriceObservation>? Prices = null);
+    NormalizedIssuer? Issuer = null);
 
 public sealed record Claim(string Path, JsonElement Value, DateTimeOffset? ValidFrom, double? Confidence);
 ```
 
+- **Escolha pelo formato.** O `MapperRegistry` indexa os mapeadores por `Format` e serve ao Landing, ao Normalizer e ao `reproject`. Ele descobre os mapeadores do assembly `InstrumentManager.Sources`, então fonte nova só mexe na própria pasta. Formato repetido falha na subida; formato sem mapeador falha o lote.
+- **Sem relógio.** Quem chama informa o "hoje": o Normalizer passa a data corrente (UTC) e o `reproject`, a data do lote.
+- **Um resultado por item.** Item com dado inválido vira descarte com motivo. Só payload ilegível lança exceção.
+- **Hash cadastral opcional.** Mapeador que implementa `ICadastralFingerprint` dá ao Landing o hash sem os campos que mudam todo dia. Sem ele, o lote fica sem hash cadastral.
+
 ## Enriquecimento
 
-Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor. A partir dela, o `Prices` sai do `InstrumentClaimSet` e o mapeador devolve claims, itens de enriquecimento ou o motivo do descarte.
+Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor. Quando ela chegar, o `MappingResult` ganha os itens de enriquecimento, ao lado do claim set e do descarte.
 
 ```
 public sealed record EnrichmentSubmission(

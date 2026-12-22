@@ -37,7 +37,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Registro de mapeadores por formato
+- [x] T-02 — Registro de mapeadores por formato
 
 **Objetivo:** Normalizer e `reproject` sem `switch` de formato.
 

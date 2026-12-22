@@ -6,8 +6,7 @@ using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Outbox;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
+using InstrumentManager.Sources;
 using Npgsql;
 
 namespace InstrumentManager.Normalizer;
@@ -49,8 +48,7 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
-        services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<NelogicaMapper>();
+        services.AddSingleton(MapperRegistry.Discover());
         services.AddSingleton<IdentityResolver>();
         services.AddSingleton<IdentityDecisionApplier>();
         services.AddSingleton<DqResolvedHandler>();

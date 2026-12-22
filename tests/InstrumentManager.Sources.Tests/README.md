@@ -14,11 +14,11 @@ Não teste survivorship nem a cascata de aliases. Isso é Domain e Normalizer.
 
 ```csharp
 [Fact]
-public async Task Equities_mapeia_ticker_e_isin()
+public void Equities_mapeia_ticker_e_isin()
 {
     var raw = RawEnvelopeFrom("samples/inoa/equities.json", format: "inoa.equities");
 
-    var claimSets = await mapper.MapAsync(raw, CancellationToken.None).ToListAsync();
+    var claimSets = mapper.Map(raw, today).ClaimSets();
 
     var enbr3f = Assert.Single(claimSets);
     Assert.Contains(enbr3f.Identifiers, id => id.Type == IdentifierType.TICKER && id.Value == "ENBR3F");

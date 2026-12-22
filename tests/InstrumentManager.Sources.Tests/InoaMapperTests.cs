@@ -9,7 +9,7 @@ public class InoaMapperTests
     private static readonly DateTimeOffset ObservedAt = new(2026, 12, 8, 18, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Today = new(2026, 12, 8);
 
-    private readonly InoaMapper _mapper = new(new FixedTime(ObservedAt));
+    private readonly InoaMapper _mapper = new();
 
     [Fact]
     public void Enbr3f_maps_identifiers_share_class_and_drops_sentinels()
@@ -18,7 +18,6 @@ public class InoaMapperTests
 
         Assert.Equal(InstrumentKind.Equity, set.Kind);
         Assert.Equal(ObservedAt, set.ObservedAt);
-        Assert.Null(set.Prices);
         Assert.Equal("ENBR", set.Issuer!.Code);
         Assert.Equal("EDP - ENERGIAS DO BRASIL S.A.", set.Issuer.Name);
         Assert.Null(set.Issuer.Cnpj);
@@ -97,26 +96,26 @@ public class InoaMapperTests
               "specification": {{specificationJson}}
             }
             """;
-        using var document = JsonDocument.Parse(json);
-
-        var set = Assert.Single(InoaMapper.Map(document.RootElement, ObservedAt, Today));
+        var set = MapOne(System.Text.Encoding.UTF8.GetBytes(json));
 
         Assert.Equal(Enum.Parse<InstrumentKind>(kind), set.Kind);
         Assert.Equal(shareClass, Text(set, "equity.shareClass"));
     }
 
-    private InstrumentClaimSet Map(string fileName)
+    private InstrumentClaimSet Map(string fileName) => MapOne(File.ReadAllBytes(SamplePath(fileName)));
+
+    private InstrumentClaimSet MapOne(byte[] payload)
     {
         var envelope = new RawEnvelope(
             InoaFileSource.DefaultSourceId,
             "batch",
             InoaFormats.Json,
-            File.ReadAllBytes(SamplePath(fileName)),
+            payload,
             ObservedAt,
-            fileName,
+            null,
             new Dictionary<string, string>());
 
-        return Assert.Single(_mapper.Map(envelope));
+        return Assert.Single(_mapper.Map(envelope, Today).ClaimSets());
     }
 
     private static void AssertIdentifier(InstrumentClaimSet set, IdentifierType type, string value, string? venue = null)
@@ -153,10 +152,5 @@ public class InoaMapperTests
         }
 
         throw new FileNotFoundException($"Amostra {fileName} não encontrada a partir de {AppContext.BaseDirectory}.");
-    }
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

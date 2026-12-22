@@ -39,6 +39,7 @@ public static class LandingServiceCollectionExtensions
         services.AddSingleton<IRawReceivedInbox>(provider => provider.GetRequiredService<RawReceivedInbox>());
         services.AddSingleton<RawStoredChannel>();
         services.AddSingleton<IRawStoredPublisher>(provider => provider.GetRequiredService<RawStoredChannel>());
+        services.AddSingleton(MapperRegistry.Discover());
         services.AddSingleton<LandingProcessor>();
         services.AddSingleton<LandingPump>();
         services.AddSingleton<CurrentClaimBatches>();

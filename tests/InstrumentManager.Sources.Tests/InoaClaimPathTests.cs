@@ -1,4 +1,3 @@
-using System.Text.Json;
 using InstrumentManager.Sources.Inoa;
 
 namespace InstrumentManager.Sources.Tests;
@@ -19,8 +18,15 @@ public sealed class InoaClaimPathTests
         var paths = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var sample in samples)
         {
-            using var document = JsonDocument.Parse(File.ReadAllBytes(sample));
-            foreach (var set in InoaMapper.Map(document.RootElement, ObservedAt, Today))
+            var raw = new RawEnvelope(
+                InoaFileSource.DefaultSourceId,
+                "batch",
+                InoaFormats.Json,
+                File.ReadAllBytes(sample),
+                ObservedAt,
+                null,
+                new Dictionary<string, string>());
+            foreach (var set in new InoaMapper().Map(raw, Today).ClaimSets())
                 paths.UnionWith(set.Claims.Select(claim => claim.Path));
         }
 

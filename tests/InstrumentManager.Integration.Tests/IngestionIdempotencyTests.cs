@@ -54,6 +54,7 @@ public sealed class IngestionIdempotencyTests(PostgresFixture postgres) : IDispo
                 storage,
                 new RawBatchStore(dataSource),
                 new RawStoredChannel(),
+                MapperRegistry.Discover(),
                 TimeProvider.System);
 
             EventEnvelope<RawStored>? stored = null;

@@ -1,45 +1,25 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using InstrumentManager.Domain;
 
 namespace InstrumentManager.Sources.Inoa;
 
-public sealed class InoaMapper : IInstrumentMapper
+public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 {
     private static readonly string[] BdrSuffixes = ["32", "33", "34", "35", "36", "39"];
 
-    private readonly TimeProvider _time;
-
-    public InoaMapper(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
-
     public string Format => InoaFormats.Json;
 
-    public IAsyncEnumerable<InstrumentClaimSet> MapAsync(RawEnvelope raw, CancellationToken cancellationToken)
+    public IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(raw);
-        cancellationToken.ThrowIfCancellationRequested();
-        return Enumerate(Map(raw), cancellationToken);
-    }
+        if (!string.Equals(raw.Format, Format, StringComparison.Ordinal))
+            throw new ArgumentException($"Formato {raw.Format} não é {Format}.", nameof(raw));
 
-    public IReadOnlyList<InstrumentClaimSet> Map(RawEnvelope raw) =>
-        ClaimSets(MapResults(raw));
-
-    public IReadOnlyList<InoaMapResult> MapResults(RawEnvelope raw)
-    {
-        using var document = Open(raw);
-        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
-        return MapResults(document.RootElement, raw.ReceivedAt, today);
-    }
-
-    public static IReadOnlyList<InstrumentClaimSet> Map(JsonElement payload, DateTimeOffset observedAt, DateOnly today) =>
-        ClaimSets(MapResults(payload, observedAt, today));
-
-    public static IReadOnlyList<InoaMapResult> MapResults(JsonElement payload, DateTimeOffset observedAt, DateOnly today)
-    {
-        var results = new List<InoaMapResult>();
-        foreach (var item in Instruments(payload))
+        using var document = JsonDocument.Parse(raw.Payload);
+        var results = new List<MappingResult>();
+        foreach (var item in Instruments(document.RootElement))
         {
-            var result = TryMapOne(item, observedAt, today);
+            var result = TryMapOne(item, raw.ReceivedAt, today);
             if (result is not null)
                 results.Add(result);
         }
@@ -47,29 +27,22 @@ public sealed class InoaMapper : IInstrumentMapper
         return results;
     }
 
-    private JsonDocument Open(RawEnvelope raw)
+    public string? CadastralHash(ReadOnlyMemory<byte> payload)
     {
-        ArgumentNullException.ThrowIfNull(raw);
-        if (!string.Equals(raw.Format, Format, StringComparison.Ordinal))
-            throw new ArgumentException($"Formato {raw.Format} não é {Format}.", nameof(raw));
-
-        return JsonDocument.Parse(raw.Payload);
-    }
-
-    private static IReadOnlyList<InstrumentClaimSet> ClaimSets(IReadOnlyList<InoaMapResult> results)
-    {
-        var sets = new List<InstrumentClaimSet>(results.Count);
-        foreach (var result in results)
+        try
         {
-            if (result.ClaimSet is not null)
-                sets.Add(result.ClaimSet);
+            using var document = JsonDocument.Parse(payload);
+            return InoaNormalizer.CadastralHash(document.RootElement);
         }
-
-        return sets;
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // Not JSON, or text that is not valid UTF-16: the batch is still stored, just without a hash.
+            return null;
+        }
     }
 
     // The mapping is pure, so any exception comes from the item's data: it rejects the item, not the payload.
-    private static InoaMapResult? TryMapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
+    private static MappingResult? TryMapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
     {
         try
         {
@@ -77,22 +50,22 @@ public sealed class InoaMapper : IInstrumentMapper
         }
         catch (Exception exception)
         {
-            return InoaMapResult.Unresolved($"Erro ao mapear o item: {exception.Message}");
+            return MappingResult.Discarded(MappingDiscard.Unmapped, $"Erro ao mapear o item: {exception.Message}");
         }
     }
 
-    private static InoaMapResult? MapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
+    private static MappingResult? MapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
     {
         if (item.ValueKind != JsonValueKind.Object)
             return null;
 
         var fields = InoaFields.Read(item);
         if (IsDerivative(fields))
-            return InoaMapResult.Unresolved("Sem mapeamento para derivativos.");
+            return MappingResult.Discarded(MappingDiscard.Unmapped, "Sem mapeamento para derivativos.");
 
         var resolution = KindResolver.Resolve(fields.CfiCode, fields.AssetCode, fields.Category);
         if (resolution.Kind is null)
-            return InoaMapResult.Unresolved(resolution.Conflict ?? "Kind não resolvido.");
+            return MappingResult.Discarded(MappingDiscard.Unmapped, resolution.Conflict ?? "Kind não resolvido.");
 
         var kind = Refine(resolution.Kind.Value, fields.Specification, fields.Symbol);
         var claims = new InoaClaimList();
@@ -115,8 +88,8 @@ public sealed class InoaMapper : IInstrumentMapper
                 break;
         }
 
-        var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, Prices: null, fields.Issuer);
-        return InoaMapResult.Mapped(claimSet);
+        var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, fields.Issuer);
+        return MappingResult.Mapped(claimSet);
     }
 
     private static bool IsDerivative(InoaFields fields)
@@ -338,18 +311,5 @@ public sealed class InoaMapper : IInstrumentMapper
         }
 
         yield return payload;
-    }
-
-    private static async IAsyncEnumerable<InstrumentClaimSet> Enumerate(
-        IReadOnlyList<InstrumentClaimSet> sets,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        foreach (var set in sets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return set;
-        }
-
-        await ValueTask.CompletedTask;
     }
 }

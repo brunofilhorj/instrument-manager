@@ -31,8 +31,7 @@ public sealed class CurationDecisionTests(PostgresFixture postgres)
         var validTo = new DateOnly(2027, 6, 30);
         var expiredAt = new DateTimeOffset(2027, 7, 1, 0, 0, 0, TimeSpan.Zero);
 
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Sample("cdb-cdbr260086u.json")));
-        var set = Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.DateTime)));
+        var set = InoaSamples.Map("cdb-cdbr260086u.json", observedAt);
         var instrumentId = await NewCdbAsync(connectionString);
         await InsertClaimAsync(connectionString, instrumentId, RatePath, 112m, "outro", observedAt);
 
@@ -107,8 +106,7 @@ public sealed class CurationDecisionTests(PostgresFixture postgres)
         var decidedAt = observedAt.AddHours(1);
         var expiredAt = new DateTimeOffset(2027, 1, 2, 0, 0, 0, TimeSpan.Zero);
 
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Sample("cdb-cdbr260086u.json")));
-        var set = Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.DateTime)));
+        var set = InoaSamples.Map("cdb-cdbr260086u.json", observedAt);
         var instrumentId = await NewCdbAsync(connectionString);
         var created = await ApplyAsync(connectionString, observedAt, Candidate(instrumentId, observedAt, ClaimsOf(set, 110m)));
         Assert.Equal(EventTypes.InstrumentCreated, created.EventType);

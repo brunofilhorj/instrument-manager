@@ -105,6 +105,7 @@ public sealed class CadastralChangeTests(PostgresFixture postgres) : IDisposable
                 new LocalDiskRawStorage(storagePath),
                 store,
                 new RawStoredChannel(),
+                MapperRegistry.Discover(),
                 TimeProvider.System);
             return new Harness(dataSource, processor, store);
         }

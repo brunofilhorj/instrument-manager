@@ -7,8 +7,6 @@ using InstrumentManager.Landing.Storage;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
 using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
@@ -24,8 +22,7 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
-    InoaMapper inoaMapper,
-    NelogicaMapper nelogicaMapper,
+    MapperRegistry mappers,
     IdentityResolver identity,
     [FromKeyedServices(KnownSources.Inoa)] IRegistryConfig<SourceProfile> inoaProfile,
     [FromKeyedServices(KnownSources.Nelogica)] IRegistryConfig<SourceProfile> nelogicaProfile,
@@ -55,13 +52,14 @@ public sealed class CandidateProcessor(
 
         var published = new List<EventEnvelope<InstrumentCandidate>>();
         var summary = new BatchSummary();
-        foreach (var result in MapResults(raw))
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        foreach (var result in mappers.Require(raw.Format).Map(raw, today))
         {
             if (result.ClaimSet is null)
             {
                 LogSkipped(batch, result);
                 summary.Skipped(SkipReasonOf(result), null, result.Reason ?? "");
-                if (result.Quarantined)
+                if (result.Discard is MappingDiscard.Quarantined)
                 {
                     var reason = result.Reason
                         ?? throw new InvalidOperationException("Quarantined mapping result has no reason.");
@@ -162,26 +160,20 @@ public sealed class CandidateProcessor(
     }
 
     private static string SkipReasonOf(MappingResult result) =>
-        result.Quarantined ? IngestSkipReasons.Quarantined
-        : result.OutOfScope ? IngestSkipReasons.MapperOutOfScope
-        : IngestSkipReasons.Unmapped;
+        result.Discard switch
+        {
+            MappingDiscard.Quarantined => IngestSkipReasons.Quarantined,
+            MappingDiscard.OutOfScope => IngestSkipReasons.MapperOutOfScope,
+            _ => IngestSkipReasons.Unmapped,
+        };
 
     private void LogSkipped(StoredBatch batch, MappingResult result)
     {
-        if (result.OutOfScope)
+        if (result.Discard is MappingDiscard.OutOfScope)
             logger.LogInformation("Batch {BatchId}: item ignored as out of scope. Reason: {Reason}", batch.BatchId, result.Reason);
         else
             logger.LogWarning("Batch {BatchId}: item could not be mapped. Reason: {Reason}", batch.BatchId, result.Reason);
     }
-
-    private IEnumerable<MappingResult> MapResults(RawEnvelope raw) => raw.Format switch
-    {
-        InoaFormats.Json => inoaMapper.MapResults(raw)
-            .Select(result => new MappingResult(result.ClaimSet, result.Reason, result.OutOfScope, false)),
-        NelogicaFormats.Json => nelogicaMapper.MapResults(raw)
-            .Select(result => new MappingResult(result.ClaimSet, result.Reason, false, result.Quarantined)),
-        _ => throw new InvalidOperationException($"Format {raw.Format} has no mapper."),
-    };
 
     private SourceProfile ProfileFor(string sourceId) =>
         ConfigFor(sourceId)?.Current
@@ -328,10 +320,4 @@ public sealed class CandidateProcessor(
 
     /// <summary>The item was mapped but lacks what the identity resolution requires.</summary>
     private sealed class InvalidItemException(string message, Exception? inner = null) : Exception(message, inner);
-
-    private sealed record MappingResult(
-        InstrumentClaimSet? ClaimSet,
-        string? Reason,
-        bool OutOfScope,
-        bool Quarantined);
 }

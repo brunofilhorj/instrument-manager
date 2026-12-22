@@ -7,8 +7,6 @@ using InstrumentManager.Master.Persistence;
 using InstrumentManager.Normalizer.Identity;
 using SourceProfile = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 using InstrumentManager.Sources;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
 using Npgsql;
 using ScopeDecider = InstrumentManager.Domain.Registry.ScopeDecider;
 using SourceMode = InstrumentManager.Domain.Registry.SourceMode;
@@ -23,6 +21,7 @@ public sealed class Reprojector(
     NpgsqlDataSource dataSource,
     IRawStorage storage,
     RawBatchStore batches,
+    MapperRegistry mappers,
     IdentityResolver identity,
     CandidateApplier applier,
     TimeProvider time)
@@ -93,14 +92,12 @@ public sealed class Reprojector(
             ?? throw new InvalidOperationException($"Lote {batchId} não está no Landing.");
 
         var payload = await storage.GetAsync(stored.ObjectUri, cancellationToken);
-        using var document = JsonDocument.Parse(payload);
-        var today = DateOnly.FromDateTime(stored.RecordedAt.UtcDateTime);
         var source = sourceProfile is null
             ? SourceOf(stored.SourceId)
             : SourceOf(stored.SourceId, sourceProfile);
         var applied = new List<Guid>();
 
-        foreach (var set in Map(stored, document.RootElement, today))
+        foreach (var set in Map(stored, payload))
         {
             var claims = ClaimsFor(set, sourceProfile);
             if (claims.Count == 0)
@@ -118,13 +115,21 @@ public sealed class Reprojector(
         return new ReprojectResult(applied.Count, applied.Distinct().ToArray());
     }
 
-    private static IReadOnlyList<InstrumentClaimSet> Map(RawBatch batch, JsonElement payload, DateOnly today) =>
-        batch.Format switch
-        {
-            InoaFormats.Json => InoaMapper.Map(payload, batch.RecordedAt, today),
-            NelogicaFormats.Json => NelogicaMapper.Map(payload, batch.RecordedAt),
-            _ => throw new InvalidOperationException($"Format {batch.Format} has no mapper."),
-        };
+    /// <summary>The batch date is the mapper's today, so date rules give the same result as in the first run.</summary>
+    private IEnumerable<InstrumentClaimSet> Map(RawBatch batch, ReadOnlyMemory<byte> payload)
+    {
+        var raw = new RawEnvelope(
+            batch.SourceId,
+            batch.BatchId,
+            batch.Format,
+            payload,
+            batch.RecordedAt,
+            null,
+            new Dictionary<string, string>());
+        return mappers.Require(batch.Format)
+            .Map(raw, DateOnly.FromDateTime(batch.RecordedAt.UtcDateTime))
+            .ClaimSets();
+    }
 
     private static IReadOnlyList<CandidateClaim> ClaimsFor(
         InstrumentClaimSet set,

@@ -1,3 +1,4 @@
+using InstrumentManager.Sources;
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Pipeline;
@@ -75,6 +76,7 @@ internal sealed class PipelineHosts : IAsyncDisposable
             new LocalDiskRawStorage(_storagePath),
             new RawBatchStore(dataSource),
             new RawStoredChannel(),
+            MapperRegistry.Discover(),
             TimeProvider.System);
         await processor.StoreAsync(
             new EventEnvelope<RawReceived>(

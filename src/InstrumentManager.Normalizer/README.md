@@ -25,7 +25,7 @@ host.Run();
 ```
 
 ```csharp
-await foreach (var claimSet in mapper.MapAsync(raw, cancellationToken))
+foreach (var claimSet in mappers.Require(raw.Format).Map(raw, today).ClaimSets())
 {
     var resolution = await identity.ResolveAsync(claimSet.Identifiers, sourceId, cancellationToken);
 
