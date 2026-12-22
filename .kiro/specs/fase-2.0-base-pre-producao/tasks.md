@@ -68,7 +68,7 @@ A orientação no `AGENTS.md` e em `docs/spec/` já foi incluída junto com esta
 
 ---
 
-- [ ] T-04 — Uma migração para Master, Admin e Quality
+- [x] T-04 — Uma migração para Master, Admin e Quality
 
 **Objetivo:** Concluir a consolidação.
 

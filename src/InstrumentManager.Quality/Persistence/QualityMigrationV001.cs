@@ -20,6 +20,7 @@ public static class QualityMigrationV001
             status text NOT NULL,
             criticality text NULL,
             instrument_kind text NULL,
+            instrument_name text NULL,
             reason text NOT NULL,
             claims jsonb NOT NULL,
             assignee text NULL,
@@ -33,6 +34,7 @@ public static class QualityMigrationV001
             decision_value jsonb NULL,
             valid_to date NULL,
             target_instrument_id text NULL,
+            sla_stage text NULL,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
             CONSTRAINT ck_issue_category CHECK (category IN ('Field', 'Identity', 'SourceFreshness')),
@@ -47,7 +49,9 @@ public static class QualityMigrationV001
             CONSTRAINT ck_issue_decision CHECK (
                 decision IS NULL OR decision IN ('ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss')),
             CONSTRAINT ck_issue_target CHECK (
-                target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0)
+                target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0),
+            CONSTRAINT ck_issue_sla_stage CHECK (
+                sla_stage IS NULL OR sla_stage IN ('Warning', 'Owner', 'Alert'))
         );
 
         CREATE UNIQUE INDEX ux_issue_one_open
@@ -64,7 +68,7 @@ public static class QualityMigrationV001
             actor text NOT NULL,
             recorded_at timestamptz NOT NULL,
             CONSTRAINT ck_issue_event_action CHECK (
-                action IN ('Opened', 'ConflictObserved', 'Assigned', 'Resolved', 'Dismissed')),
+                action IN ('Opened', 'ConflictObserved', 'Assigned', 'Resolved', 'Dismissed', 'Escalated')),
             CONSTRAINT ck_issue_event_actor CHECK (length(btrim(actor)) > 0)
         );
 

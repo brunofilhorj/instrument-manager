@@ -11,8 +11,6 @@ public static class AdminSchema
     public static SchemaRunner Runner { get; } = new("admin_schema_migrations",
     [
         new(AdminMigrationV001.Version, AdminMigrationV001.Name, AdminMigrationV001.Up),
-        new(AdminMigrationV002.Version, AdminMigrationV002.Name, AdminMigrationV002.Up),
-        new(AdminMigrationV003.Version, AdminMigrationV003.Name, AdminMigrationV003.Up),
     ]);
 
     public static Task ApplyAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken = default) =>
