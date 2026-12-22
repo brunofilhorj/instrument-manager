@@ -90,6 +90,15 @@ public sealed class EnrichmentPipeline(
                 if (known != history.Pending && history.Pending?.Item.ObservedAt <= item.ObservedAt)
                     await WithdrawAsync(transaction, history.Pending, cause, cancellationToken);
 
+                // A claim has its own date in the Master, which only another claim renews.
+                if (type.Destination is EnrichmentDestination.Claims
+                    && known == history.Applied
+                    && item.ObservedAt > known.Item.ObservedAt)
+                {
+                    await handlers.For(type).ApplyAsync(
+                        known.Item with { ObservedAt = item.ObservedAt }, WorkOf(transaction, cause), cancellationToken);
+                }
+
                 await ItemSql.RenewAsync(transaction, known, item.ObservedAt, cause.Now, cancellationToken);
                 return Outcomes.Repeated;
             }

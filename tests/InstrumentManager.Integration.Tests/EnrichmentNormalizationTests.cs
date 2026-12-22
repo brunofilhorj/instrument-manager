@@ -138,4 +138,46 @@ public sealed class EnrichmentNormalizationTests(PostgresFixture postgres) : Enr
         Assert.Equal("good", Assert.Single(await ReceivedAsync()).Item.ItemKey);
         Assert.Equal(IngestSkipReasons.Unmapped, await SkipReasonAsync("b1"));
     }
+
+    [Fact]
+    public async Task Fields_of_the_registry_follow_the_target_of_each_path()
+    {
+        await StartAsync(
+            new SourceTarget([], ["issuer.cnpj"], SourceMode.Active),
+            new SourceTarget([], ["name"], SourceMode.Shadow));
+        var enbr3 = await RegisterAsync("ENBR3", "A");
+
+        await NormalizeAsync("b1", Item("A-1", Reference("main", ("TICKER", "ENBR3"))) with
+        {
+            Type = "instrumentAttributes",
+            Payload = JsonSerializer.SerializeToElement(new Dictionary<string, string>
+            {
+                ["issuer.cnpj"] = "05000005000138", ["name"] = "Outro nome", ["currency"] = "USD",
+            }),
+        });
+
+        var (_, received) = Assert.Single(await ReceivedAsync());
+        var field = Assert.Single(received.Payload.EnumerateObject());
+        Assert.Equal(("issuer.cnpj", "05000005000138"), (field.Name, field.Value.GetString()));
+        Assert.True(Service<CandidateChannel>().TryRead(out var compared));
+        Assert.Equal(enbr3.ToString(), compared!.Data.InstrumentId);
+        var claim = Assert.Single(compared.Data.Claims);
+        Assert.Equal(("name", "Shadow"), (claim.Path, claim.Mode));
+    }
+
+    [Fact]
+    public async Task Fields_of_the_registry_need_a_target_that_covers_them()
+    {
+        await StartAsync(Target(SourceMode.Active));
+        await RegisterAsync("ENBR3", "A");
+
+        await NormalizeAsync("b1", Item("A-1", Reference("main", ("TICKER", "ENBR3"))) with
+        {
+            Type = "instrumentAttributes",
+            Payload = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["issuer.cnpj"] = "1" }),
+        });
+
+        Assert.Empty(await ReceivedAsync());
+        Assert.Equal(IngestSkipReasons.ScopeOff, await SkipReasonAsync("b1"));
+    }
 }

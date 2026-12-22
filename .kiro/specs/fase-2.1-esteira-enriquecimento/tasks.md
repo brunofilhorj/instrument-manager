@@ -204,7 +204,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Destino Claims
+- [x] T-12 — Destino Claims
 
 **Objetivo:** Campo cadastral de outra fonte passa pela aprovação.
 

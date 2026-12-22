@@ -67,7 +67,7 @@ public sealed class Reprojector(
         return new ReprojectResult(applied, instruments.ToArray());
     }
 
-    /// <summary>Uses the current profile of the source: claims outside its Active and Shadow targets are not applied.</summary>
+    /// <summary>Uses the current profile of the source: claims outside its Active and Shadow targets, or that need approval, are not applied.</summary>
     public async Task<ReprojectResult> ReplayBatchAsync(
         string batchId,
         Guid? onlyInstrumentId,
@@ -127,7 +127,8 @@ public sealed class Reprojector(
         foreach (var claim in set.Claims)
         {
             var mode = ScopeDecider.Decide(source, set.Kind, claim.Path);
-            if (mode is SourceMode.Off)
+            // Active fields of these sources only become claims after approval, in the enrichment pipeline.
+            if (mode is SourceMode.Off || source.ClaimsNeedEnrichment(mode))
                 continue;
 
             claims.Add(new CandidateClaim(

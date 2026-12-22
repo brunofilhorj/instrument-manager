@@ -33,7 +33,7 @@ Seguem em aberto:
 - Nelogica com payload real e respostas às perguntas do `06-fonte-nelogica.md`. Até lá, o Shadow roda com fixtures sintéticos, que provam o mecanismo, não a qualidade da fonte.
 - A política de campo não tem edição na Admin.Web: a proposta vai pela Admin.Api e só a aprovação é pela Web.
 - O recálculo por política não fecha a issue que ele mesmo resolveu; o curador descarta.
-- Passar um alvo de Off para Active não recalcula sozinho: o histórico exige `reproject --source`.
+- Passar um alvo de Off para Active não recalcula sozinho: o histórico de uma fonte de cadastro exige `reproject --source`. O das outras entra pela aprovação, a partir dos próximos lotes.
 - `raw.received` e `raw.stored` continuam nas tabelas do PostgreSQL até o Connectors.Host, e a `candidate_inbox` segue como transporte alternativo ao Kafka.
 - Autenticação no MSK e provisionamento na AWS (Cognito, Grafana e Prometheus da empresa).
 - Teste de contrato comum para fontes e adaptadores de entrada (ver `14-checklist.md`).

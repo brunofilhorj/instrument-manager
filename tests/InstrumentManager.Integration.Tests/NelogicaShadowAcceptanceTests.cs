@@ -125,7 +125,7 @@ public sealed class NelogicaShadowAcceptanceTests(PostgresFixture postgres) : IA
     }
 
     [Fact]
-    public async Task Approved_active_profile_publishes_nelogica_claims_to_survivorship()
+    public async Task Approved_active_profile_sends_nelogica_claims_to_approval()
     {
         var mutableProfile = new MutableSourceProfile(RegistryDefaults.NelogicaProfileForEnvironment("Local"));
         using var host = BuildNormalizerHost(mutableProfile);
@@ -169,16 +169,19 @@ public sealed class NelogicaShadowAcceptanceTests(PostgresFixture postgres) : IA
             File.ReadAllBytes(FixturePath("enbr3f.json")),
             "nelogica-active-enbr3f");
         Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
-        var candidate = Take(candidates, "ENBR3F");
-        Assert.Equal(instrumentId.ToString(), candidate.Data.InstrumentId);
-        Assert.All(candidate.Data.Claims, claim => Assert.Equal("Active", claim.Mode));
-        await master.ApplyAsync(candidate);
+        Assert.False(candidates.TryRead(out _));
+        Assert.Equal(1, await CountAsync(
+            """
+            SELECT count(*) FROM normalizer_outbox
+            WHERE type = 'enrichment.received' AND payload->>'Type' = 'instrumentAttributes'
+              AND payload->>'Mode' = 'Active' AND payload#>>'{References,0,InstrumentId}' = @instrument_id
+            """,
+            ("instrument_id", instrumentId.ToString())));
 
-        Assert.True(await CountAsync(
-            "SELECT count(*) FROM claim WHERE instrument_id = @instrument_id AND source_id = 'nelogica'",
-            ("instrument_id", instrumentId)) > 0);
+        // Reading the batch again in the Master is no way around the approval.
+        await master.ReplayAsync("nelogica-active-enbr3f", _storagePath, mutableProfile);
         Assert.Equal(0, await CountAsync(
-            "SELECT count(*) FROM shadow_divergence WHERE instrument_id = @instrument_id",
+            "SELECT count(*) FROM claim WHERE instrument_id = @instrument_id AND source_id = 'nelogica'",
             ("instrument_id", instrumentId)));
     }
 

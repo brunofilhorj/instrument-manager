@@ -30,6 +30,13 @@ public static class ScopeDecider
             .Target.Mode;
     }
 
+    /// <summary>Modo de um campo para instrumentos de várias classes: o mais restritivo entre elas. Sem instrumento, Off.</summary>
+    public static SourceMode DecideForAll(SourceProfile profile, IReadOnlyCollection<InstrumentKind> kinds, string path)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        return kinds.Count == 0 ? SourceMode.Off : kinds.Select(kind => Decide(profile, kind, path)).MaxBy(Restrictiveness);
+    }
+
     /// <summary>Se algum alvo libera o tipo para ao menos uma classe. Não depende de saber os instrumentos do item.</summary>
     public static bool ReleasesEnrichment(SourceProfile profile, string type)
     {

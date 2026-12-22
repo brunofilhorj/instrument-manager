@@ -46,7 +46,18 @@ O perfil da fonte no Registry decide, por classe e prefixo de caminho, se cada c
 - **Gravado, mas fora do registro.** O Master grava o claim Shadow com `mode = 'Shadow'`. A survivorship do registro usa só os Active, e o Shadow não vai ao read model nem aos eventos do instrumento.
 - **Divergência.** Para cada caminho com claim Shadow, o engine roda de novo com os Shadow incluídos. Se o vencedor ou o outcome mudarem, o Master grava em `shadow_divergence` (valor Active, valor que venceria, fonte e outcome) e emite `dq.shadow-divergence-detected`. Quando os dois concordam, o caminho entra como `Corroborated`. A divergência alimenta o relatório Shadow do Quality e não abre issue.
 - **Ausência não é divergência.** Caminho que a fonte Shadow não traz conta como falta de cobertura, que o relatório mostra separada.
-- **Ativar não promove o histórico.** Ao passar o alvo para Active, concorrem os claims que chegarem dali em diante. Para trazer o histórico, use `reproject --source <id>` a partir do Landing.
+- **Ativar não promove o histórico.** Ao passar o alvo para Active, concorrem os claims que chegarem dali em diante. Para trazer o histórico de uma fonte de cadastro, use `reproject --source <id>` a partir do Landing.
+
+## Campo cadastral de fonte que não é de cadastro
+
+Decidido na T-12 da Fase 2.1.
+
+- **Passa pela aprovação.** Claim `Active` de fonte que não cria instrumento entra na esteira como o tipo `instrumentAttributes`, um mapa de caminho para valor com um item por identificador do instrumento na fonte. Sem política, a aprovação é manual. Claim `Shadow` continua indo direto ao comparador.
+- **Aprovado, vira claim comum.** O Enrichment publica `instrument.candidate` com a fonte e a data originais, e a survivorship decide pela política do campo. Aprovar não garante que o valor vença: a fonte precisa estar no `SourceOrder` do caminho.
+- **Reafirmação renova a data.** Conteúdo igual ao aprovado não pede outra aprovação, mas gera um claim novo com o `ObservedAt` atual.
+- **`Close` é recusado.** Um claim não se retira por essa via.
+- **Transporte.** O claim aprovado chega ao Master pelo `im.instrument.candidate.v1`, então o Master precisa de `CandidateTransport = Kafka`.
+- **O `reproject` não é atalho.** Ele ignora claim `Active` dessas fontes. Ao ativar uma, o cadastro muda a partir dos próximos lotes, com aprovação.
 
 ## Campos críticos sugeridos
 

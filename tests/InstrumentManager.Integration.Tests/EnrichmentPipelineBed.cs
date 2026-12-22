@@ -52,22 +52,22 @@ public abstract class EnrichmentPipelineBed(PostgresFixture postgres) : IAsyncLi
 
     /// <summary>The schema asks for a number in <c>value</c>.</summary>
     protected void RegisterType(
-        string name, EnrichmentShape shape, EnrichmentDestination destination = EnrichmentDestination.Facet) =>
-        _types.Set(new EnrichmentType(
+        string name, EnrichmentShape shape) =>
+        RegisterType(new EnrichmentType(
             name,
             1,
-            destination is EnrichmentDestination.Claims
-                ? JsonSerializer.SerializeToElement(new { type = "object" })
-                : JsonSerializer.SerializeToElement(new
-                {
-                    type = "object",
-                    required = new[] { "value" },
-                    properties = new { value = new { type = "number" } },
-                }),
+            JsonSerializer.SerializeToElement(new
+            {
+                type = "object",
+                required = new[] { "value" },
+                properties = new { value = new { type = "number" } },
+            }),
             shape,
-            destination,
+            EnrichmentDestination.Facet,
             Criticality.Critical,
             ["internal"]));
+
+    protected void RegisterType(EnrichmentType type) => _types.Set(type);
 
     protected void Policy(ApprovalMode approval, ApprovalMode closeApproval = ApprovalMode.Automatic, string type = TypeName) =>
         _policies.Set(new EnrichmentPolicy(type, [new EnrichmentRule([], [], approval, closeApproval)]), version: 7);

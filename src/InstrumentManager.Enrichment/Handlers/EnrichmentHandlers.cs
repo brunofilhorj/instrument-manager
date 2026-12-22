@@ -12,6 +12,9 @@ public sealed class EnrichmentHandlers(IEnumerable<IEnrichmentHandler> handlers)
     public IEnrichmentHandler For(EnrichmentType type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return _byType.GetValueOrDefault(type.Name) ?? new FacetHandler(type.Name);
+        return _byType.GetValueOrDefault(type.Name) ?? Generic(type);
     }
+
+    private static IEnrichmentHandler Generic(EnrichmentType type) =>
+        type.Destination is EnrichmentDestination.Claims ? new ClaimsHandler(type.Name) : new FacetHandler(type.Name);
 }

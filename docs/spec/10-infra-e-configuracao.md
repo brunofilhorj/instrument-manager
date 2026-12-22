@@ -90,7 +90,7 @@ Decidido na coleção de perfis (Fase 2.1, T-03):
 - **Todos os perfis, sem lista no código.** `IRegistryCollection<SourceProfile>` traz os perfis de todas as fontes, buscados pelo `SourceId`. Na subida, o host lista os itens (`GET /registry/items`) e carrega cada um com a cascata acima. Com o Admin.Api fora do ar, valem as cópias locais do diretório e os padrões do código, e a retentativa também completa a lista.
 - **Fonte nova sem reiniciar.** O `source.registered` de uma chave desconhecida cria o item na coleção. Isso depende do Kafka no host, como todo reload.
 - **Fonte sem perfil.** O lote falha antes do primeiro item e segue a retentativa e a quarentena do Normalizer. Aprovado o perfil, `retry --batch` libera o lote que já foi para a quarentena.
-- **`reproject` pelo perfil da fonte do lote.** Vale para `--batch`, `--instrument` e `--source`: claim fora dos alvos Active e Shadow não é aplicado.
+- **`reproject` pelo perfil da fonte do lote.** Vale para `--batch`, `--instrument` e `--source`: claim fora dos alvos Active e Shadow não é aplicado. Claim Active de fonte que não cria instrumento também não, porque depende de aprovação (`04-survivorship.md`).
 
 Decidido nos tipos e políticas de enriquecimento (Fase 2.1, T-06):
 

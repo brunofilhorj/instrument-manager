@@ -56,6 +56,11 @@ public sealed record SourceProfile
     /// </summary>
     public TimeSpan? PendingReferenceTtl { get; }
 
+    /// <summary>
+    /// Campo ativo de fonte que não é de cadastro passa pela esteira de enriquecimento, com aprovação, antes de virar claim.
+    /// </summary>
+    public bool ClaimsNeedEnrichment(SourceMode mode) => !CanCreateInstruments && mode is SourceMode.Active;
+
     public DateTimeOffset PendingDeadline(DateTimeOffset since) => since + (PendingReferenceTtl ?? DefaultPendingReferenceTtl);
 
     public bool CanAddAlias(IdentifierType type) => AliasTypes?.Contains(type) ?? CanCreateInstruments;

@@ -15,6 +15,7 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// <summary>
 /// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
+/// Campo ativo de fonte que não cria instrumento vai para aprovação na esteira, em vez de virar candidate.
 /// Item de enriquecimento segue pelo <see cref="EnrichmentProcessor"/>, sem virar candidate.
 /// Item que o mapeador descarta não vira candidate: o motivo fica no log e no resumo do lote (<see cref="NormalizedBatch.Summary"/>).
 /// O mesmo vale para o item com dado que o cadastro não aceita. Falha de infraestrutura ou do lote inteiro sobe,
@@ -84,12 +85,8 @@ public sealed class CandidateProcessor(
 
             try
             {
-                var candidate = await ProcessItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken);
-                if (candidate is null)
-                    continue;
-
-                published.Add(candidate);
-                summary.Published();
+                if (await ProcessItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken) is { } candidate)
+                    published.Add(candidate);
             }
             catch (Exception exception) when (IsItemError(exception))
             {
@@ -123,7 +120,10 @@ public sealed class CandidateProcessor(
         }
     }
 
-    /// <summary>Publishes the candidate of one mapped item. Null when the item was skipped, already in the summary.</summary>
+    /// <summary>
+    /// Sends one mapped item on and records it in the summary. Null when no candidate came out: the item was skipped,
+    /// or everything in it needs approval.
+    /// </summary>
     private async Task<EventEnvelope<InstrumentCandidate>?> ProcessItemAsync(
         StoredBatch batch,
         InstrumentClaimSet claimSet,
@@ -150,8 +150,46 @@ public sealed class CandidateProcessor(
         }
 
         var candidate = ToEnvelope(batch, claimSet, profile, claims, decision);
-        await publisher.PublishAsync(candidate, cancellationToken);
+        var direct = await SendAsync(batch.BatchId, candidate, claimSet.Kind, profile, summary, cancellationToken);
         await SettlePendingAsync(batch, claimSet, profile, candidate, cancellationToken);
+        return direct;
+    }
+
+    /// <summary>
+    /// The fields that need approval go to the enrichment pipeline, and the others to the Master. Without an instrument
+    /// the first ones only wait for it.
+    /// </summary>
+    private async Task<EventEnvelope<InstrumentCandidate>?> SendAsync(
+        string batchId,
+        EventEnvelope<InstrumentCandidate> candidate,
+        InstrumentKind kind,
+        SourceProfile profile,
+        BatchSummary? summary,
+        CancellationToken cancellationToken)
+    {
+        var claims = candidate.Data.Claims.ToLookup(claim => profile.ClaimsNeedEnrichment(Enum.Parse<SourceMode>(claim.Mode)));
+        var forApproval = claims[true].ToArray();
+        if (forApproval.Length > 0 && Guid.TryParse(candidate.Data.InstrumentId, out var instrumentId))
+        {
+            var instrument = new ReferenceMatch.Found(instrumentId, kind);
+            if (await enrichment.SendClaimsAsync(
+                    batchId, candidate.Subject, profile, instrument, forApproval, candidate.Data.ObservedAt, cancellationToken))
+                summary?.EnrichmentPublished();
+            else
+                summary?.Skipped(IngestSkipReasons.UnregisteredType, kind.ToString(), candidate.Subject);
+        }
+        else if (forApproval.Length > 0)
+        {
+            summary?.Skipped(IngestSkipReasons.PendingReference, kind.ToString(), candidate.Subject);
+        }
+
+        var direct = claims[false].ToArray();
+        if (direct.Length == 0)
+            return null;
+
+        candidate = candidate with { Data = candidate.Data with { Claims = direct } };
+        await publisher.PublishAsync(candidate, cancellationToken);
+        summary?.Published();
         return candidate;
     }
 
@@ -210,13 +248,17 @@ public sealed class CandidateProcessor(
         if (decision is not IdentityDecision.Resolved resolved)
             return true;
 
-        await publisher.PublishAsync(
+        await SendAsync(
+            held.BatchId,
             held.Candidate with
             {
                 EventId = CandidateEventId.ForResolved(held.BatchId, held.Candidate.Subject),
                 OccurredAt = time.GetUtcNow(),
                 Data = held.Candidate.Data with { InstrumentId = resolved.InstrumentId.ToString(), MatchScore = 1d, Claims = claims },
             },
+            held.Request.Kind,
+            profile,
+            summary: null,
             cancellationToken);
         return true;
     }

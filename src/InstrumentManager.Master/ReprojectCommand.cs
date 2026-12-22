@@ -39,6 +39,7 @@ public static class ReprojectCommand
         --help         Mostra este texto.
 
         Vale o perfil vigente da fonte: claim fora dos alvos Active e Shadow não é aplicado.
+        Claim Active de fonte que não cria instrumento também não: ele passa pela aprovação.
 
         Configuração: ConnectionStrings:Master, Master:StoragePath e, opcional, Master:Registry
         (a política de campo e os perfis de fonte vêm do Registry; sem ele, vale a semente do código).

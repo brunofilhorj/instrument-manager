@@ -27,7 +27,7 @@ Em `Series`, uma observação nova não substitui a que o curador está vendo. A
 
 ## Tipo com regra própria
 
-Implemente `IEnrichmentHandler` (`InstrumentManager.Sdk.Enrichers`). Sem handler, vale o genérico: o schema valida e o conteúdo é guardado como veio.
+Implemente `IEnrichmentHandler` (`InstrumentManager.Sdk.Enrichers`). Sem handler, vale o genérico do destino. Em `Facet`, o schema valida e o conteúdo é guardado como veio. Em `Claims`, o conteúdo é um mapa de caminho para valor e sai em `instrument.candidate`, com a fonte e a data originais.
 
 ## Configuração
 
