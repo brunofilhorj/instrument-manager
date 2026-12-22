@@ -185,13 +185,154 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         Assert.Equal(0, await CountAliasesAsync("NLGX3"));
     }
 
+    [Fact]
+    public async Task Batch_with_unknown_format_ends_in_quarantine_without_blocking_the_batches_around_it()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        using var host = BuildHost(time: clock);
+        using var metrics = new BacklogListener(host.Services.GetRequiredService<BatchBacklogMetrics>());
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        await StoreAsync(storage, dataSource, "inoa", Equity("ZZT240", "900000000240", "vendor-zzt240"), "batch-1-good");
+        await StoreAsync(storage, dataSource, "inoa", "{}"u8.ToArray(), "batch-2-bad", "unknown.format");
+        await StoreAsync(storage, dataSource, "inoa", Equity("ZZT241", "900000000241", "vendor-zzt241"), "batch-3-good");
+
+        Assert.Equal(2, await pump.DrainAsync(CancellationToken.None));
+        Assert.Equal(["TICKER:ZZT240", "TICKER:ZZT241"], Subjects(bus));
+
+        // A espera dobra a cada falha e o lote não é lido antes da hora.
+        foreach (var (attempts, wait) in new[] { (1, 30), (2, 60), (3, 120), (4, 240) })
+        {
+            var attempt = await AttemptAsync("batch-2-bad");
+            Assert.Equal(attempts, attempt!.Attempts);
+            Assert.Equal(TimeSpan.FromSeconds(wait), attempt.NextAttemptAt - attempt.LastAttemptAt);
+            Assert.Equal((1, 0), metrics.Read());
+
+            clock.Advance(TimeSpan.FromSeconds(wait - 1));
+            await pump.DrainAsync(CancellationToken.None);
+            Assert.Equal(attempts, (await AttemptAsync("batch-2-bad"))!.Attempts);
+
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+        }
+
+        var quarantined = await AttemptAsync("batch-2-bad");
+        Assert.Equal(5, quarantined!.Attempts);
+        Assert.Null(quarantined.NextAttemptAt);
+        Assert.Contains("unknown.format", quarantined.LastError);
+        Assert.Equal((0, 1), metrics.Read());
+        Assert.Empty(await SummariesAsync("batch-2-bad"));
+
+        clock.Advance(TimeSpan.FromDays(1));
+        await pump.DrainAsync(CancellationToken.None);
+        Assert.Equal(5, (await AttemptAsync("batch-2-bad"))!.Attempts);
+    }
+
+    [Fact]
+    public async Task Retry_command_returns_a_quarantined_batch_to_the_queue()
+    {
+        using var host = BuildHost(maxAttempts: 1);
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+        var configuration = host.Services.GetRequiredService<IConfiguration>();
+
+        await StoreAsync(storage, dataSource, "inoa", Equity("ZZT242", "900000000242", "vendor-zzt242"), "batch-retry", "unknown.format");
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+        Assert.Null((await AttemptAsync("batch-retry"))!.NextAttemptAt);
+
+        await ExecuteAsync("UPDATE raw_batches SET format = @format WHERE batch_id = 'batch-retry'", ("format", InoaFormats.Json));
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+
+        Assert.Equal(1, await RetryCommand.ExecuteAsync(["--batch"], configuration, CancellationToken.None));
+        Assert.Equal(1, await RetryCommand.ExecuteAsync(["--batch", "batch-missing"], configuration, CancellationToken.None));
+        Assert.Equal(0, await RetryCommand.ExecuteAsync(["--batch", "batch-retry"], configuration, CancellationToken.None));
+
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+        Assert.Equal(["TICKER:ZZT242"], Subjects(bus));
+        Assert.Null(await AttemptAsync("batch-retry"));
+        Assert.Single(await SummariesAsync("batch-retry"));
+    }
+
+    [Fact]
+    public async Task Item_with_invalid_data_is_rejected_alone_with_the_reason_in_the_summary()
+    {
+        using var host = BuildHost();
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+        var bus = host.Services.GetRequiredService<CandidateChannel>();
+
+        var payload = "["
+            + string.Join(
+                ",",
+                EquityText("ZZT243", "900000000243", "vendor-zzt243", "ZZT243 ON"),
+                EquityText("ZZT244", "900000000244", "vendor-zzt244", ""),
+                EquityText("ZZT245", "900000000245", "vendor-zzt245", "BROKEN").Replace("BROKEN", "\\ud800"),
+                EquityText("ZZT246", "900000000246", "vendor-zzt246", "BROKEN").Replace("BROKEN", "ZZT246\\u0000ON"),
+                EquityText("ZZT247", "900000000247", "vendor-zzt247", "ZZT247 ON"))
+            + "]";
+        await StoreAsync(storage, dataSource, "inoa", System.Text.Encoding.UTF8.GetBytes(payload), "batch-items");
+
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+
+        Assert.Equal(["TICKER:ZZT243", "TICKER:ZZT247"], Subjects(bus));
+        Assert.Null(await AttemptAsync("batch-items"));
+        var summary = Assert.Single(await SummariesAsync("batch-items"));
+        Assert.Equal(2, summary.Candidates);
+        Assert.All(summary.Skipped, skipped => Assert.Equal(IngestSkipReasons.Unmapped, skipped.Reason));
+        Assert.Equal(3, summary.Skipped.Sum(skipped => skipped.Count));
+        var examples = summary.Skipped.SelectMany(skipped => skipped.Examples).ToArray();
+        Assert.Contains("TICKER:ZZT244: Claim name ausente.", examples);
+        Assert.Contains(examples, example => example.StartsWith("Erro ao mapear o item:", StringComparison.Ordinal));
+        Assert.Contains(examples, example => example.StartsWith("TICKER:ZZT246:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Publisher_outage_retries_the_batch_instead_of_rejecting_its_items()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        var publisher = new FlakyPublisher();
+        using var host = BuildHost(time: clock, publisher: publisher);
+        await PrepareAsync(host);
+        var storage = host.Services.GetRequiredService<IRawStorage>();
+        var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
+        var pump = host.Services.GetRequiredService<NormalizerPump>();
+
+        await StoreAsync(storage, dataSource, "inoa", Equity("ZZT248", "900000000248", "vendor-zzt248"), "batch-outage");
+        Assert.Equal(0, await pump.DrainAsync(CancellationToken.None));
+        Assert.Equal(1, (await AttemptAsync("batch-outage"))!.Attempts);
+        Assert.Empty(await SummariesAsync("batch-outage"));
+
+        publisher.Available = true;
+        clock.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(1, await pump.DrainAsync(CancellationToken.None));
+        Assert.Equal(["TICKER:ZZT248"], publisher.Subjects);
+        Assert.Null(await AttemptAsync("batch-outage"));
+        var summary = Assert.Single(await SummariesAsync("batch-outage"));
+        Assert.Equal(1, summary.Candidates);
+        Assert.Empty(summary.Skipped);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_storagePath))
             Directory.Delete(_storagePath, recursive: true);
     }
 
-    private IHost BuildHost(SourceProfile? profile = null, SourceProfile? nelogicaProfile = null)
+    private IHost BuildHost(
+        SourceProfile? profile = null,
+        SourceProfile? nelogicaProfile = null,
+        TimeProvider? time = null,
+        ICandidatePublisher? publisher = null,
+        int maxAttempts = 5)
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -199,6 +340,7 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             ["ConnectionStrings:Normalizer"] = postgres.ConnectionString,
             ["Normalizer:StoragePath"] = _storagePath,
             ["Normalizer:CandidateTransport"] = "Memory",
+            ["Normalizer:Retry:MaxAttempts"] = maxAttempts.ToString(),
         });
         builder.Services.AddNormalizer(builder.Configuration);
         if (profile is not null)
@@ -207,6 +349,10 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
             builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>(
                 "nelogica",
                 new StaticRegistryConfig(nelogicaProfile));
+        if (time is not null)
+            builder.Services.AddSingleton(time);
+        if (publisher is not null)
+            builder.Services.AddSingleton(publisher);
         return builder.Build();
     }
 
@@ -221,6 +367,8 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         await connection.OpenAsync();
         await using (var processed = new NpgsqlCommand("DELETE FROM normalizer_processed", connection))
             await processed.ExecuteNonQueryAsync();
+        await using (var attempts = new NpgsqlCommand("DELETE FROM normalizer_attempt", connection))
+            await attempts.ExecuteNonQueryAsync();
         await using (var summaries = new NpgsqlCommand($"DELETE FROM normalizer_outbox WHERE type = '{EventTypes.IngestBatchNormalized}'", connection))
             await summaries.ExecuteNonQueryAsync();
         await using var batches = new NpgsqlCommand("DELETE FROM raw_batches", connection);
@@ -248,6 +396,15 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         return new StoredBatch(saved.BatchId, saved.SourceId, saved.Format, saved.Hash, saved.ObjectUri, saved.Size, saved.RecordedAt);
     }
 
+    private static List<string> Subjects(CandidateChannel bus)
+    {
+        var subjects = new List<string>();
+        while (bus.TryRead(out var candidate))
+            subjects.Add(candidate!.Subject);
+
+        return subjects;
+    }
+
     private static EventEnvelope<InstrumentCandidate> Take(CandidateChannel bus, string ticker)
     {
         EventEnvelope<InstrumentCandidate>? found = null;
@@ -263,14 +420,17 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
     private static string? Claim(EventEnvelope<InstrumentCandidate> candidate, string path) =>
         candidate.Data.Claims.Single(claim => claim.Path == path).Value.GetString();
 
-    private static byte[] Equity(string symbol, string securityId, string vendorId)
+    private static byte[] Equity(string symbol, string securityId, string vendorId) =>
+        System.Text.Encoding.UTF8.GetBytes(EquityText(symbol, securityId, vendorId, symbol + " ON"));
+
+    private static string EquityText(string symbol, string securityId, string vendorId, string description)
     {
         var node = JsonNode.Parse(File.ReadAllText(Sample("equities.json")))!.AsObject();
         node["symbol"] = symbol;
         node["securityID"] = securityId;
         node["id"] = vendorId;
-        node["description"] = symbol + " ON";
-        return JsonSerializer.SerializeToUtf8Bytes(node);
+        node["description"] = description;
+        return node.ToJsonString();
     }
 
     private async Task<IReadOnlyList<IngestBatchNormalized>> SummariesAsync(string batchId)
@@ -292,6 +452,28 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
 
         return summaries;
     }
+
+    private async Task<Attempt?> AttemptAsync(string batchId)
+    {
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT attempts, last_attempt_at, next_attempt_at, last_error FROM normalizer_attempt WHERE batch_id = @batch_id",
+            connection);
+        command.Parameters.AddWithValue("batch_id", batchId);
+        await using var reader = await command.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+
+        return new Attempt(
+            reader.GetInt32(0),
+            reader.GetFieldValue<DateTimeOffset>(1),
+            reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
+            reader.GetString(3));
+    }
+
+    private async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters) =>
+        await CountAsync(sql, parameters);
 
     private async Task<long> CountAliasesAsync(string value) =>
         await CountAsync(
@@ -334,6 +516,63 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         }
 
         throw new FileNotFoundException($"Fixture {fileName} was not found from {AppContext.BaseDirectory}.");
+    }
+
+    private sealed record Attempt(int Attempts, DateTimeOffset LastAttemptAt, DateTimeOffset? NextAttemptAt, string LastError);
+
+    private sealed class ManualTime(DateTimeOffset start) : TimeProvider
+    {
+        // O PostgreSQL guarda microssegundos: sem truncar, a comparação de "na hora exata" falha por arredondamento.
+        private DateTimeOffset _now = new(start.Ticks - start.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
+    }
+
+    private sealed class FlakyPublisher : ICandidatePublisher
+    {
+        public bool Available { get; set; }
+
+        public List<string> Subjects { get; } = [];
+
+        public Task PublishAsync(EventEnvelope<InstrumentCandidate> candidate, CancellationToken cancellationToken)
+        {
+            if (!Available)
+                throw new InvalidOperationException("Broker unavailable.");
+
+            Subjects.Add(candidate.Subject);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// Lê as métricas como o OpenTelemetry faz na coleta, só as do host do teste: outros hosts do processo publicam
+    /// os mesmos instrumentos.
+    /// </summary>
+    private sealed class BacklogListener : IDisposable
+    {
+        private readonly MeterListener _listener = new();
+        private readonly Dictionary<string, long> _values = [];
+
+        public BacklogListener(BatchBacklogMetrics source)
+        {
+            _listener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (ReferenceEquals(instrument.Meter.Scope, source))
+                    listener.EnableMeasurementEvents(instrument);
+            };
+            _listener.SetMeasurementEventCallback<long>((instrument, value, _, _) => _values[instrument.Name] = value);
+            _listener.Start();
+        }
+
+        public (long Retrying, long Quarantined) Read()
+        {
+            _listener.RecordObservableInstruments();
+            return (_values["normalizer.batches.retrying"], _values["normalizer.batches.quarantined"]);
+        }
+
+        public void Dispose() => _listener.Dispose();
     }
 
     private sealed class StaticRegistryConfig(SourceProfile current) : IRegistryConfig<SourceProfile>

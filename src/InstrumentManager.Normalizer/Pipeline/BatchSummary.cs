@@ -23,7 +23,7 @@ internal sealed class BatchSummary
 
         group.Count++;
         if (group.Examples.Count < IngestSkipReasons.MaxExamples)
-            group.Examples.Add(example);
+            group.Examples.Add(example.Replace("\0", "", StringComparison.Ordinal)); // jsonb rejects NUL.
     }
 
     public IngestBatchNormalized Build(StoredBatch batch, int? profileVersion) =>

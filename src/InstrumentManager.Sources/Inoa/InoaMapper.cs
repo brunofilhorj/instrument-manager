@@ -39,7 +39,7 @@ public sealed class InoaMapper : IInstrumentMapper
         var results = new List<InoaMapResult>();
         foreach (var item in Instruments(payload))
         {
-            var result = MapOne(item, observedAt, today);
+            var result = TryMapOne(item, observedAt, today);
             if (result is not null)
                 results.Add(result);
         }
@@ -66,6 +66,19 @@ public sealed class InoaMapper : IInstrumentMapper
         }
 
         return sets;
+    }
+
+    // The mapping is pure, so any exception comes from the item's data: it rejects the item, not the payload.
+    private static InoaMapResult? TryMapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)
+    {
+        try
+        {
+            return MapOne(item, observedAt, today);
+        }
+        catch (Exception exception)
+        {
+            return InoaMapResult.Unresolved($"Erro ao mapear o item: {exception.Message}");
+        }
     }
 
     private static InoaMapResult? MapOne(JsonElement item, DateTimeOffset observedAt, DateOnly today)

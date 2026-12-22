@@ -39,14 +39,27 @@ public sealed class NelogicaMapper : IInstrumentMapper
         if (payload.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in payload.EnumerateArray())
-                results.Add(MapOne(item, receivedAt));
+                results.Add(TryMapOne(item, receivedAt));
         }
         else
         {
-            results.Add(MapOne(payload, receivedAt));
+            results.Add(TryMapOne(payload, receivedAt));
         }
 
         return results;
+    }
+
+    // The mapping is pure, so any exception comes from the item's data: it rejects the item, not the payload.
+    private static NelogicaMapResult TryMapOne(JsonElement item, DateTimeOffset receivedAt)
+    {
+        try
+        {
+            return MapOne(item, receivedAt);
+        }
+        catch (Exception exception)
+        {
+            return NelogicaMapResult.Unresolved($"Failed to map the item: {exception.Message}");
+        }
     }
 
     private static NelogicaMapResult MapOne(JsonElement item, DateTimeOffset receivedAt)

@@ -57,6 +57,9 @@ public static class NormalizerServiceCollectionExtensions
         services.AddSingleton<CandidateChannel>();
         AddCandidatePublisher(services, configuration);
         services.AddSingleton<NormalizerInbox>();
+        services.AddSingleton(BatchRetryOptions.From(configuration.GetSection(BatchRetryOptions.Section)));
+        services.AddSingleton<BatchAttempts>();
+        services.AddSingleton<BatchBacklogMetrics>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
         AddIdentityOutbox(services, configuration);

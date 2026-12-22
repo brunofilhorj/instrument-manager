@@ -21,7 +21,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Base sem fonte fixa
 
-- [ ] T-01 — Lote com erro não trava a fila
+- [x] T-01 — Lote com erro não trava a fila
 
 **Objetivo:** Isolar a falha de um lote no Normalizer.
 

@@ -16,7 +16,8 @@ public sealed record IngestBatchNormalized(
 /// <summary>
 /// Items of a batch that did not become a candidate for the same reason and kind.
 /// <see cref="Examples"/> holds up to <see cref="IngestSkipReasons.MaxExamples"/> entries: the item subject
-/// (preferred identifier) when the item was mapped, or the mapper's reason when it was not.
+/// (preferred identifier) when the item was mapped, followed by the error when its data was rejected,
+/// or the mapper's reason when it was not mapped.
 /// </summary>
 public sealed record SkippedItems(
     string Reason,

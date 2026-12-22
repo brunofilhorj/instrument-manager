@@ -12,7 +12,7 @@ public static class IngestSkipReasons
     /// <summary>The mapper does not cover the item's class (derivatives, for example).</summary>
     public const string MapperOutOfScope = "MapperOutOfScope";
 
-    /// <summary>The mapper could not map the item.</summary>
+    /// <summary>The mapper could not map the item, or the item has data the master cannot accept.</summary>
     public const string Unmapped = "Unmapped";
 
     /// <summary>The item went to the identity quarantine.</summary>

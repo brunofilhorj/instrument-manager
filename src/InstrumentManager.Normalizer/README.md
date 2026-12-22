@@ -44,4 +44,18 @@ O perfil do Inoa (`SourceProfile`) vem do Registry pelo `InstrumentManager.Regis
 
 Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
 
+## Lote que falha
+
+A falha de um lote não trava os seguintes. Ela fica em `normalizer_attempt` (tentativas, próxima tentativa e último erro) e o lote volta depois de 30 s, 1 min, 2 min e 4 min. Na quinta falha, vai para quarentena: `next_attempt_at` fica nulo e ele não volta sozinho. `Normalizer:Retry:MaxAttempts` (padrão 5) e `Normalizer:Retry:InitialDelay` (padrão `00:00:30`) mudam o ciclo; a espera dobra a cada falha, até uma hora.
+
+Corrigida a causa, o comando devolve o lote à fila com as tentativas zeradas:
+
+```bash
+docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>
+```
+
+As métricas `normalizer.batches.retrying` e `normalizer.batches.quarantined` contam os lotes em cada situação. O motivo está em `last_error` e no log.
+
+Item com dado inválido (sem identificador, sem nome, valor que o PostgreSQL recusa) não derruba o lote: só ele é recusado, como `Unmapped`, com o motivo no resumo. Falha que pode ser de infraestrutura nunca recusa item, repete o lote. Por isso uma queda do Kafka mais longa que o ciclo de tentativas leva os lotes pendentes à quarentena, e cada um precisa do `retry`. Banco fora do ar não consome tentativa.
+
 O `Worker` de hoje é o template do Worker Service e ainda não consome `raw.stored`.

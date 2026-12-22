@@ -9,6 +9,7 @@ using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 using InstrumentManager.Sources.Nelogica;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 using SourceCapabilities = InstrumentManager.Normalizer.Identity.SourceCapabilities;
 
@@ -18,6 +19,8 @@ namespace InstrumentManager.Normalizer.Pipeline;
 /// Lê o raw gravado, aplica o mapper e o perfil da fonte, resolve a identidade e publica <c>instrument.candidate</c>.
 /// A Fase 0 só tem match exato da cascata: o score é 1 quando há instrumento e 0 na pendência.
 /// Item que o mapeador descarta não vira candidate: o motivo fica no log e no resumo do lote (<see cref="NormalizedBatch.Summary"/>).
+/// O mesmo vale para o item com dado que o cadastro não aceita. Falha de infraestrutura ou do lote inteiro sobe,
+/// para o lote ser repetido.
 /// </summary>
 public sealed class CandidateProcessor(
     IRawStorage storage,
@@ -71,32 +74,91 @@ public sealed class CandidateProcessor(
             }
 
             var profile = ProfileFor(batch.SourceId);
-            var claims = ApplyScope(batch, result.ClaimSet, profile);
-            if (claims.Count == 0)
+            try
             {
-                logger.LogInformation(
-                    "Batch {BatchId}: item ignored as out of scope by source profile. Kind {Kind}; all claims resolved to Off.",
-                    batch.BatchId,
-                    result.ClaimSet.Kind);
-                summary.Skipped(IngestSkipReasons.ScopeOff, result.ClaimSet.Kind.ToString(), Subject(result.ClaimSet));
-                continue;
-            }
+                var candidate = await ProcessItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken);
+                if (candidate is null)
+                    continue;
 
-            var source = SourceOf(batch.SourceId, profile);
-            var decision = await identity.ResolveAsync(ToRequest(result.ClaimSet), source, cancellationToken);
-            if (decision is IdentityDecision.Quarantined)
+                published.Add(candidate);
+                summary.Published();
+            }
+            catch (Exception exception) when (IsItemError(exception))
             {
-                summary.Skipped(IngestSkipReasons.Quarantined, result.ClaimSet.Kind.ToString(), Subject(result.ClaimSet));
-                continue;
+                Reject(batch, result.ClaimSet, exception, summary);
             }
-
-            var candidate = ToEnvelope(batch, result.ClaimSet, source, claims, decision);
-            await publisher.PublishAsync(candidate, cancellationToken);
-            published.Add(candidate);
-            summary.Published();
         }
 
         return new NormalizedBatch(published, summary.Build(batch, ConfigFor(batch.SourceId)?.Version));
+    }
+
+    /// <summary>Publishes the candidate of one mapped item. Null when the item was skipped, already in the summary.</summary>
+    private async Task<EventEnvelope<InstrumentCandidate>?> ProcessItemAsync(
+        StoredBatch batch,
+        InstrumentClaimSet claimSet,
+        SourceProfile profile,
+        BatchSummary summary,
+        CancellationToken cancellationToken)
+    {
+        var claims = ApplyScope(batch, claimSet, profile);
+        if (claims.Count == 0)
+        {
+            logger.LogInformation(
+                "Batch {BatchId}: item ignored as out of scope by source profile. Kind {Kind}; all claims resolved to Off.",
+                batch.BatchId,
+                claimSet.Kind);
+            summary.Skipped(IngestSkipReasons.ScopeOff, claimSet.Kind.ToString(), Subject(claimSet));
+            return null;
+        }
+
+        var source = SourceOf(batch.SourceId, profile);
+        var decision = await ResolveAsync(claimSet, source, cancellationToken);
+        if (decision is IdentityDecision.Quarantined)
+        {
+            summary.Skipped(IngestSkipReasons.Quarantined, claimSet.Kind.ToString(), Subject(claimSet));
+            return null;
+        }
+
+        var candidate = ToEnvelope(batch, claimSet, source, claims, decision);
+        await publisher.PublishAsync(candidate, cancellationToken);
+        return candidate;
+    }
+
+    private async Task<IdentityDecision> ResolveAsync(
+        InstrumentClaimSet claimSet,
+        SourceCapabilities source,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await identity.ResolveAsync(ToRequest(claimSet), source, cancellationToken);
+        }
+        catch (ArgumentException exception)
+        {
+            // The domain refuses the item: no identifier, blank name, or a class without an identity cascade.
+            throw new InvalidItemException(exception.Message, exception);
+        }
+    }
+
+    /// <summary>
+    /// Only errors caused by the item's own data: an invalid item, or a value PostgreSQL refuses (classes 22 and 23).
+    /// Anything else could be an outage, and rejecting the item would lose it. A unique violation is a race, so it retries.
+    /// </summary>
+    private static bool IsItemError(Exception exception) => exception switch
+    {
+        InvalidItemException => true,
+        PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => false,
+        PostgresException postgres => postgres.SqlState.StartsWith("22", StringComparison.Ordinal)
+            || postgres.SqlState.StartsWith("23", StringComparison.Ordinal),
+        _ => false,
+    };
+
+    private void Reject(StoredBatch batch, InstrumentClaimSet claimSet, Exception exception, BatchSummary summary)
+    {
+        var subject = Subject(claimSet);
+        var reason = exception is PostgresException postgres ? postgres.MessageText : exception.Message;
+        logger.LogWarning(exception, "Batch {BatchId}: item {Subject} rejected.", batch.BatchId, subject);
+        summary.Skipped(IngestSkipReasons.Unmapped, claimSet.Kind.ToString(), $"{subject}: {reason}");
     }
 
     private static string SkipReasonOf(MappingResult result) =>
@@ -256,13 +318,16 @@ public sealed class CandidateProcessor(
     }
 
     private static string Required(InstrumentClaimSet claimSet, string path) =>
-        Text(claimSet, path) ?? throw new InvalidOperationException($"Claim {path} ausente.");
+        Text(claimSet, path) ?? throw new InvalidItemException($"Claim {path} ausente.");
 
     private static string? Text(InstrumentClaimSet claimSet, string path)
     {
         var claim = claimSet.Claims.FirstOrDefault(item => item.Path == path);
         return claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
     }
+
+    /// <summary>The item was mapped but lacks what the identity resolution requires.</summary>
+    private sealed class InvalidItemException(string message, Exception? inner = null) : Exception(message, inner);
 
     private sealed record MappingResult(
         InstrumentClaimSet? ClaimSet,

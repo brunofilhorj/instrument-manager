@@ -305,6 +305,8 @@ docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.ins
 
 Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
 
+O lote bruto que o Normalizer não consegue processar segue a mesma ideia: repete com espera crescente e, depois de 5 tentativas, vai para quarentena sem travar os outros. Corrigida a causa, `docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>` o devolve à fila ([detalhes](src/InstrumentManager.Normalizer/README.md#lote-que-falha)).
+
 Para o Landing ler payloads de arquivo, configure `Landing__InputDirectories__inoa` e/ou `Landing__InputDirectories__nelogica`. A chave legada `Landing__InputDirectory` continua apontando para a entrada do Inoa. Sem essas chaves ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.
