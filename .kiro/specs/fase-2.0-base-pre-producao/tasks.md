@@ -85,7 +85,7 @@ A orientação no `AGENTS.md` e em `docs/spec/` já foi incluída junto com esta
 
 ## Grupo 3 — Fechamento
 
-- [ ] T-05 — Compose, roteiro e critérios de saída
+- [x] T-05 — Compose, roteiro e critérios de saída
 
 **Objetivo:** Provar a base nova de ponta a ponta.
 

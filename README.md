@@ -109,6 +109,19 @@ echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
 
 O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume com `docker compose down -v`, que apaga também os payloads gravados. Um arquivo da pasta de entrada só é lido de novo se o conteúdo mudar.
 
+### Mudou contrato ou tabela
+
+Antes da produção, contrato Avro e tabela mudam no lugar, sem versão nova (ver "Antes da produção" no [`AGENTS.md`](AGENTS.md)). Quem já tem o ambiente criado precisa zerar os volumes quando aparecer um destes erros no log (`docker compose logs`):
+
+- `O banco não corresponde ao schema do código`: o host não sobe.
+- `O schema do subject '…' é incompatível com o registrado`: o host sobe, mas os eventos ficam na outbox.
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
+
+O comando apaga banco, tópicos, schemas registrados, payloads brutos, métricas e o que foi feito pela Admin.Web (curadoria e configuração). Os arquivos em `data/inbox/` ficam no disco e entram de novo na subida.
+
 ### Roteiro da Fase 1
 
 O roteiro roda do zero, nesta ordem, e cada passo usa o que o anterior deixou. Além do Docker, precisa de `curl` e `jq`. Zere o ambiente antes, para que os códigos CETIP do roteiro sejam novos. O `down -v` não limpa as pastas de entrada (`data/inbox/` é montada do disco): apague-as também, senão os arquivos de rodadas anteriores entram de novo na subida.

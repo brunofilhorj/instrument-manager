@@ -72,7 +72,7 @@ Não há dado a preservar nem consumidor externo. **Até o fim da Fase 3** (ou a
 - **Código:** não escreva migração de dado nem leitura de formato antigo.
 - **Avise.** Se a mudança tocar contrato ou tabela, diga no resumo da entrega que é preciso zerar os volumes, com `docker compose down -v && docker compose up -d --build`. **Nunca rode `down -v` sem o usuário pedir:** apaga banco, tópicos, payloads, curadoria e configuração locais.
 
-Esta seção prevalece sobre o *expand/contract* do `coding-standards.md`. O congelamento da `v1` está nos critérios de saída da Fase 3 (`docs/spec/12-fluxo-e-roadmap.md`); depois dele, valem versão nova e compatibilidade para trás. Até a Fase 2.0 (`.kiro/specs/fase-2.0-base-pre-producao`) terminar, ainda há arquivos `v2`, `v3` e `V002` em diante, que ela consolida.
+Esta seção prevalece sobre o *expand/contract* do `coding-standards.md`. O congelamento da `v1` está nos critérios de saída da Fase 3 (`docs/spec/12-fluxo-e-roadmap.md`); depois dele, valem versão nova e compatibilidade para trás.
 
 ## Estrutura alvo da solução
 

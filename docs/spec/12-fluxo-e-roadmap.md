@@ -48,7 +48,7 @@ Dividida em três, com um preparo antes (2.0), para manter a numeração das dem
 
 Contratos Avro e schema do banco voltam a uma versão só, alterada no lugar até o fim da Fase 3, com detecção de banco desatualizado. Vem antes da 2.1.
 
-**Status:** especificada em `.kiro/specs/fase-2.0-base-pre-producao`.
+**Status:** entregue (`.kiro/specs/fase-2.0-base-pre-producao`).
 
 ### Fase 2.1 — esteira de enriquecimento
 
