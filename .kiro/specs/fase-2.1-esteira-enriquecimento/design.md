@@ -75,7 +75,7 @@ Pricing (2.2) e RelatedProducts (2.3) são **bibliotecas** carregadas pelo host 
 
     `Received → Applied | PendingApproval | Rejected | ShadowRecorded`; `PendingApproval → Applied | Declined | Superseded`.
 
-13. **Séries.** Em `Series` cada observação é um fato, então a mais nova não invalida a que o curador está vendo. Enquanto há uma aprovação aberta para a chave, os suspeitos seguintes ficam agrupados nela, sem issue nova. Aprovada, os agrupados são revalidados em ordem. Recusada, o handler do tipo diz quais agrupados e futuros equivalem ao recusado, e esses são recusados sem reabrir por um prazo do tipo.
+13. **Séries.** Em `Series` cada observação é um fato, então a mais nova não invalida a que o curador está vendo. Enquanto há uma aprovação aberta para a chave, os suspeitos seguintes ficam agrupados nela, sem issue nova. Aprovada, os agrupados são revalidados em ordem. Recusada, o handler do tipo diz quais agrupados e futuros equivalem ao recusado, e esses são recusados sem reabrir por um prazo do tipo. Os agrupados ficam em `Received`, e a contagem vai no motivo da issue, atualizada quando dobra. A equivalência e o prazo vêm do `ISeriesHandler`, opcional; sem ele, uma recusa não vale para as observações seguintes.
 14. **Ordem.** Em `State` e `Links`, item com `ObservedAt` anterior ao aplicado é recusado (`OutOfOrder`). `Series` aceita qualquer ordem.
 15. **Extensão por tipo.** Tipo sem código usa o handler genérico: valida pelo schema e guarda o conteúdo.
 

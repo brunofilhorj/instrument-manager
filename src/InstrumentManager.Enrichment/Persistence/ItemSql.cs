@@ -90,6 +90,52 @@ internal static class ItemSql
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
+    /// <summary>Observations of a series that wait for the decision about the pending one, oldest first.</summary>
+    public static async Task<IReadOnlyList<StoredItem>> GroupedAsync(
+        NpgsqlTransaction transaction, EnrichmentItem item, CancellationToken cancellationToken)
+    {
+        await using var command = Command(
+            transaction,
+            $"""
+            SELECT {Columns}
+            FROM enrichment_item
+            WHERE source_id = @source_id AND type = @type AND item_key = @item_key AND state = 'Received'
+            ORDER BY observed_at, item_id
+            """);
+        BindKey(command, item);
+        return await ReadAsync(command, cancellationToken);
+    }
+
+    public static async Task<long> CountGroupedAsync(
+        NpgsqlTransaction transaction, EnrichmentItem item, CancellationToken cancellationToken)
+    {
+        await using var command = Command(
+            transaction,
+            """
+            SELECT count(*) FROM enrichment_item
+            WHERE source_id = @source_id AND type = @type AND item_key = @item_key AND state = 'Received'
+            """);
+        BindKey(command, item);
+        return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    public static async Task<IReadOnlyList<StoredItem>> DeclinedSinceAsync(
+        NpgsqlTransaction transaction, EnrichmentItem item, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        await using var command = Command(
+            transaction,
+            $"""
+            SELECT {Columns}
+            FROM enrichment_item
+            WHERE source_id = @source_id AND type = @type AND item_key = @item_key AND state = 'Declined'
+              AND decided_at > @since
+            ORDER BY decided_at DESC
+            """);
+        BindKey(command, item);
+        command.Parameters.AddWithValue("since", since);
+        return await ReadAsync(command, cancellationToken);
+    }
+
     public static async Task<long> NextVersionAsync(
         NpgsqlTransaction transaction, EnrichmentItem item, CancellationToken cancellationToken)
     {
@@ -142,7 +188,7 @@ internal static class ItemSql
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>Writes the state, the reasons, the version and the decision of an item that already exists.</summary>
+    /// <summary>Writes the state of an item that already exists, with everything that led to it.</summary>
     public static async Task MoveAsync(
         NpgsqlTransaction transaction, StoredItem from, StoredItem to, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -153,11 +199,16 @@ internal static class ItemSql
             transaction,
             """
             UPDATE enrichment_item
-            SET state = @state, reasons = @reasons, version = @version, decided_by = @decided_by, decided_at = @decided_at,
-                updated_at = @now
+            SET state = @state, validity = @validity, expected_action = @expected_action, reasons = @reasons,
+                approval = @approval, policy_version = @policy_version, version = @version, decided_by = @decided_by,
+                decided_at = @decided_at, updated_at = @now
             WHERE item_id = @item_id
             """);
         command.Parameters.AddWithValue("item_id", to.Item.ItemId);
+        command.Parameters.AddWithValue("validity", to.Validity.ToString());
+        command.Parameters.AddWithValue("expected_action", to.Expected.ToString());
+        command.Parameters.AddWithValue("approval", to.Approval.ToString());
+        command.Parameters.AddWithValue("policy_version", (object?)to.PolicyVersion ?? DBNull.Value);
         command.Parameters.AddWithValue("state", to.State.ToString());
         command.Parameters.AddWithValue("reasons", to.Reasons.ToArray());
         command.Parameters.AddWithValue("version", (object?)to.Version ?? DBNull.Value);

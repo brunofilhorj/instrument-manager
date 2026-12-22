@@ -12,14 +12,15 @@ namespace InstrumentManager.Enrichment.Pipeline;
 internal static class ApprovalIssue
 {
     /// <summary>The disputed claims are the item, first, and the content in effect, when there is one.</summary>
-    public static DqConflictDetected Opened(EnrichmentType type, StoredItem pending, StoredItem? applied)
+    /// <param name="waiting">How many other observations of the series wait for the same decision.</param>
+    public static DqConflictDetected Opened(EnrichmentType type, StoredItem pending, StoredItem? applied, long waiting)
     {
         var item = pending.Item;
         return new DqConflictDetected(
             item.Key,
             item.Type,
             applied is null ? [Describe(item)] : [Describe(item), Describe(applied.Item)],
-            pending.Reasons.Count == 0 ? "A política pede aprovação." : string.Join(" ", pending.Reasons),
+            ReasonOf(pending, waiting),
             DqCategory.EnrichmentApproval,
             type.Criticality,
             SingleKind(item),
@@ -40,6 +41,17 @@ internal static class ApprovalIssue
                 instrumentIds = item.InstrumentIds,
                 payload = item.Payload,
             }));
+
+    private static string ReasonOf(StoredItem pending, long waiting)
+    {
+        var reason = pending.Reasons.Count == 0 ? "A política pede aprovação." : string.Join(" ", pending.Reasons);
+        return waiting switch
+        {
+            0 => reason,
+            1 => $"{reason} Outra observação espera esta decisão.",
+            _ => $"{reason} Pelo menos {waiting} outras observações esperam esta decisão.",
+        };
+    }
 
     private static string? SingleKind(EnrichmentItem item)
     {

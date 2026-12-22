@@ -189,7 +189,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — Séries em aprovação
+- [x] T-11 — Séries em aprovação
 
 **Objetivo:** Fonte frequente não gera uma issue por observação nem atropela o curador.
 

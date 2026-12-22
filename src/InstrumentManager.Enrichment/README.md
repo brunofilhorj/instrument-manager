@@ -19,6 +19,8 @@ Recusa da validação ou da política é refeita a cada envio, porque a configur
 
 A fila é da Quality. Item que precisa de aprovação sai em `dq.conflict-detected` (`EnrichmentApproval`), com uma issue por chave. A decisão volta em `dq.resolved`, e o host confere de novo se o item ainda espera: decisão sobre item substituído é ignorada, porque o item novo já tem a própria issue. Se nada mais espera decisão, sai `dq.conflict-cleared`.
 
+Em `Series`, uma observação nova não substitui a que o curador está vendo. As que também precisam de aprovação esperam no estado `Received`, e o motivo da issue diz quantas são. O total é atualizado quando dobra, para uma fonte frequente não inundar a fila. Depois da decisão, elas são reavaliadas em ordem de data. A primeira que ainda precisa de aprovação abre a próxima issue. Recusada a observação, o `ISeriesHandler` do tipo diz quais são equivalentes, e essas são recusadas sem perguntar pelo prazo que ele define.
+
 ## Tabelas
 
 `enrichment_item` guarda os itens com estado, motivos e política usada. `enrichment_read` é o conteúdo atual por instrumento, lido pela Query API. `enrichment_outbox` leva os eventos ao Kafka.

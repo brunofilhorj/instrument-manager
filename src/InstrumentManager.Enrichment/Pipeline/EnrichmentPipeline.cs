@@ -95,6 +95,20 @@ public sealed class EnrichmentPipeline(
             }
         }
 
+        var stored = Evaluate(type, item, hash, mode, validation, history, cause);
+        stored = await JoinSeriesAsync(transaction, type, stored, history, cause, cancellationToken);
+        return await SettleAsync(transaction, type, stored, from: null, history, cause, cancellationToken);
+    }
+
+    private StoredItem Evaluate(
+        EnrichmentType type,
+        EnrichmentItem item,
+        string hash,
+        SourceMode mode,
+        ValidationResult validation,
+        KeyHistory history,
+        Cause cause)
+    {
         if (ItemComparison.OutOfOrder(type.Shape, item, history) is { } outOfOrder)
             validation = ValidationResult.Invalid([.. validation.Reasons, outOfOrder]);
 
@@ -102,7 +116,7 @@ public sealed class EnrichmentPipeline(
         var approval = policy?.Current.ApprovalFor(item.SourceId, KindsOf(item), item.Operation)
             ?? EnrichmentPolicy.WithoutRule(item.Operation);
         var decision = EnrichmentDecider.Decide(mode, approval, validation.Validity);
-        var stored = new StoredItem(
+        return new StoredItem(
             item,
             hash,
             mode,
@@ -114,10 +128,13 @@ public sealed class EnrichmentPipeline(
             policy?.Version,
             cause.CorrelationId,
             cause.EventId);
-        return await SettleAsync(transaction, type, stored, history, cause, cancellationToken);
     }
 
-    private async Task<string> SettleAsync(
+    /// <summary>
+    /// In a series, a newer observation does not replace the one the curator is looking at. What would need approval
+    /// waits for that decision, unless it repeats what was refused a short time ago.
+    /// </summary>
+    private async Task<StoredItem> JoinSeriesAsync(
         NpgsqlTransaction transaction,
         EnrichmentType type,
         StoredItem stored,
@@ -125,42 +142,124 @@ public sealed class EnrichmentPipeline(
         Cause cause,
         CancellationToken cancellationToken)
     {
+        if (type.Shape is not EnrichmentShape.Series || stored.State is not EnrichmentState.PendingApproval)
+            return stored;
+
+        if (handlers.For(type) is ISeriesHandler series)
+        {
+            var declined = await ItemSql.DeclinedSinceAsync(
+                transaction, stored.Item, cause.Now - series.DeclineHoldsFor, cancellationToken);
+            if (declined.FirstOrDefault(refused => series.IsEquivalent(refused.Item, stored.Item)) is { } refused)
+            {
+                return stored with
+                {
+                    State = EnrichmentState.Rejected,
+                    Reasons = [.. stored.Reasons, $"Equivale à observação de {refused.Item.ObservedAt:O}, recusada na curadoria."],
+                };
+            }
+        }
+
+        return history.Pending is null ? stored : stored with { State = EnrichmentState.Received };
+    }
+
+    /// <param name="from">The item as it was, when it had been waiting in a series.</param>
+    private async Task<string> SettleAsync(
+        NpgsqlTransaction transaction,
+        EnrichmentType type,
+        StoredItem stored,
+        StoredItem? from,
+        KeyHistory history,
+        Cause cause,
+        CancellationToken cancellationToken)
+    {
+        // What waits in a series is a fact of its own and is not affected by the other observations.
+        var replaced = type.Shape is EnrichmentShape.Series ? null : history.Pending;
         switch (stored.State)
         {
             case EnrichmentState.Applied:
-                await WithdrawAsync(transaction, history.Pending, cause, cancellationToken);
+                await WithdrawAsync(transaction, replaced, cause, cancellationToken);
                 stored = stored with { Version = await ItemSql.NextVersionAsync(transaction, stored.Item, cancellationToken) };
-                await ItemSql.InsertAsync(transaction, stored, cause.Now, cancellationToken);
+                await SaveAsync();
                 await ApplyAsync(transaction, type, stored, cause, cancellationToken);
                 break;
             case EnrichmentState.PendingApproval:
                 // The new conflict updates the open issue, which now is about this item.
-                if (history.Pending is not null)
-                    await SupersedeAsync(transaction, history.Pending, cause, cancellationToken);
-                await ItemSql.InsertAsync(transaction, stored, cause.Now, cancellationToken);
-                await WorkOf(transaction, cause).EnqueueAsync(
-                    EventTypes.DqConflictDetected,
-                    stored.Item.Key,
-                    ApprovalIssue.Opened(type, stored, history.Applied),
-                    cancellationToken);
+                if (replaced is not null)
+                    await SupersedeAsync(transaction, replaced, cause, cancellationToken);
+                await SaveAsync();
+                await AskAsync(transaction, type, stored, history.Applied, waiting: 0, cause, cancellationToken);
                 break;
+            case EnrichmentState.Received:
+                if (from is not null)
+                    break;
+                await SaveAsync();
+                var waiting = await ItemSql.CountGroupedAsync(transaction, stored.Item, cancellationToken);
+                // A frequent source would flood the queue: the count is told each time it doubles.
+                if (long.IsPow2(waiting))
+                    await AskAsync(transaction, type, history.Pending!, history.Applied, waiting, cause, cancellationToken);
+                return Outcomes.Grouped;
             default:
                 // The same refusal, or the same Shadow result, says nothing new.
-                var last = await ItemSql.LatestAsync(transaction, stored.Item, stored.State, cancellationToken);
-                if (last is not null && IsSameResult(last, stored))
+                if (from is null
+                    && await ItemSql.LatestAsync(transaction, stored.Item, stored.State, cancellationToken) is { } last
+                    && IsSameResult(last, stored))
                 {
                     await ItemSql.RenewAsync(transaction, last, stored.Item.ObservedAt, cause.Now, cancellationToken);
                     return Outcomes.Repeated;
                 }
 
-                await ItemSql.InsertAsync(transaction, stored, cause.Now, cancellationToken);
+                await SaveAsync();
                 if (stored.State is EnrichmentState.Rejected)
                     await EnqueueRejectedAsync(transaction, stored, cause, cancellationToken);
                 break;
         }
 
         return stored.State.ToString();
+
+        Task SaveAsync() => from is null
+            ? ItemSql.InsertAsync(transaction, stored, cause.Now, cancellationToken)
+            : ItemSql.MoveAsync(transaction, from, stored, cause.Now, cancellationToken);
     }
+
+    /// <summary>
+    /// After a decision, looks again at what was waiting for it, oldest first: the decision may have changed the
+    /// content in effect, or refused what they repeat. The first that still needs approval opens the next issue.
+    /// </summary>
+    private async Task ReleaseGroupedAsync(
+        NpgsqlTransaction transaction, EnrichmentType type, EnrichmentItem decided, Cause cause, CancellationToken cancellationToken)
+    {
+        var grouped = await ItemSql.GroupedAsync(transaction, decided, cancellationToken);
+        foreach (var waiting in grouped)
+        {
+            var history = await ItemSql.HistoryAsync(transaction, waiting.Item, cancellationToken);
+            var validation = Validate(type, waiting.Item, history, cause.Now);
+            var stored = Evaluate(type, waiting.Item, waiting.ContentHash, waiting.Mode, validation, history, cause);
+            stored = await JoinSeriesAsync(transaction, type, stored, history, cause, cancellationToken);
+            await SettleAsync(transaction, type, stored, waiting, history, cause, cancellationToken);
+        }
+
+        if (grouped.Count == 0)
+            return;
+
+        var next = await ItemSql.HistoryAsync(transaction, decided, cancellationToken);
+        var left = await ItemSql.CountGroupedAsync(transaction, decided, cancellationToken);
+        if (next.Pending is not null && left > 0)
+            await AskAsync(transaction, type, next.Pending, next.Applied, left, cause, cancellationToken);
+    }
+
+    private static Task AskAsync(
+        NpgsqlTransaction transaction,
+        EnrichmentType type,
+        StoredItem pending,
+        StoredItem? applied,
+        long waiting,
+        Cause cause,
+        CancellationToken cancellationToken) =>
+        WorkOf(transaction, cause).EnqueueAsync(
+            EventTypes.DqConflictDetected,
+            pending.Item.Key,
+            ApprovalIssue.Opened(type, pending, applied, waiting),
+            cancellationToken);
 
     private ValidationResult Validate(EnrichmentType type, EnrichmentItem item, KeyHistory history, DateTimeOffset now)
     {
@@ -212,12 +311,12 @@ public sealed class EnrichmentPipeline(
         Cause cause,
         CancellationToken cancellationToken)
     {
+        var type = types.Find(pending.Item.Type)?.Current
+            ?? throw new InvalidOperationException($"Enrichment type '{pending.Item.Type}' is not registered.");
         var decided = pending with { DecidedBy = resolved.DecidedBy, DecidedAt = cause.Now };
         switch (resolved.Decision)
         {
             case DqResolved.Approve:
-                var type = types.Find(pending.Item.Type)?.Current
-                    ?? throw new InvalidOperationException($"Enrichment type '{pending.Item.Type}' is not registered.");
                 decided = decided with
                 {
                     State = EnrichmentState.Applied,
@@ -225,7 +324,7 @@ public sealed class EnrichmentPipeline(
                 };
                 await ItemSql.MoveAsync(transaction, pending, decided, cause.Now, cancellationToken);
                 await ApplyAsync(transaction, type, decided, cause, cancellationToken);
-                return decided;
+                break;
             case DqResolved.Decline:
                 decided = decided with
                 {
@@ -234,10 +333,13 @@ public sealed class EnrichmentPipeline(
                 };
                 await ItemSql.MoveAsync(transaction, pending, decided, cause.Now, cancellationToken);
                 await EnqueueRejectedAsync(transaction, decided, cause, cancellationToken);
-                return decided;
+                break;
             default:
                 throw new InvalidOperationException($"Decision '{resolved.Decision}' does not apply to an enrichment item.");
         }
+
+        await ReleaseGroupedAsync(transaction, type, pending.Item, cause, cancellationToken);
+        return decided;
     }
 
     private async Task ApplyAsync(
@@ -331,5 +433,6 @@ public sealed class EnrichmentPipeline(
     private static class Outcomes
     {
         public const string Repeated = "Repeated";
+        public const string Grouped = "Grouped";
     }
 }
