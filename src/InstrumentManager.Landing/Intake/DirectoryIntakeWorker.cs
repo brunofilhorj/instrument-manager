@@ -8,7 +8,7 @@ namespace InstrumentManager.Landing.Intake;
 /// O checkpoint fica em memória: ao reiniciar, os arquivos são relidos e o Landing descarta o lote repetido.
 /// </summary>
 public sealed class DirectoryIntakeWorker(
-    IEnumerable<IFileInstrumentSource> sources,
+    IEnumerable<FileInstrumentSource> sources,
     RawReceivedSourceContext context,
     ILogger<DirectoryIntakeWorker> logger) : BackgroundService
 {

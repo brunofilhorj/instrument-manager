@@ -107,7 +107,7 @@ public class InoaMapperTests
     private InstrumentClaimSet MapOne(byte[] payload)
     {
         var envelope = new RawEnvelope(
-            InoaFileSource.DefaultSourceId,
+            KnownSources.Inoa,
             "batch",
             InoaFormats.Json,
             payload,

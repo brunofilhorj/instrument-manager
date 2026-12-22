@@ -949,7 +949,7 @@ public sealed class CandidateApplier(
         insert.Parameters.AddWithValue("source_id", candidate.SourceId);
         insert.Parameters.AddWithValue("observed_at", candidate.ObservedAt);
         insert.Parameters.AddWithValue("recorded_at", recordedAt);
-        // Confiança omitida não é rejeição. A semente usa mínimo 0 e o Inoa não envia o score.
+        // Confiança omitida não é rejeição. A semente usa mínimo 0 e a fonte pode não enviar o score.
         insert.Parameters.AddWithValue("confidence", claim.Confidence ?? 1d);
         insert.Parameters.Add(Date("valid_from", validFrom));
         insert.Parameters.AddWithValue("mode", mode.ToString());

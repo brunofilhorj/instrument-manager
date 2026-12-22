@@ -38,7 +38,7 @@ public class InoaScopeTests
     }
 
     private static RawEnvelope Envelope(string fileName) => new(
-        InoaFileSource.DefaultSourceId,
+        KnownSources.Inoa,
         "batch",
         InoaFormats.Json,
         File.ReadAllBytes(SamplePath(fileName)),

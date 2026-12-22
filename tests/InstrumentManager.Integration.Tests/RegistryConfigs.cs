@@ -19,5 +19,5 @@ public static class RegistryConfigs
     /// <summary>Retenção com o prazo da <c>candidate_inbox</c> informado e o resto guardado.</summary>
     public static IRegistryConfig<RetentionPolicy> CandidateInboxRetention(int days) =>
         new CodeDefaultRegistryConfig<RetentionPolicy>(
-            RegistryItems.RetentionPolicy with { CodeDefault = new RetentionPolicy(sources: [], days, outboxDays: 0) });
+            RegistryItems.RetentionPolicy with { CodeDefault = new RetentionPolicy(sources: [], DefaultRetention.KeepAll, days, outboxDays: 0) });
 }

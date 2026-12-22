@@ -59,6 +59,8 @@ public sealed record Claim(string Path, JsonElement Value, DateTimeOffset? Valid
 ```
 
 - **Escolha pelo formato.** O `MapperRegistry` indexa os mapeadores por `Format` e serve ao Landing, ao Normalizer e ao `reproject`. Ele descobre os mapeadores do assembly `InstrumentManager.Sources`, então fonte nova só mexe na própria pasta. Formato repetido falha na subida; formato sem mapeador falha o lote.
+- **Arquivo por configuração.** Um `FileInstrumentSource` só atende todas as fontes por arquivo, com `Landing:Sources:<sourceId>` (`Directory` e `Format`). Entrada incompleta ou formato sem mapeador impede a subida do Landing.
+- **Nome de fonte fora do lugar falha o teste.** O `SourceNameArchitectureTests` procura os nomes das pastas de mapeador em todo o `src/`, inclusive em comentários, fora da pasta da fonte, da semente do Registry e da configuração.
 - **Sem relógio.** Quem chama informa o "hoje": o Normalizer passa a data corrente (UTC) e o `reproject`, a data do lote.
 - **Um resultado por item.** Item com dado inválido vira descarte com motivo. Só payload ilegível lança exceção.
 - **Hash cadastral opcional.** Mapeador que implementa `ICadastralFingerprint` dá ao Landing o hash sem os campos que mudam todo dia. Sem ele, o lote fica sem hash cadastral.

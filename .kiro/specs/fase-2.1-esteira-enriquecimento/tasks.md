@@ -70,7 +70,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Entrada por configuração e teste de arquitetura
+- [x] T-04 — Entrada por configuração e teste de arquitetura
 
 **Objetivo:** Nenhum host cita fonte pelo nome.
 

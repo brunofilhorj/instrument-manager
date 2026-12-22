@@ -6,8 +6,6 @@ using InstrumentManager.Landing.Retention;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
 using Npgsql;
 
 namespace InstrumentManager.Landing;
@@ -39,7 +37,8 @@ public static class LandingServiceCollectionExtensions
         services.AddSingleton<IRawReceivedInbox>(provider => provider.GetRequiredService<RawReceivedInbox>());
         services.AddSingleton<RawStoredChannel>();
         services.AddSingleton<IRawStoredPublisher>(provider => provider.GetRequiredService<RawStoredChannel>());
-        services.AddSingleton(MapperRegistry.Discover());
+        var mappers = MapperRegistry.Discover();
+        services.AddSingleton(mappers);
         services.AddSingleton<LandingProcessor>();
         services.AddSingleton<LandingPump>();
         services.AddSingleton<CurrentClaimBatches>();
@@ -47,7 +46,7 @@ public static class LandingServiceCollectionExtensions
         services.AddHostedService<LandingDatabaseInitializer>();
         services.AddHostedService<LandingWorker>();
         services.AddHostedService<LandingRetentionWorker>();
-        AddDirectoryIntake(services, configuration);
+        AddDirectoryIntake(services, configuration, mappers);
         return services;
     }
 
@@ -70,25 +69,26 @@ public static class LandingServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Liga a leitura de diretório só quando ao menos uma entrada por fonte está configurada.
-    /// Sem ele, o Landing recebe <c>raw.received</c> apenas de quem publicar na inbox.
+    /// Liga a leitura de diretório só quando há fonte em <c>Landing:Sources</c>.
+    /// Sem ela, o Landing recebe <c>raw.received</c> apenas de quem publicar na inbox.
     /// </summary>
-    private static void AddDirectoryIntake(IServiceCollection services, IConfiguration configuration)
+    private static void AddDirectoryIntake(IServiceCollection services, IConfiguration configuration, MapperRegistry mappers)
     {
-        var inoaDirectory = configuration["Landing:InputDirectories:inoa"]
-            ?? configuration["Landing:InputDirectory"];
-        var nelogicaDirectory = configuration["Landing:InputDirectories:nelogica"];
-        if (string.IsNullOrWhiteSpace(inoaDirectory) && string.IsNullOrWhiteSpace(nelogicaDirectory))
+        var sources = FileSourceOptions.From(configuration, mappers);
+        if (sources.Count == 0)
             return;
 
         services.AddSingleton<ICheckpointStore, InMemoryCheckpointStore>();
         services.AddSingleton<RawReceivedSourceContext>();
-        if (!string.IsNullOrWhiteSpace(inoaDirectory))
-            services.AddSingleton<IFileInstrumentSource>(provider =>
-                new InoaFileSource(inoaDirectory, provider.GetRequiredService<TimeProvider>()));
-        if (!string.IsNullOrWhiteSpace(nelogicaDirectory))
-            services.AddSingleton<IFileInstrumentSource>(provider =>
-                new NelogicaFileSource(nelogicaDirectory, provider.GetRequiredService<TimeProvider>()));
+        foreach (var source in sources)
+        {
+            services.AddSingleton(provider => new FileInstrumentSource(
+                source.SourceId,
+                source.Directory,
+                source.Format,
+                provider.GetRequiredService<TimeProvider>()));
+        }
+
         services.AddHostedService<DirectoryIntakeWorker>();
     }
 }

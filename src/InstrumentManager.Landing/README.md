@@ -2,7 +2,9 @@
 
 Worker que guarda o payload bruto, imutável, com hash, fonte e horário. O reprocessamento parte daqui quando um mapeamento muda, sem voltar ao fornecedor.
 
-Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem).
+Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem). Fonte sem entrada própria usa `DefaultRetention`.
+
+Cada fonte por arquivo é uma entrada em `Landing:Sources:<sourceId>`, com `Directory` e `Format`. O Landing varre as pastas a cada 2 segundos e não sobe com entrada incompleta ou formato sem mapeador.
 
 ## Quando usar
 

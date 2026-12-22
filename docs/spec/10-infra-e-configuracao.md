@@ -4,7 +4,7 @@
 
 É a caixa de entrada do sistema. Toda mensagem de uma fonte é gravada, exatamente como chegou, antes de qualquer interpretação, com hash, fonte e horário. Nada é alterado depois. Isso dá três coisas: **auditoria** (o que a fonte realmente enviou), **depuração** (por que um valor ficou assim) e **reprocessamento** (se um mapeamento ou uma política mudar, o sistema reaplica sobre o histórico sem pedir de novo ao fornecedor). Na AWS, é um bucket S3.
 
-Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. Amostragem do bruto de preço fica adiada até haver fonte real com volume conhecido.
+Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Fonte sem entrada própria usa `DefaultRetention`, que é obrigatório e começa com os mesmos prazos; lote sem hash cadastral conta como mudança. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. Amostragem do bruto de preço fica adiada até haver fonte real com volume conhecido.
 
 ## Infraestrutura na AWS
 

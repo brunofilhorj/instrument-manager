@@ -88,6 +88,7 @@ public static class RegistryDefaults
             new SourceRetention(KnownSources.Inoa, BatchWithCadastralChangeDays, BatchWithoutCadastralChangeDays),
             new SourceRetention(KnownSources.Nelogica, BatchWithCadastralChangeDays, BatchWithoutCadastralChangeDays),
         ],
+        defaultRetention: new DefaultRetention(BatchWithCadastralChangeDays, BatchWithoutCadastralChangeDays),
         CandidateInboxDays,
         outboxDays: RetentionDays.KeepAll);
 }

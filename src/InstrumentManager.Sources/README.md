@@ -14,7 +14,7 @@ Não resolva survivorship aqui e não grave o instrumento. O ack do adaptador s�
 
 ## Componentes
 
-`IInstrumentSource` entrega o bruto. `PublishAsync` no contexto só conclui depois do Landing. `IInstrumentMapper.Map` é função pura sobre `RawEnvelope`, recebe o "hoje" de quem chama e devolve um `MappingResult` por item: claim set ou descarte com motivo. O `MapperRegistry` escolhe o mapeador pelo formato; `Discover` acha os deste assembly, que precisam de construtor sem parâmetros. `ICadastralFingerprint` é opcional e dá ao Landing o hash cadastral.
+`IInstrumentSource` entrega o bruto; `FileInstrumentSource` lê os JSON de uma pasta para qualquer fonte, com o id e o formato vindos da configuração. `PublishAsync` no contexto só conclui depois do Landing. `IInstrumentMapper.Map` é função pura sobre `RawEnvelope`, recebe o "hoje" de quem chama e devolve um `MappingResult` por item: claim set ou descarte com motivo. O `MapperRegistry` escolhe o mapeador pelo formato; `Discover` acha os deste assembly, que precisam de construtor sem parâmetros. `ICadastralFingerprint` é opcional e dá ao Landing o hash cadastral. `PayloadValues` normaliza texto, ISIN e CNPJ para todos os mapeadores; um mapeador não usa código da pasta de outra fonte.
 
 ```csharp
 public interface IInstrumentSource

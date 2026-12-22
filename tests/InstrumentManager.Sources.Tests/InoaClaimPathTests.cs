@@ -1,3 +1,4 @@
+using InstrumentManager.Domain;
 using InstrumentManager.Sources.Inoa;
 
 namespace InstrumentManager.Sources.Tests;
@@ -19,7 +20,7 @@ public sealed class InoaClaimPathTests
         foreach (var sample in samples)
         {
             var raw = new RawEnvelope(
-                InoaFileSource.DefaultSourceId,
+                KnownSources.Inoa,
                 "batch",
                 InoaFormats.Json,
                 File.ReadAllBytes(sample),

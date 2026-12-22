@@ -1,15 +1,14 @@
 using InstrumentManager.Sources;
-using InstrumentManager.Sources.Inoa;
 
 namespace InstrumentManager.Sources.Tests;
 
-public sealed class InoaFileSourceTests : IDisposable
+public sealed class FileInstrumentSourceTests : IDisposable
 {
     private static readonly DateTimeOffset ReceivedAt = new(2026, 12, 8, 15, 0, 0, TimeSpan.Zero);
 
-    private readonly string _directory = Path.Combine(Path.GetTempPath(), "im-inoa-" + Guid.NewGuid().ToString("N"));
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "im-file-source-" + Guid.NewGuid().ToString("N"));
 
-    public InoaFileSourceTests() => Directory.CreateDirectory(_directory);
+    public FileInstrumentSourceTests() => Directory.CreateDirectory(_directory);
 
     [Fact]
     public async Task Publishes_each_json_file_as_a_raw_envelope()
@@ -19,7 +18,7 @@ public sealed class InoaFileSourceTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_directory, "note.txt"), "fora do formato");
 
         var context = new CollectingSourceContext();
-        var source = new InoaFileSource(_directory, new FixedTime(ReceivedAt));
+        var source = new FileInstrumentSource("parceiro", _directory, "parceiro.v1", new FixedTime(ReceivedAt));
 
         await source.StartAsync(context, CancellationToken.None);
 
@@ -29,8 +28,8 @@ public sealed class InoaFileSourceTests : IDisposable
             envelope => Assert.Equal("b.json", envelope.ExternalOffset));
         var first = context.Published[0];
         var payload = File.ReadAllBytes(Path.Combine(_directory, "a.json"));
-        Assert.Equal(InoaFileSource.DefaultSourceId, first.SourceId);
-        Assert.Equal(InoaFormats.Json, first.Format);
+        Assert.Equal("parceiro", first.SourceId);
+        Assert.Equal("parceiro.v1", first.Format);
         Assert.Equal(PayloadDigest.BatchId(PayloadDigest.Sha256Hex(payload), "a.json"), first.BatchId);
         Assert.Equal(ReceivedAt, first.ReceivedAt);
         Assert.Equal("a.json", first.Headers["fileName"]);
@@ -44,7 +43,7 @@ public sealed class InoaFileSourceTests : IDisposable
         var path = Path.Combine(_directory, "equities.json");
         await File.WriteAllTextAsync(path, """{"symbol":"ENBR3F"}""");
         var context = new CollectingSourceContext();
-        var source = new InoaFileSource(_directory);
+        var source = new FileInstrumentSource("parceiro", _directory, "parceiro.v1");
 
         await source.StartAsync(context, CancellationToken.None);
         await source.StartAsync(context, CancellationToken.None);
@@ -63,7 +62,7 @@ public sealed class InoaFileSourceTests : IDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_directory, "cdb.json"), """{"symbol":"CDBR260086U"}""");
         var context = new CollectingSourceContext { FailPublish = true };
-        var source = new InoaFileSource(_directory);
+        var source = new FileInstrumentSource("parceiro", _directory, "parceiro.v1");
 
         await Assert.ThrowsAsync<IOException>(() => source.StartAsync(context, CancellationToken.None));
 
@@ -78,7 +77,7 @@ public sealed class InoaFileSourceTests : IDisposable
     public async Task Missing_directory_is_unhealthy_and_start_fails()
     {
         var missing = Path.Combine(_directory, "ausente");
-        var source = new InoaFileSource(missing);
+        var source = new FileInstrumentSource("parceiro", missing, "parceiro.v1");
 
         var health = await source.CheckHealthAsync(CancellationToken.None);
 

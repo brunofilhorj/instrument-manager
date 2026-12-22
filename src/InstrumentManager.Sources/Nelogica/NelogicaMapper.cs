@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using InstrumentManager.Domain;
-using InstrumentManager.Sources.Inoa;
 
 namespace InstrumentManager.Sources.Nelogica;
 
@@ -87,7 +86,7 @@ public sealed class NelogicaMapper : IInstrumentMapper
         if (Guid.TryParse(Text(item, "id"), out var vendorId))
             identifiers.Add(new IdentifierRef(IdentifierType.VENDOR_ID, vendorId.ToString("D")));
 
-        var isin = InoaNormalizer.Isin(Text(item, "isin"));
+        var isin = PayloadValues.Isin(Text(item, "isin"));
         if (isin is not null)
             identifiers.Add(new IdentifierRef(IdentifierType.ISIN, isin));
 
@@ -125,7 +124,7 @@ public sealed class NelogicaMapper : IInstrumentMapper
     };
 
     private static string? Cnpj(JsonElement item) =>
-        item.TryGetProperty("cnpj", out var value) ? InoaNormalizer.Cnpj(value) : null;
+        item.TryGetProperty("cnpj", out var value) ? PayloadValues.Cnpj(value) : null;
 
     private static DateTimeOffset? UpdatedAt(JsonElement item)
     {
@@ -151,7 +150,7 @@ public sealed class NelogicaMapper : IInstrumentMapper
             : null;
 
     private static string? Text(JsonElement item, string propertyName) =>
-        item.TryGetProperty(propertyName, out var value) ? InoaNormalizer.Text(value) : null;
+        item.TryGetProperty(propertyName, out var value) ? PayloadValues.Text(value) : null;
 
     private static void AddIdentifierClaims(List<Claim> claims, IReadOnlyList<IdentifierRef> identifiers)
     {

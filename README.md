@@ -307,6 +307,6 @@ Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager
 
 O lote bruto que o Normalizer não consegue processar segue a mesma ideia: repete com espera crescente e, depois de 5 tentativas, vai para quarentena sem travar os outros. Corrigida a causa, `docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>` o devolve à fila ([detalhes](src/InstrumentManager.Normalizer/README.md#lote-que-falha)).
 
-Para o Landing ler payloads de arquivo, configure `Landing__InputDirectories__inoa` e/ou `Landing__InputDirectories__nelogica`. A chave legada `Landing__InputDirectory` continua apontando para a entrada do Inoa. Sem essas chaves ele só grava o que for publicado na inbox de `raw.received`.
+Para o Landing ler payloads de arquivo, configure a pasta e o formato de cada fonte: `Landing__Sources__inoa__Directory` e `Landing__Sources__inoa__Format=inoa.json`, ou `Landing__Sources__nelogica__Directory` e `Landing__Sources__nelogica__Format=nelogica.instrument.v1`. Entrada incompleta ou formato sem mapeador impede a subida. Sem nenhuma fonte, ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

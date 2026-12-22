@@ -8,7 +8,7 @@ Na Fase 1, o cadastro da Nelogica fica em **Shadow** no ambiente local e em dev,
 
 O que a implementação da Fase 1 fixou:
 
-- **Entrada e mapeador.** O Landing lê a pasta de entrada da fonte (`Landing:InputDirectories:nelogica`; no compose, `data/inbox/nelogica`). O `NelogicaMapper` é uma função pura e gera claims de `name`, `currency`, `status`, `identifiers.ISIN`, `identifiers.TICKER`, `equity.lotSize`, `equity.tickSize` e do CNPJ (do emissor ou do fundo, conforme o `instrumentType`). Derivativos e `lastPrice` ficam de fora. A classe da ação (ON, PN) não é derivada do ticker.
+- **Entrada e mapeador.** O Landing lê a pasta de entrada da fonte (`Landing:Sources:nelogica`, com `Directory` e `Format`; no compose, `data/inbox/nelogica`). O `NelogicaMapper` é uma função pura e gera claims de `name`, `currency`, `status`, `identifiers.ISIN`, `identifiers.TICKER`, `equity.lotSize`, `equity.tickSize` e do CNPJ (do emissor ou do fundo, conforme o `instrumentType`). Derivativos e `lastPrice` ficam de fora. A classe da ação (ON, PN) não é derivada do ticker.
 - **Perfil.** `CanCreateInstruments = false`. O padrão do código é Shadow nas classes da fase em `Local` e dev e Off nos demais ambientes. Mudar o modo é uma nova versão do `SourceProfile/nelogica`, aprovada no Registry.
 - **Sem match ou tipo desconhecido.** Ticker sem instrumento vira referência pendente. `instrumentType` fora da lista vai para a quarentena. Nenhum dos dois cria instrumento.
 - **Sem SLA de frescor** nesta fase.

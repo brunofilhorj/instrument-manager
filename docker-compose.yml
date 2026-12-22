@@ -169,8 +169,10 @@ services:
       <<: *otel
       ConnectionStrings__Landing: *database
       Landing__StoragePath: /data/raw
-      Landing__InputDirectories__inoa: /data/inbox/inoa
-      Landing__InputDirectories__nelogica: /data/inbox/nelogica
+      Landing__Sources__inoa__Directory: /data/inbox/inoa
+      Landing__Sources__inoa__Format: inoa.json
+      Landing__Sources__nelogica__Directory: /data/inbox/nelogica
+      Landing__Sources__nelogica__Format: nelogica.instrument.v1
     volumes:
       - raw:/data/raw
       - ./data/inbox/inoa:/data/inbox/inoa

@@ -196,7 +196,7 @@ public sealed class RegistryConfigFallbackTests : IDisposable
 
     private static RegistryActiveVersion Retention(int version, int candidateInboxDays) =>
         new(version, JsonSerializer.SerializeToElement(
-            new RetentionPolicy(sources: [], candidateInboxDays, outboxDays: 0), RegistryContent.Options));
+            new RetentionPolicy(sources: [], DefaultRetention.KeepAll, candidateInboxDays, outboxDays: 0), RegistryContent.Options));
 
     private sealed class RecordingObserver : IRegistryConfigObserver<RetentionPolicy>
     {

@@ -1,10 +1,10 @@
-using InstrumentManager.Sources;
+using InstrumentManager.Domain;
 
 namespace InstrumentManager.Sources.Inoa;
 
 public sealed class InoaKafkaSource : IInstrumentSource
 {
-    public InoaKafkaSource(string topic, string? bootstrapServers = null, string sourceId = InoaFileSource.DefaultSourceId)
+    public InoaKafkaSource(string topic, string? bootstrapServers = null, string sourceId = KnownSources.Inoa)
     {
         Topic = Required(topic, nameof(topic));
         BootstrapServers = string.IsNullOrWhiteSpace(bootstrapServers) ? null : bootstrapServers.Trim();

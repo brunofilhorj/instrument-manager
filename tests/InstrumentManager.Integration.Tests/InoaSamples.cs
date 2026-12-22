@@ -1,3 +1,4 @@
+using InstrumentManager.Domain;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 
@@ -11,7 +12,7 @@ internal static class InoaSamples
     public static InstrumentClaimSet Map(string fileName, DateTimeOffset observedAt)
     {
         var raw = new RawEnvelope(
-            InoaFileSource.DefaultSourceId,
+            KnownSources.Inoa,
             "batch",
             InoaFormats.Json,
             File.ReadAllBytes(PathOf(fileName)),

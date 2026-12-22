@@ -8,7 +8,7 @@ namespace InstrumentManager.Admin.Api.Endpoints;
 /// <summary>
 /// API do Registry (requisito 7.1): itens, versões, a Active de cada item, a trilha de auditoria e o fluxo
 /// propor → enviar → aprovar ou rejeitar. A ativação acontece na aprovação ou, com vigência futura, pelo job.
-/// O item é endereçado por tipo e chave (<c>/registry/items/SourceProfile/inoa</c>); a versão, pelo id.
+/// O item é endereçado por tipo e chave (<c>/registry/items/SourceProfile/{sourceId}</c>); a versão, pelo id.
 /// Autenticar é obrigatório: propor exige <c>admin</c>, aprovar exige <c>approver</c>, e o autor vem do token.
 /// </summary>
 public static class RegistryEndpoints
