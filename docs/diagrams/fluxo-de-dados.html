@@ -42,30 +42,30 @@ svg{display:block;width:100%;min-width:1000px;height:auto;font-family:"IBM Plex 
 </defs>
 <rect x='0' y='0' width='1400' height='1050' rx='0' class='bg' />
 <text x='40' y='58' class='t-title' text-anchor='start'>Fluxo de dados: das fontes ao consumidor, com a identidade resolvida</text>
-<text x='40' y='90' class='t-sub' text-anchor='start'>Como o Instrument Manager recebe, resolve o instrumento pelos aliases, consolida e entrega.</text>
+<text x='40' y='90' class='t-sub' text-anchor='start'>Como o Instrument Manager recebe, resolve o instrumento pelos aliases, consolida, enriquece e entrega.</text>
 <rect x='40' y='120' width='230' height='530' rx='14' class='panel' />
 <text x='155.0' y='148' class='t-panel' text-anchor='middle'>1 · FONTES</text>
 <rect x='310' y='120' width='300' height='530' rx='14' class='panel' />
 <text x='460.0' y='148' class='t-panel' text-anchor='middle'>2 · INGESTÃO E IDENTIDADE</text>
 <rect x='650' y='120' width='340' height='530' rx='14' class='panel' />
-<text x='820.0' y='148' class='t-panel' text-anchor='middle'>3 · NÚCLEO E FACETAS</text>
+<text x='820.0' y='148' class='t-panel' text-anchor='middle'>3 · NÚCLEO E ENRIQUECIMENTO</text>
 <rect x='1030' y='120' width='330' height='530' rx='14' class='panel' />
 <text x='1195.0' y='148' class='t-panel' text-anchor='middle'>4 · CONSUMO</text>
 <rect x='56' y='168' width='198' height='64' rx='10' class='box s-navy' />
 <text x='155.0' y='196.0' class='t-name' text-anchor='middle'>Inoa</text>
 <text x='155.0' y='214.0' class='t-desc' text-anchor='middle'>Cadastro dos instrumentos</text>
 <path d='M254 200H290' class='ln s-navy'/>
-<rect x='56' y='248' width='198' height='64' rx='10' class='box s-orange' />
+<rect x='56' y='248' width='198' height='64' rx='10' class='box s-orange dash' />
 <text x='155.0' y='276.0' class='t-name' text-anchor='middle'>Nelogica</text>
-<text x='155.0' y='294.0' class='t-desc' text-anchor='middle'>Market data (preço)</text>
+<text x='155.0' y='294.0' class='t-desc' text-anchor='middle'>Market data (candidata)</text>
 <path d='M254 280H290' class='ln s-orange'/>
-<rect x='56' y='328' width='198' height='64' rx='10' class='box s-orange' />
+<rect x='56' y='328' width='198' height='64' rx='10' class='box s-orange dash' />
 <text x='155.0' y='356.0' class='t-name' text-anchor='middle'>Pricing externo</text>
-<text x='155.0' y='374.0' class='t-desc' text-anchor='middle'>Preço de modelo (Kafka)</text>
+<text x='155.0' y='374.0' class='t-desc' text-anchor='middle'>Preço de modelo</text>
 <path d='M254 360H290' class='ln s-orange'/>
-<rect x='56' y='408' width='198' height='64' rx='10' class='box s-green' />
-<text x='155.0' y='436.0' class='t-name' text-anchor='middle'>Estratégias</text>
-<text x='155.0' y='454.0' class='t-desc' text-anchor='middle'>Sistemas internos</text>
+<rect x='56' y='408' width='198' height='64' rx='10' class='box s-green dash' />
+<text x='155.0' y='436.0' class='t-name' text-anchor='middle'>Produtos da corretora</text>
+<text x='155.0' y='454.0' class='t-desc' text-anchor='middle'>BTC, COE, termo, opções</text>
 <path d='M254 440H290' class='ln s-green'/>
 <rect x='56' y='488' width='198' height='64' rx='10' class='box s-gray dash' />
 <text x='155.0' y='516.0' class='t-name' text-anchor='middle'>Novas fontes</text>
@@ -96,31 +96,34 @@ svg{display:block;width:100%;min-width:1000px;height:auto;font-family:"IBM Plex 
 <text x='460' y='594' class='t-chip' text-anchor='middle'>Resolve pelos aliases, em cascata.</text>
 <text x='460' y='612' class='t-chip' text-anchor='middle'>Conflito vai para a curadoria.</text>
 <text x='460' y='630' class='t-chip' text-anchor='middle'>Só fonte de cadastro cria instrumento.</text>
-<rect x='670' y='170' width='300' height='230' rx='12' class='dark' />
-<text x='820' y='208' class='t-dark' text-anchor='middle'>Instrument Master</text>
-<text x='820' y='238' class='t-darksub' text-anchor='middle'>Registro consolidado por instrumento</text>
-<text x='820' y='260' class='t-darksub' text-anchor='middle'>Claims por fonte, decisão por campo</text>
-<text x='820' y='282' class='t-darksub' text-anchor='middle'>Histórico em dois relógios</text>
-<rect x='686' y='326' width='268' height='56' rx='8' class='chip' />
-<text x='820' y='349' class='t-chip' text-anchor='middle'>Quality: valida e segura mudança</text>
-<text x='820' y='367' class='t-chip' text-anchor='middle'>suspeita (Held ou Pending)</text>
-<rect x='670' y='420' width='300' height='212' rx='12' class='dashbox' />
-<text x='686' y='444' class='t-name2' text-anchor='start'>Facetas</text>
-<rect x='686' y='458' width='268' height='48' rx='10' class='box s-orange' />
-<text x='820.0' y='478.0' class='t-name' text-anchor='middle'>Pricing &amp; Market Data</text>
-<text x='820.0' y='496.0' class='t-desc' text-anchor='middle'>observações, seleção e divergência</text>
-<rect x='686' y='514' width='268' height='48' rx='10' class='box s-green' />
-<text x='820.0' y='534.0' class='t-name' text-anchor='middle'>Strategy Linker</text>
-<text x='820.0' y='552.0' class='t-desc' text-anchor='middle'>vínculos com estratégias</text>
-<rect x='686' y='570' width='268' height='48' rx='10' class='box s-gray' />
-<text x='820.0' y='590.0' class='t-name' text-anchor='middle'>Enrichers e Shelf</text>
-<text x='820.0' y='608.0' class='t-desc' text-anchor='middle'>indicadores e prateleira</text>
-<path d='M820 400V420' class='ln s-gray' marker-end='url(#a-gray)'/>
-<text x='830' y='414' class='t-lbl' text-anchor='start'>eventos</text>
+<rect x='670' y='170' width='300' height='196' rx='12' class='dark' />
+<text x='820' y='202' class='t-dark' text-anchor='middle'>Instrument Master</text>
+<text x='820' y='228' class='t-darksub' text-anchor='middle'>Registro consolidado por instrumento</text>
+<text x='820' y='248' class='t-darksub' text-anchor='middle'>Claims por fonte, decisão por campo</text>
+<text x='820' y='268' class='t-darksub' text-anchor='middle'>Histórico em dois relógios</text>
+<rect x='686' y='300' width='268' height='52' rx='8' class='chip' />
+<text x='820' y='321' class='t-chip' text-anchor='middle'>Quality: conflitos, divergência de</text>
+<text x='820' y='339' class='t-chip' text-anchor='middle'>preço e aprovação de enriquecimento</text>
+<rect x='670' y='396' width='300' height='242' rx='12' class='dashbox' />
+<text x='686' y='418' class='t-name2' text-anchor='start'>Esteira de enriquecimento</text>
+<rect x='686' y='428' width='268' height='48' rx='8' class='chip' />
+<text x='820' y='448' class='t-chip' text-anchor='middle'>Valida e segue a política do tipo:</text>
+<text x='820' y='465' class='t-chip' text-anchor='middle'>aplica, pede aprovação ou recusa</text>
+<rect x='686' y='484' width='268' height='44' rx='10' class='box s-orange' />
+<text x='820' y='502' class='t-name' text-anchor='middle'>Pricing</text>
+<text x='820' y='519' class='t-desc' text-anchor='middle'>observações, seleção e divergência</text>
+<rect x='686' y='534' width='268' height='44' rx='10' class='box s-green' />
+<text x='820' y='552' class='t-name' text-anchor='middle'>Produtos relacionados</text>
+<text x='820' y='569' class='t-desc' text-anchor='middle'>definição, produto e oferta</text>
+<rect x='686' y='584' width='268' height='44' rx='10' class='box s-gray dash' />
+<text x='820' y='602' class='t-name' text-anchor='middle'>Análises</text>
+<text x='820' y='619' class='t-desc' text-anchor='middle'>enriquecedores futuros</text>
+<path d='M820 396V366' class='ln s-navy' marker-end='url(#a-navy)'/>
+<text x='830' y='386' class='t-lbl' text-anchor='start'>claims aprovados</text>
 <path d='M590 480H630V285H670' class='ln s-navy' marker-end='url(#a-navy)'/>
 <text x='594' y='474' class='t-lbl' text-anchor='start'>claims</text>
 <path d='M590 524H670' class='ln s-orange' marker-end='url(#a-orange)'/>
-<text x='604' y='518' class='t-lbl' text-anchor='start'>facetas</text>
+<text x='606' y='518' class='t-lbl' text-anchor='start'>itens</text>
 <rect x='1046' y='160' width='200' height='400' rx='12' class='dashbox' />
 <rect x='1052' y='168' width='188' height='44' rx='8' class='dark' />
 <text x='1146' y='187' class='t-dark2' text-anchor='middle'>Consumo</text>
@@ -161,7 +164,7 @@ svg{display:block;width:100%;min-width:1000px;height:auto;font-family:"IBM Plex 
 <rect x='152' y='668' width='14' height='14' rx='3' class='box s-orange' />
 <text x='174' y='680' class='t-lbl2' text-anchor='start'>preço</text>
 <rect x='243' y='668' width='14' height='14' rx='3' class='box s-green' />
-<text x='265' y='680' class='t-lbl2' text-anchor='start'>estratégias</text>
+<text x='265' y='680' class='t-lbl2' text-anchor='start'>produtos</text>
 <rect x='376' y='668' width='14' height='14' rx='3' class='box s-gray dash' />
 <text x='398' y='680' class='t-lbl2' text-anchor='start'>opcional ou futuro (tracejado)</text>
 <rect x='40' y='702' width='414' height='320' rx='12' class='card' />
@@ -211,18 +214,18 @@ svg{display:block;width:100%;min-width:1000px;height:auto;font-family:"IBM Plex 
 <text x='968' y='800' class='t-key' text-anchor='start'>INSTRUMENT_ID</text>
 <text x='1142' y='800' class='t-val' text-anchor='start'>via alias INTERNAL_CODE</text>
 <text x='968' y='825' class='t-key' text-anchor='start'>PRICE_TYPE</text>
-<text x='1142' y='825' class='t-val' text-anchor='start'>PU</text>
+<text x='1142' y='825' class='t-val' text-anchor='start'>Reference (PU)</text>
 <text x='968' y='850' class='t-key' text-anchor='start'>VALUE</text>
 <text x='1142' y='850' class='t-val' text-anchor='start'>1023.45</text>
 <text x='968' y='875' class='t-key' text-anchor='start'>AS_OF</text>
 <text x='1142' y='875' class='t-val' text-anchor='start'>2026-12-03 (America/Sao_Paulo)</text>
 <text x='968' y='900' class='t-key' text-anchor='start'>BASIS</text>
-<text x='1142' y='900' class='t-val' text-anchor='start'>MODEL</text>
+<text x='1142' y='900' class='t-val' text-anchor='start'>Model</text>
 <text x='968' y='925' class='t-key' text-anchor='start'>SOURCE_ID</text>
 <text x='1142' y='925' class='t-val' text-anchor='start'>PRICING_EXTERNO</text>
 <text x='968' y='950' class='t-key' text-anchor='start'>RUN_ID</text>
 <text x='1142' y='950' class='t-val' text-anchor='start'>PRC20261203</text>
-<text x='968' y='975' class='t-key' text-anchor='start'>STATUS</text>
-<text x='1142' y='975' class='t-val' text-anchor='start'>VALID ou SUSPECT</text>
+<text x='968' y='975' class='t-key' text-anchor='start'>UNIT</text>
+<text x='1142' y='975' class='t-val' text-anchor='start'>PerUnit</text>
 <text x='968' y='1000' class='t-note' text-anchor='start'>O preço vigente sai de uma política de seleção.</text>
 </svg></div></body></html>

@@ -56,7 +56,7 @@ Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção d
 
 ## Schema na subida
 
-O Master aplica só o próprio schema de escrita. Identidade e `candidate_inbox` são do Normalizer: o Master espera `schema_migrations` e `normalizer_schema_migrations` chegarem à versão que o código exige e então cria `master_schema_migrations`. Sem o Normalizer no ar, o worker não começa. O `reproject` exige os mesmos diários já migrados.
+O Master aplica só o próprio schema de escrita. Identidade e `candidate_inbox` são do Normalizer: o Master espera `schema_migrations` e `normalizer_schema_migrations` chegarem à versão que o código exige e então cria `master_schema_migrations`. Sem o Normalizer no ar, o worker não começa. Se um desses diários foi criado por outra versão do SQL, o Master falha na subida em vez de esperar. O `reproject` exige os mesmos diários já migrados.
 
 ## Republicar o state (`publish-state`)
 

@@ -110,8 +110,7 @@
                   },
                   {
                     "name": "mode",
-                    "type": "string",
-                    "default": "Active"
+                    "type": "string"
                   }
                 ]
               }

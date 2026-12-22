@@ -16,7 +16,7 @@
 
 - [x] Backfill e replay a partir do Raw Landing. *Fase 0: reprocessamento idempotente e CLI de reprojeção.*
 
-- [x] Contratos de evento com schema registry e compatibilidade backward. *Fase 1: Avro no Confluent Schema Registry, com teste de compatibilidade backward contra as versões guardadas em `Contracts/Schemas`.*
+- [x] Contratos de evento com schema registry e compatibilidade backward. *Fase 1: Avro no Confluent Schema Registry, com teste de compatibilidade backward contra as versões guardadas em `Contracts/Schemas`. Fase 2.0: até o congelamento, no fim da Fase 3, cada evento tem só a `v1`.*
 
 - [ ] Direitos de uso e redistribuição dos dados de cada fornecedor revisados
 
@@ -30,7 +30,7 @@
 
 - [x] Fila de curadoria com override auditado. *Fase 1: Quality com issue, dono, SLA e trilha (`issue_event`); a decisão volta ao Master como claim da curadoria, com validade opcional.*
 
-- [ ] Reconciliação periódica com sistemas de estratégia
+- [ ] Reconciliação periódica com os sistemas de origem de produtos
 
 ## Operação
 
@@ -46,6 +46,6 @@
 
 - [ ] Autenticação entre serviços (mTLS/OAuth2). *Fase 1: APIs com JWT do Cognito e client credentials dos hosts para o Registry. Falta a autenticação no MSK (IAM ou SASL) na AWS.*
 
-- [ ] Controle de acesso por faceta (estratégias podem ser sensíveis). *Fase 1: papéis e audiência `internal` nas APIs; o controle por faceta entra com o `include=` na Fase 2.*
+- [ ] Controle de acesso por faceta (estratégias podem ser sensíveis). *Fase 1: papéis e audiência `internal` nas APIs; o controle por faceta entra com o `include=` na Fase 2.1.*
 
 - [x] Trilha de auditoria de mudanças e overrides. *Fase 1: versões do Registry com autor, revisor e auditoria; trilha da issue; claim da curadoria com quem decidiu.*

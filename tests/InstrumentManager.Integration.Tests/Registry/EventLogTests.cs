@@ -139,7 +139,7 @@ public sealed class EventLogTests(PostgresFixture postgres) : IAsyncLifetime
         new(
             Guid.CreateVersion7().ToString(),
             EventTypes.DqConflictDetected,
-            2,
+            1,
             "019b0000-0000-7000-8000-000000000001",
             occurredAt,
             null,

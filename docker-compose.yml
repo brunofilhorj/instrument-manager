@@ -159,6 +159,8 @@ services:
   landing:
     # Cada host migra o próprio schema ao subir. O Master espera os diários do Landing e do Normalizer.
     restart: on-failure
+    # Sem init, o dotnet vira o PID 1 e uma falha na subida deixa o processo preso a 100% de CPU, sem sair.
+    init: true
     build:
       context: .
       args:
@@ -179,6 +181,7 @@ services:
 
   normalizer:
     restart: on-failure
+    init: true
     build:
       context: .
       args:
@@ -213,6 +216,7 @@ services:
 
   master:
     restart: on-failure
+    init: true
     build:
       context: .
       args:
@@ -245,6 +249,7 @@ services:
 
   query-api:
     restart: on-failure
+    init: true
     build:
       context: .
       args:
@@ -262,6 +267,7 @@ services:
 
   admin-api:
     restart: on-failure
+    init: true
     build:
       context: .
       args:
@@ -287,6 +293,7 @@ services:
   quality:
     # Consome im.dq.v1, mantém as issues e as notificações e publica o dq.resolved que o Master aplica.
     restart: on-failure
+    init: true
     build:
       context: .
       args:

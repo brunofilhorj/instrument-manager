@@ -14,7 +14,7 @@ O que a implementação da Fase 1 fixou:
 - **Sem SLA de frescor** nesta fase.
 - **Fixtures** em `tests/fixtures/nelogica/`: a ENBR3F com outro nome e sem CNPJ, e um ticker que não está no cadastro. O relatório Shadow dessa ENBR3F mostra `name` como `Overruled` e moeda, ISIN, ticker e status como `Corroborated`. O CNPJ fica fora da cobertura.
 
-Na Fase 2, o preço da Nelogica entra em **Active** em todos os ambientes: o `lastPrice` vira observação Last, com throttle por instrumento, e o Close do dia é derivado do último Last válido. A entrada é por arquivo e por Kafka, com fixtures sintéticos até o wrapper confirmar transporte e volume. O cadastro pode ser ligado campo a campo (ex.: `issuer.cnpj`) por Registry, com Shadow antes (ver `.kiro/specs/fase-2-enriquecimento/design.md`, decisões 7 e 10).
+O preço da Nelogica não entra na Fase 2.2, que é genérica e ainda não tem fonte real definida (`.kiro/specs/fase-2.2-pricing`). Quando o wrapper confirmar transporte e volume, ela entra com perfil, política de seleção e o mapeamento de `lastPrice` para o tipo `pricing`. O cadastro pode ser ligado campo a campo (ex.: `issuer.cnpj`) por Registry, com Shadow antes; desde a Fase 2.1, em Active ele passa pela aprovação da esteira.
 
 | Campo | Destino | Criticality | Tratamento |
 | --- | --- | --- | --- |

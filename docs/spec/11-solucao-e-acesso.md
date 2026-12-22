@@ -9,6 +9,7 @@
 | InstrumentManager.Messaging | Biblioteca | Produtor e consumidor Kafka com Avro e Confluent Schema Registry, DLQ e reprocessamento (Fase 1). |
 | InstrumentManager.Registry.Client | Biblioteca | Carga da configuração do Registry em cascata (API, cópia local, padrão do código) e reload pelo `im.admin.v1` (Fase 1). |
 | InstrumentManager.Auth | Biblioteca | Autenticação (Cognito ou emissor local), audiência e papéis das APIs (Fase 1). |
+| InstrumentManager.Persistence | Biblioteca | Executor das migrações dos hosts, com checksum no diário (Fase 2.0). |
 | InstrumentManager.Telemetry | Biblioteca | OpenTelemetry comum aos hosts (Fase 1). |
 | Sources, Sdk.Enrichers | Pacotes NuGet | Contratos e adaptadores de entrada; contrato de enriquecedor. |
 | InstrumentManager.Streaming | Pacote NuGet opcional | Gateway SignalR para assinaturas no navegador. |
@@ -18,9 +19,10 @@
 | Master | Worker + PostgreSQL | Claims, campos resolvidos e outbox. |
 | Quality | Worker + API | Regras, conflitos e curadoria. |
 | CorporateActions | Worker + PostgreSQL | Eventos corporativos e calendários. |
-| Pricing | Worker + API + TimescaleDB | Preços com atraso; Redis para o último valor. |
-| Enrichers.Host | Worker Service | Hospeda os IFacetEnricher. |
-| RelatedProducts | Worker + PostgreSQL | Produtos relacionados (operações estruturadas, BTC, termo) e vínculos. Substitui o StrategyLinker. |
+| Enrichment | Worker + PostgreSQL | Esteira de enriquecimento: validação, política de aprovação e aplicação (Fase 2.1). |
+| Pricing | Biblioteca do Enrichment | Observações e preço vigente (Fase 2.2). Vira host se o volume pedir. |
+| Enrichers.Host | Worker Service | Hospeda os IFacetEnricher (Fase 3), que publicam na esteira. |
+| RelatedProducts | Biblioteca do Enrichment | Produtos, componentes e ofertas (Fase 2.3). |
 | Query.Api | ASP.NET Core | Read model, busca e include de facetas. |
 | Distribution | Worker | Assinaturas, snapshots e webhooks. |
 | Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Fila e decisão de curadoria, perfil e relatório Shadow das fontes, aprovações e notificações (Admin.Web, que chama o Admin.Api e o Quality). |

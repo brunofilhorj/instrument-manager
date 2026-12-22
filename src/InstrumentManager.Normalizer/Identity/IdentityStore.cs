@@ -188,7 +188,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             return [];
         }
 
-        if ((resolved.Category ?? DqCategory.Field) != DqCategory.Identity)
+        if (resolved.Category != DqCategory.Identity)
         {
             await transaction.CommitAsync(cancellationToken);
             return [];

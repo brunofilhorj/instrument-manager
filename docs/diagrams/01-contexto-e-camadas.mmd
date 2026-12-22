@@ -3,13 +3,13 @@ flowchart LR
     INOA["Inoa: cadastro"]
     NEL["Nelogica: market data"]
     NEW["Novas fontes: broker, REST, arquivo, banco"]
-    STR["Sistemas de estratégia"]
+    STR["Sistemas de produtos da corretora"]
     PRX["Pricing externo: preço de modelo"]
   end
   subgraph IM["Instrument Manager"]
     ING["Ingestão: Connectors, Landing, Normalizer"]
     COR["Núcleo: Master, Quality, Corporate Actions"]
-    FAC["Facetas: Pricing, Enrichers, Strategy Linker, Shelf"]
+    FAC["Enriquecimento: esteira, Pricing, Related Products, Enrichers"]
     CNS["Consumo: Query API, Distribution, Streaming Gateway"]
     CTL["Controle: Source Registry e Admin"]
   end
@@ -22,9 +22,11 @@ flowchart LR
   INOA --> ING
   NEL --> ING
   NEW --> ING
-  STR -->|"eventos"| FAC
-  PRX -->|"eventos"| FAC
+  STR --> ING
+  PRX --> ING
   ING --> COR
+  ING -->|"itens de enriquecimento"| FAC
+  FAC -->|"claims aprovados"| COR
   COR -->|"eventos"| FAC
   COR --> CNS
   FAC --> CNS

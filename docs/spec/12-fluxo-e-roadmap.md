@@ -7,12 +7,12 @@
 3. O Normalizer aplica o mapeamento, resolve a identidade no crosswalk e emite `instrument.candidate`.
 4. O Data Quality valida e detecta conflito entre fontes. Casos de risco vão para curadoria.
 5. O Master aplica a survivorship por campo, grava a nova versão e emite `instrument.updated` pelo outbox.
-6. Pricing, Enrichers e Related Products Linker reagem ao evento e atualizam suas facetas, cada um no seu ritmo.
+6. O enriquecimento segue caminho próprio: o Normalizer resolve as referências e o Enrichment valida, decide (aplica, pede aprovação ou recusa) e grava.
 7. A Query API atualiza o read model e a Distribution publica a mudança aos consumidores.
 
 ## Exemplo: opção estruturada
 
-Uma operação estruturada é aberta no sistema da corretora e publica um `RelatedProductEvent` com as pernas. O Related Products Linker vincula cada perna e o subjacente ao produto. Quem consultar qualquer um desses instrumentos com `include=relatedProducts` recebe `StructuredOperation: [{productId, role, state}]`. Quando a operação fecha, o vínculo muda para encerrado e o evento chega aos assinantes. O BTC da B3 usa o mesmo caminho, a partir dos arquivos públicos diários.
+O sistema da corretora publica a operação Call Spread PETR4 30/35 como um item `relatedProducts`, com duas pernas sobre PETR4. O item é validado contra a definição `FlexibleOption` e vai para aprovação. Aprovado, aparece em `include=relatedProducts` de PETR4. A oferta ao cliente (preço, quantidade mínima, período) chega como `productOfferings` e aparece enquanto estiver aberta e no período.
 
 ## Roadmap sugerido
 
@@ -40,15 +40,43 @@ Seguem em aberto:
 
 As fases 2 e 3 são de enriquecimento: acrescentam ao cadastro o que vem de fora dele, por claims (campo do instrumento) ou por faceta (dado com dono e regra próprios, servido com `include=`).
 
-## Fase 2 — enriquecimento: cadastro, market data e produtos relacionados
+## Fase 2 — enriquecimento
 
-Plataforma de enriquecimento (registro de faceta, escopo por faceta, referência pendente, `include=` com autorização), enriquecimento cadastral campo a campo por uma segunda fonte, market data com controle de preço (Nelogica em Active, Inoa em Shadow; validação, seleção, divergência, mudança de patamar e fechamento) e produtos relacionados com interface genérica, com o BTC da B3 como primeira fonte real e operações estruturadas pelo contrato.
+Dividida em três, com um preparo antes (2.0), para manter a numeração das demais. A regra comum: o sistema conhece o tipo do dado, nunca o produtor.
 
-**Status:** especificada em `.kiro/specs/fase-2-enriquecimento`.
+### Fase 2.0 — base única antes da produção
+
+Contratos Avro e schema do banco voltam a uma versão só, alterada no lugar até o fim da Fase 3, com detecção de banco desatualizado. Vem antes da 2.1.
+
+**Status:** entregue (`.kiro/specs/fase-2.0-base-pre-producao`).
+
+### Fase 2.1 — esteira de enriquecimento
+
+Base para plugar qualquer enriquecimento: fonte sem código fixo, contrato único, tipos e políticas no Registry, aprovação configurável, referência pendente que se resolve, campo cadastral de outra fonte e `include=` com autorização.
+
+**Status:** especificada em `.kiro/specs/fase-2.1-esteira-enriquecimento`.
+
+### Fase 2.2 — pricing
+
+Tipo `pricing` com os campos essenciais, pregão, liquidez, ofertas e renda fixa básica; validação, seleção por política, defasagem, alerta de divergência entre fontes e histórico. Fonte real a definir.
+
+**Status:** especificada em `.kiro/specs/fase-2.2-pricing`.
+
+### Fase 2.3 — produtos relacionados
+
+Definição, produto, componente e oferta, para BTC, COE, opções flexíveis, termo e outros. Fonte real a definir. Depende só da 2.1.
+
+**Status:** especificada em `.kiro/specs/fase-2.3-produtos-relacionados`.
+
+### Adiado da Fase 2
+
+Sem fase definida: diferença entre preço de mercado e de modelo, fechamento derivado, calendário de pregão, Redis, throttle, retenção amostrada, estatística de BTC da B3 e snapshot que fecha produtos ausentes.
 
 ## Fase 3 — enriquecimento externo e renda fixa ampliada
 
-Pricing externo via Kafka (preço de modelo), debêntures, títulos públicos e fundos completos, enriquecedores de análise e Streaming Gateway opcional.
+Pricing externo pela esteira (preço de modelo), debêntures, títulos públicos e fundos completos, enriquecedores de análise e Streaming Gateway opcional.
+
+**Critério de saída: congelar a base.** A `v1` dos contratos Avro e a `V001` de cada diário deixam de mudar no lugar. Saem os testes que exigem versão única e a seção "Antes da produção" do `AGENTS.md`; passam a valer versão nova, compatibilidade backward e expand/contract. O `SchemaRunner` recusa versão de banco que o código não conhece; com expand/contract, é preciso aceitar o banco à frente do código. Se antes disso surgir um ambiente com dado a preservar ou um consumidor externo, o congelamento é antecipado.
 
 ## Fase 4 — Data Lake
 

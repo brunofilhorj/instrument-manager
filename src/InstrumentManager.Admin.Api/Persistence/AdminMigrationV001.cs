@@ -3,22 +3,14 @@ namespace InstrumentManager.Admin.Api.Persistence;
 /// <summary>
 /// Schema do Registry: itens (tipo e chave), versões com conteúdo, status, autor, aprovador e vigência,
 /// e a trilha de auditoria, ordenada pela identidade (várias linhas da mesma transação têm o mesmo instante). O banco garante o quatro olhos (aprovador diferente do autor) e uma única
-/// versão Active por item, mesmo que alguém escreva por fora da API.
+/// versão Active por item, mesmo que alguém escreva por fora da API. Inclui a outbox própria, com o prefixo
+/// <c>admin_</c> para não colidir com a do Master no mesmo banco, e o diário de eventos lido pela tela Eventos.
 /// </summary>
 public static class AdminMigrationV001
 {
     public const int Version = 1;
 
     public const string Name = "registry";
-
-    public static string Journal { get; } =
-        """
-        CREATE TABLE IF NOT EXISTS admin_schema_migrations (
-            version integer PRIMARY KEY,
-            name text NOT NULL,
-            applied_at timestamptz NOT NULL DEFAULT now()
-        );
-        """;
 
     public static string Up { get; } =
         """
@@ -80,5 +72,47 @@ public static class AdminMigrationV001
         );
 
         CREATE INDEX ix_registry_audit_item ON registry_audit (item_id, audit_id);
+
+        CREATE INDEX ix_registry_audit_recorded ON registry_audit (recorded_at DESC, audit_id DESC);
+
+        -- A ativação de uma versão grava o evento na mesma transação; o OutboxDispatcher publica depois.
+        CREATE TABLE admin_outbox (
+            event_id text PRIMARY KEY,
+            type text NOT NULL,
+            schema_version integer NOT NULL,
+            subject text NOT NULL,
+            occurred_at timestamptz NOT NULL,
+            correlation_id text NULL,
+            causation_id text NULL,
+            payload jsonb NOT NULL,
+            published_at timestamptz NULL,
+            CONSTRAINT ck_admin_outbox_event_id CHECK (length(btrim(event_id)) > 0),
+            CONSTRAINT ck_admin_outbox_type CHECK (length(btrim(type)) > 0),
+            CONSTRAINT ck_admin_outbox_schema_version CHECK (schema_version > 0),
+            CONSTRAINT ck_admin_outbox_subject CHECK (length(btrim(subject)) > 0),
+            CONSTRAINT ck_admin_outbox_payload CHECK (jsonb_typeof(payload) = 'object')
+        );
+
+        CREATE INDEX ix_admin_outbox_unpublished
+            ON admin_outbox (occurred_at)
+            WHERE published_at IS NULL;
+
+        -- Cada envelope consumido dos tópicos im.* vira uma linha, deduplicada pelo event_id.
+        CREATE TABLE admin_event_log (
+            event_id text PRIMARY KEY,
+            topic text NOT NULL,
+            type text NOT NULL,
+            subject text NOT NULL,
+            occurred_at timestamptz NOT NULL,
+            correlation_id text NULL,
+            causation_id text NULL,
+            payload jsonb NOT NULL,
+            recorded_at timestamptz NOT NULL,
+            CONSTRAINT ck_admin_event_log_event_id CHECK (length(btrim(event_id)) > 0),
+            CONSTRAINT ck_admin_event_log_type CHECK (length(btrim(type)) > 0)
+        );
+
+        -- A tela lê da mais recente para a mais antiga; a limpeza por retenção também varre por data.
+        CREATE INDEX ix_admin_event_log_occurred ON admin_event_log (occurred_at DESC, event_id DESC);
         """;
 }

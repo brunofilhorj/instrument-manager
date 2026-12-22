@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace InstrumentManager.Contracts;
 
@@ -8,7 +9,7 @@ public sealed record DqResolved(
     string Decision,
     string WinningClaimId,
     string DecidedBy,
-    DqCategory? Category = null,
+    [property: JsonRequired] DqCategory Category,
     string? IssueId = null,
     JsonElement? Value = null,
     DateOnly? ValidTo = null,

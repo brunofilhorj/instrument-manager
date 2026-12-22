@@ -1,3 +1,4 @@
+using System.Net;
 using Confluent.SchemaRegistry;
 using InstrumentManager.Contracts.Avro;
 
@@ -11,10 +12,21 @@ public static class TopicSchemaRegistration
 {
     public static string SubjectFor(string topic) => topic + "-value";
 
-    public static async Task<int> RegisterAsync(ISchemaRegistryClient registry, string topic)
+    public static Task<int> RegisterAsync(ISchemaRegistryClient registry, string topic) =>
+        RegisterAsync(registry, topic, EventSchemas.ForTopic(topic).ToString());
+
+    /// <exception cref="IncompatibleTopicSchemaException">O schema não lê o que o subject já tem.</exception>
+    public static async Task<int> RegisterAsync(ISchemaRegistryClient registry, string topic, string schemaJson)
     {
         var subject = SubjectFor(topic);
         await registry.UpdateCompatibilityAsync(Compatibility.Backward, subject);
-        return await registry.RegisterSchemaAsync(subject, new Schema(EventSchemas.ForTopic(topic).ToString(), SchemaType.Avro));
+        try
+        {
+            return await registry.RegisterSchemaAsync(subject, new Schema(schemaJson, SchemaType.Avro));
+        }
+        catch (SchemaRegistryException exception) when (exception.Status == HttpStatusCode.Conflict)
+        {
+            throw new IncompatibleTopicSchemaException(subject, exception);
+        }
     }
 }

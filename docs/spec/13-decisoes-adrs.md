@@ -50,6 +50,8 @@ Séries temporais em serviço e armazenamento próprios, com SLA próprio.
 
 ## Estratégias por referência e evento
 
+*Revista por "Produto, componente e oferta" (Fase 2.3): guarda-se uma cópia da operação e da oferta. Continua valendo não consultar o sistema de origem.*
+
 Os sistemas de estratégia publicam eventos; o Linker guarda só o vínculo e o status.
 
 *Descartado:* O Instrument Manager consultar os sistemas de estratégia.
@@ -226,32 +228,50 @@ O conflito de campo continua detectado pelo Master, que roda a survivorship, e o
 
 ## Fases 2 e 3 como enriquecimento
 
+*Complementada por "Esteira única de enriquecimento": a Fase 2 foi dividida em 2.1, 2.2 e 2.3, e os claims de fonte que não é de cadastro também passam pela esteira.*
+
 O Instrument Manager é o cadastro geral de ativos. Enriquecer é acrescentar o que vem de fora por dois caminhos: claims, quando o dado descreve o instrumento e concorre com o Inoa (ex.: CNPJ vindo da Nelogica), e faceta, quando tem dono, ciclo de vida ou série própria (preço, pricing, produtos relacionados, análises). As fases 2 e 3 entregam a plataforma de faceta e os enriquecedores; derivativos e eventos corporativos, que são cadastro, vão para a última fase.
 
 *Descartado:* Uma Fase 2 que misturasse expansão do cadastro (derivativos, eventos corporativos) com enriquecimento.
 
 *Trade-off:* O valor para quem consulta (ativo com preço e produtos relacionados numa chamada) chega antes. Os derivativos esperam, e um desdobramento sem evento corporativo depende da curadoria de preço.
 
-## Inoa como segunda fonte de preço, em Shadow
+## Esteira única de enriquecimento
 
-Na Fase 2 o `lastClosingPrice` do Inoa entra como observação de fechamento em Shadow. Ele é validado e comparado com o fechamento da Nelogica, mas nunca vira o preço vigente.
+Todo enriquecimento entra por um contrato só e passa por identificação, validação e política de aprovação (`Automatic`, `ManualOnException` ou `Manual`), configurada por tipo, fonte e classe. Sem regra, `Manual`. A validação nunca é dispensada. A fila de aprovação é a da Quality.
 
-*Descartado:* Uma fonte sintética só nos testes, ou antecipar o Pricing externo da Fase 3.
+*Descartado:* Um caminho por produtor ou por tipo de dado (desenho anterior da Fase 2, com mapeadores, tópicos e hosts próprios para Nelogica, Inoa e B3).
 
-*Trade-off:* Validação e divergência rodam com dado real em runtime sem risco para o preço vigente. A divergência dura com `HoldLastGood` só acontece entre fontes Active, então na Fase 2 ela é exercitada com o Inoa em Active só no teste.
+*Trade-off:* Fonte nova é configuração, e o risco fica controlado por aprovação. O custo é uma camada genérica a mais e o trabalho da curadoria nos tipos em `Manual`.
 
-## Mudança de patamar de preço pela curadoria
+## Pricing e RelatedProducts como bibliotecas do host Enrichment
 
-Um preço fora do limiar contra o último bom fica suspeito e nunca vira vigente. Se a fonte prioritária mantém o novo patamar de forma consistente, abre ocorrência para a curadoria aceitar ou manter.
+Os dois começam como bibliotecas com tabelas próprias, carregadas por um host só.
 
-*Descartado:* Aceitar o novo patamar sozinho depois de N observações, ou esperar os eventos corporativos para explicar o salto.
+*Descartado:* Um host por tipo desde já.
 
-*Trade-off:* Valor absurdo isolado nunca passa e salto legítimo (desdobramento, notícia) tem dono. O custo é trabalho da curadoria até os eventos corporativos entrarem.
+*Trade-off:* Menos para operar enquanto não há fonte real nem volume. Preço e produto dividem recursos até a separação, que a fronteira no código permite.
 
-## Produtos relacionados por contrato genérico
+## Preço simples primeiro
 
-O Strategy Linker vira Related Products Linker. Um contrato só (`RelatedProductEvent` e `RelatedProductSnapshot`) serve operações estruturadas, BTC, termo e outros tipos registrados no Registry, com o schema dos atributos por tipo. A primeira fonte real é o BTC, dos arquivos públicos diários da B3, colocados à mão na pasta de entrada.
+A Fase 2.2 entrega validação, seleção, defasagem e alerta de divergência entre fontes, com a prioritária vigente até o curador decidir. Mudança de patamar é resolvida pela aprovação do salto. Fechamento derivado e calendário ficam adiados. Substitui as decisões de usar o Inoa como segunda fonte de preço em Shadow e de ter uma ocorrência própria para mudança de patamar.
 
-*Descartado:* Um linker e um contrato por tipo de produto; integrar já com o sistema de operações estruturadas; baixar os arquivos da B3 por robô (a B3 veda a coleta automatizada).
+*Descartado:* O controle completo de preço antes de existir uma fonte real; segurar o último preço bom durante a divergência, que deixaria o preço parado por causa de uma fonte secundária ruim.
 
-*Trade-off:* Tipo novo é configuração e mapeador, sem host novo. O resumo de atributos é genérico (JSON validado pelo schema do tipo), então consultas específicas por atributo ficam para quando houver necessidade. O uso e a redistribuição dos dados da B3 precisam ser confirmados antes de produção.
+*Trade-off:* Entrega mais cedo. Durante uma divergência, o consumidor recebe o preço da prioritária com a marca de divergente e decide se o usa.
+
+## Produto, componente e oferta
+
+O produto relacionado é separado em definição (o que é, no Registry), produto (a operação), componente (a ligação com o instrumento) e oferta (condições comerciais). O sistema de origem é o dono; guardamos uma cópia, sem dado de cliente.
+
+*Descartado:* Um registro único com atributos em JSON e só referência e resumo; um modelo por tipo de produto.
+
+*Trade-off:* Responde o que existe sobre o ativo e o que está à venda. Em troca, guardamos mais dado alheio e dependemos da origem para mantê-lo atual.
+
+## Versão única antes da produção
+
+Até o fim da Fase 3, contratos Avro e schema do banco têm só a primeira versão, alterada no lugar. Mudança que quebra o ambiente local exige zerar os volumes do compose. O checksum da migração no diário impede o host de subir sobre um banco criado por outra versão. Suspende, nesse período, a compatibilidade entre versões do ADR "Contratos em Avro" e o expand/contract do ADR "Cada host migra o próprio schema".
+
+*Descartado:* Versionar desde já, que acumula versões sem ninguém para usá-las. Limpar o banco automaticamente quando diverge, que apagaria dado sem perguntar.
+
+*Trade-off:* Menos arquivos e código sem tratamento de formato antigo. Em troca, a curadoria e a configuração locais se perdem a cada limpeza, e o congelamento precisa acontecer antes do primeiro dado real.

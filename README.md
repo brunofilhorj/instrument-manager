@@ -16,6 +16,7 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
 | [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
 | [InstrumentManager.Messaging](src/InstrumentManager.Messaging/README.md) | Produtor e consumidor Kafka, retentativa e DLQ, compartilhados pelos hosts. |
+| [InstrumentManager.Persistence](src/InstrumentManager.Persistence/README.md) | Executor das migrações dos hosts, com checksum no diário. |
 | [InstrumentManager.Telemetry](src/InstrumentManager.Telemetry/README.md) | OpenTelemetry dos hosts e trace do lote do Landing à publicação. |
 | [InstrumentManager.Landing](src/InstrumentManager.Landing/README.md) | Payload bruto imutável, para auditoria e replay. |
 | [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
@@ -107,6 +108,19 @@ echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
 ```
 
 O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume com `docker compose down -v`, que apaga também os payloads gravados. Um arquivo da pasta de entrada só é lido de novo se o conteúdo mudar.
+
+### Mudou contrato ou tabela
+
+Antes da produção, contrato Avro e tabela mudam no lugar, sem versão nova (ver "Antes da produção" no [`AGENTS.md`](AGENTS.md)). Quem já tem o ambiente criado precisa zerar os volumes quando aparecer um destes erros no log (`docker compose logs`):
+
+- `O banco não corresponde ao schema do código`: o host não sobe.
+- `O schema do subject '…' é incompatível com o registrado`: o host sobe, mas os eventos ficam na outbox.
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
+
+O comando apaga banco, tópicos, schemas registrados, payloads brutos, métricas e o que foi feito pela Admin.Web (curadoria e configuração). Os arquivos em `data/inbox/` ficam no disco e entram de novo na subida.
 
 ### Roteiro da Fase 1
 

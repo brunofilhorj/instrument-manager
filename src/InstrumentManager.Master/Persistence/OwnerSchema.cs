@@ -1,15 +1,20 @@
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Normalizer.Persistence;
+using InstrumentManager.Persistence;
 using Npgsql;
 
 namespace InstrumentManager.Master.Persistence;
 
 /// <summary>
-/// Identity, Normalizer and Landing journals belong to those hosts. The Master only reads the versions.
+/// Identity, Normalizer and Landing journals belong to those hosts. The Master only reads the versions:
+/// it waits for an owner that is behind and fails with <see cref="SchemaDriftException"/> when one has drifted.
 /// </summary>
 internal static class OwnerSchema
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+
+    private static readonly SchemaRunner[] Owners =
+        [LandingSchema.Runner, IdentitySchema.Runner, NormalizerSchema.Runner];
 
     public static async Task WaitAsync(
         NpgsqlDataSource dataSource,
@@ -39,32 +44,14 @@ internal static class OwnerSchema
     private static async Task<string?> MissingAsync(NpgsqlDataSource dataSource, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var landing = await LandingVersionAsync(connection, cancellationToken);
-        var identity = await SchemaJournal.IdentityVersionAsync(connection, cancellationToken);
-        var normalizer = await SchemaJournal.NormalizerVersionAsync(connection, cancellationToken);
-
         var missing = new List<string>();
-        if (landing < LandingSchema.CurrentVersion)
-            missing.Add($"{LandingSchema.JournalTable} {landing}/{LandingSchema.CurrentVersion}");
-        if (identity < IdentitySchema.CurrentVersion)
-            missing.Add($"{SchemaJournal.Identity} {identity}/{IdentitySchema.CurrentVersion}");
-        if (normalizer < NormalizerSchema.CurrentVersion)
-            missing.Add($"{SchemaJournal.Normalizer} {normalizer}/{NormalizerSchema.CurrentVersion}");
+        foreach (var owner in Owners)
+        {
+            var applied = await owner.AppliedVersionAsync(connection, cancellationToken);
+            if (applied < owner.CurrentVersion)
+                missing.Add($"{owner.Journal} {applied}/{owner.CurrentVersion}");
+        }
 
         return missing.Count == 0 ? null : string.Join(", ", missing);
-    }
-
-    private static async Task<int> LandingVersionAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        await using var exists = new NpgsqlCommand("SELECT to_regclass(@table) IS NOT NULL", connection);
-        exists.Parameters.AddWithValue("table", "public." + LandingSchema.JournalTable);
-        if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
-            return 0;
-
-        await using var version = new NpgsqlCommand(
-            "SELECT COALESCE(MAX(version), 0) FROM landing_schema_migrations",
-            connection);
-        var scalar = await version.ExecuteScalarAsync(cancellationToken);
-        return scalar is int current ? current : Convert.ToInt32(scalar);
     }
 }
