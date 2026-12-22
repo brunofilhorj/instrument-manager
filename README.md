@@ -106,44 +106,136 @@ A do admin do Grafana também. Quem já tem o `.env` acrescenta só esta linha:
 echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
 ```
 
-```bash
-docker compose up -d --build
-```
+O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume com `docker compose down -v`, que apaga também os payloads gravados. Um arquivo da pasta de entrada só é lido de novo se o conteúdo mudar.
+
+### Roteiro da Fase 1
+
+O roteiro roda do zero, nesta ordem, e cada passo usa o que o anterior deixou. Além do Docker, precisa de `curl` e `jq`. Zere o ambiente antes, para que os códigos CETIP do roteiro sejam novos. O `down -v` não limpa as pastas de entrada (`data/inbox/` é montada do disco): apague-as também, senão os arquivos de rodadas anteriores entram de novo na subida.
 
 ```bash
-mkdir -p data/inbox/inoa && cp samples/inoa/cdb-cdbr260086u.json data/inbox/inoa/
+docker compose down -v && rm -rf data/inbox/inoa data/inbox/nelogica && docker compose up -d --build
 ```
 
-Em poucos segundos o CDB está na Query API. No compose o ambiente é `Local`: peça um token e use-o na chamada.
+Os comandos abaixo pegam tokens do emissor local (ambiente `Local`):
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:5181/local/token -H "Content-Type: application/json" -d '{"user":"reader"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
-curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U"
+token() { curl -s -X POST "$1/local/token" -H "Content-Type: application/json" -d "{\"user\":\"$2\"}" | jq -r .access_token; }
+TOKEN=$(token http://localhost:5181 reader)
 ```
 
-O PostgreSQL fica exposto só em `localhost:5433`, com usuário `postgres`, a senha do `.env` e o banco `instrument_manager`. A senha vale a partir da primeira subida, quando o volume do banco é criado: se trocar o `.env` depois, zere o volume. Um arquivo só é lido de novo se o conteúdo mudar. Para zerar o banco e os payloads gravados:
+Na Admin.Web (`http://localhost:5195`) o login local é um botão por usuário: `curator`, `approver`, `admin` ou `reader`. Num ambiente zerado, a fila de curadoria já abre com uma issue de frescor do `inoa` (`SourceFreshness`): o Quality a cria na subida, antes do primeiro lote. Descarte-a na fila.
+
+#### 1. Cadastro pelo Inoa
 
 ```bash
-docker compose down -v
+mkdir -p data/inbox/inoa && cp samples/inoa/cdb-cdbr260086u.json samples/inoa/equities.json data/inbox/inoa/
 ```
 
-### Resolver um conflito pela Admin.Web
+Em poucos segundos o CDB e a ENBR3F estão na Query API:
 
-O script cria um CDB novo com 110% do CDI pelo Inoa e 112% por uma fonte fictícia. Ele fica Pending e abre issue. O código CETIP precisa ser novo a cada vez; o script para e religa o Master.
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U" | jq
+```
+
+Um lote vira um trace só, do `landing store` à publicação no Kafka: procure o serviço `landing` no Jaeger (`http://localhost:16686`).
+
+#### 2. Curadoria: conflito, decisão na Web e Query API
+
+O script cria um CDB novo com 110% do CDI pelo Inoa e 112% por uma fonte fictícia (`outro`). Ele fica Pending e abre issue. O código CETIP precisa ser novo a cada vez; o script para e religa o Master.
 
 ```bash
 ./scripts/cdb-conflict.sh CDB126TESTE1
 ```
 
-1. Abra `http://localhost:5195` e entre como `curator`.
-2. Na fila, abra `fixedIncome.indexPercent`, escolha `110` (inoa) e clique em Decidir.
-3. Em poucos segundos o CDB sai de Pending na Query API, com `indexPercent` 110 (o `TOKEN` é o do exemplo acima):
+1. Entre como `curator`. Na fila, abra `fixedIncome.indexPercent` do CDB126TESTE1, escolha `110` (inoa) e clique em Decidir.
+2. Em poucos segundos o CDB sai de Pending na Query API, com `indexPercent` 110:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE1"
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDB126TESTE1" | jq '.instruments[0] | {isPending, indexPercent: .fields.fixedIncome.indexPercent}'
 ```
 
 O conflito segura o grupo da taxa inteiro, mas só `fixedIncome.indexPercent`, o campo que diverge, abre issue. A decisão libera os outros campos do grupo junto.
+
+#### 3. Shadow com a Nelogica
+
+No ambiente `Local` o perfil da Nelogica é Shadow nas classes da fase e não cria instrumento. O fixture traz a ENBR3F com outro nome e sem CNPJ:
+
+```bash
+mkdir -p data/inbox/nelogica && cp tests/fixtures/nelogica/enbr3f.json data/inbox/nelogica/
+```
+
+1. Entre como `admin` (ou `approver`, ou `reader`), abra Fontes e escolha `nelogica`.
+2. Em Relatório Shadow, `name` aparece com o valor Active (`ENERGIAS BR ON NM`), o que a Nelogica faria vencer (`ENERGIAS BR ON NM - Nelogica`) e o outcome `Overruled`. Os caminhos em que as duas fontes concordam (moeda, ISIN, ticker e status) entram com o outcome `Corroborated` e formam a cobertura. O CNPJ, que a Nelogica não traz, fica fora da cobertura.
+3. A ENBR3F na Query API não muda: claims Shadow não vão ao read model nem aos eventos do instrumento.
+
+O painel Shadow do Grafana mostra as mesmas divergências e a cobertura por fonte.
+
+#### 4. Alertas: notificação na Web e regra no Grafana
+
+O SLA padrão de issue crítica avisa em 2 h. Para ver o escalonamento em minutos, proponha um SLA curto (aviso em 1 min, responsável em 2 min, alerta em 3 min):
+
+```bash
+./scripts/registry-propose.sh CurationSla default "Prazos curtos para ver o escalonamento no ambiente local." <<'JSON'
+{ "rules": [ { "criticality": "Critical", "kinds": [], "steps": [
+  { "stage": "Warning", "after": "00:01:00", "recipients": ["curator"] },
+  { "stage": "Owner", "after": "00:02:00", "recipients": ["curator", "approver"] },
+  { "stage": "Alert", "after": "00:03:00", "recipients": ["curator", "approver"] } ] } ] }
+JSON
+```
+
+1. Entre como `approver`. Em Aprovações, aprove o SLA de curadoria.
+2. Crie outro conflito e deixe a issue aberta:
+
+```bash
+./scripts/cdb-conflict.sh CDB126TESTE2
+```
+
+3. O Quality avalia o SLA a cada minuto. Depois de 1 a 2 minutos, entre como `curator`: o sino do cabeçalho mostra a notificação "Conflito em fixedIncome.indexPercent de CDB126TESTE2: prazo de aviso do SLA atingido.", e depois as das etapas de responsável e de alerta.
+4. Uns 5 minutos depois do conflito, a regra "Issue na etapa de alerta do SLA" dispara no Grafana (`http://localhost:3000`, Alerting, Alert rules, pasta Instrument Manager). O painel Curadoria mostra as issues por etapa.
+
+Não decida a issue do CDB126TESTE2: o passo seguinte a resolve pela política.
+
+#### 5. Mudança de política com aprovação
+
+A política de campo não tem edição na Web nesta fase; a proposta vai pela Admin.Api e a aprovação pela Web. Esta proposta rebaixa `fixedIncome.indexPercent` para Normal e põe a fonte `outro` na frente do Inoa:
+
+```bash
+jq '.sourceOrder = ["outro", "inoa"]
+  | (.classes[] | select(.name == "FixedIncome") | .fields[] | select(.path == "fixedIncome.indexPercent") | .criticality) = "Normal"
+  | {document: .}' src/InstrumentManager.Contracts/Policy/field-policy.v1.json \
+  | ./scripts/registry-propose.sh FieldPolicySet default "Taxa do CDB passa a Normal, com a fonte outro na frente."
+```
+
+1. Entre como `approver`. Em Aprovações, aprove a política de campo.
+2. O Master recebe o `policy.changed` e recalcula, a partir dos claims gravados, os instrumentos das classes afetadas. Em poucos segundos o CDB126TESTE2 sai de Pending com `indexPercent` 112, da fonte `outro`. O CDB126TESTE1 fica com 110 (a decisão da curadoria vence) e o CDBR260086U, que só tem o Inoa, não muda:
+
+```bash
+for code in CDB126TESTE1 CDB126TESTE2 CDBR260086U; do
+  curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=$code" \
+    | jq -c --arg code "$code" '.instruments[0] | {code: $code, isPending, indexPercent: .fields.fixedIncome.indexPercent}'
+done
+```
+
+O log do Master registra `Field policy version 2 recalculated: 1 instruments published changes in this run.` A issue do CDB126TESTE2 continua aberta no Quality: o recálculo não fecha issue. Descarte-a na fila.
+
+#### 6. Bootstrap pelo tópico de estado (`publish-state`)
+
+O `im.instrument.state.v1` é compactado e traz o registro completo de cada instrumento publicado: um consumidor novo lê o tópico desde o começo. Para reconstruí-lo depois de perdê-lo, apague o tópico, recrie-o e rode o `publish-state`:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --delete --topic im.instrument.state.v1
+docker compose run --rm kafka-init
+docker compose exec master dotnet InstrumentManager.Master.dll publish-state
+```
+
+O comando responde `4 state(s) gravado(s) na outbox. Instrumentos publicados: 4.` (os três CDBs e a ENBR3F). A outbox do Master publica no tópico, e as chaves (os `instrument_id`) aparecem com:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:29092 \
+  --topic im.instrument.state.v1 --from-beginning --property print.key=true --property print.value=false --timeout-ms 10000
+```
+
+O consumidor sai com `TimeoutException` depois de 10 s sem mensagem nova, o que é esperado; a última linha diz quantas leu (`Processed a total of 4 messages`). O valor é Avro, com o schema no Schema Registry. A `version` de cada instrumento não muda, e rodar o comando de novo não grava nada (`0 state(s)`): o `EventId` vem de `InstrumentId` + `version`.
 
 ### Mudar o modo de uma fonte pela Admin.Web
 

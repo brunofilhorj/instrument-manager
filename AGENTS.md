@@ -15,8 +15,9 @@ Quando for uma task de spec:
 1. Extraia o bloco com `./scripts/task.sh <spec> <ID>`. **Não** abra o `tasks.md` inteiro.
 2. Leia só as **Entradas** da task (grepe seções; não carregue a spec toda). Use `docs/spec/` citados e, se preciso, o código já existente em vez de reler tasks anteriores.
 3. Uma task por vez. Se depender de outra ainda `- [ ]`, avise e pare.
-4. Ao concluir, marque `- [x]` no `tasks.md` da spec.
-5. Não faça commit, push ou PR a menos que o usuário peça. Commits pequenos; com ID da task na mensagem quando houver task.
+4. Durante a task, rode só os testes do projeto afetado (`dotnet test tests/<Projeto>` ou com `--filter`). Rode a suíte completa, incluindo `InstrumentManager.Integration.Tests`, uma única vez antes de marcar a task como concluída.
+5. Ao concluir, marque `- [x]` no `tasks.md` da spec.
+6. Não faça commit, push ou PR a menos que o usuário peça. Commits pequenos; com ID da task na mensagem quando houver task.
 
 ## Antes de implementar
 

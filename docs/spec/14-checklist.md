@@ -16,7 +16,7 @@
 
 - [x] Backfill e replay a partir do Raw Landing. *Fase 0: reprocessamento idempotente e CLI de reprojeção.*
 
-- [ ] Contratos de evento com schema registry e compatibilidade backward
+- [x] Contratos de evento com schema registry e compatibilidade backward. *Fase 1: Avro no Confluent Schema Registry, com teste de compatibilidade backward contra as versões guardadas em `Contracts/Schemas`.*
 
 - [ ] Direitos de uso e redistribuição dos dados de cada fornecedor revisados
 
@@ -26,26 +26,26 @@
 
 ## Qualidade
 
-- [ ] Regras de validação e SLA de frescor por fonte
+- [x] Regras de validação e SLA de frescor por fonte. *Fase 1: validação no Domain, Held e Pending na survivorship; SLA de frescor no `SourceProfile` (Inoa, 26 h), com issue `SourceFreshness` e alerta no Grafana.*
 
-- [ ] Fila de curadoria com override auditado
+- [x] Fila de curadoria com override auditado. *Fase 1: Quality com issue, dono, SLA e trilha (`issue_event`); a decisão volta ao Master como claim da curadoria, com validade opcional.*
 
 - [ ] Reconciliação periódica com sistemas de estratégia
 
 ## Operação
 
-- [ ] Idempotência em todos os consumidores. *Fase 0: Landing, Normalizer e Master.*
+- [x] Idempotência em todos os consumidores. *Fase 0: Landing, Normalizer e Master. Fase 1: consumidores Kafka por `EventId` (candidate e `dq.resolved` no Master, `dq.*` no Quality) e Registry.Client pela versão.*
 
-- [ ] Dead-letter queue e reprocessamento
+- [x] Dead-letter queue e reprocessamento. *Fase 1: `.dlq` por tópico, comando de reprocessamento e métrica de tamanho e idade.*
 
-- [ ] Métricas: atraso por fonte, conflitos, cobertura de campos
+- [x] Métricas: atraso por fonte, conflitos, cobertura de campos. *Fase 1: Prometheus e painéis do Grafana em `ops/grafana/`.*
 
-- [ ] Tracing ponta a ponta com ID de lote
+- [x] Tracing ponta a ponta com ID de lote. *Fase 1: OpenTelemetry com o contexto nos cabeçalhos do Kafka e na coluna `trace_parent`; o `CorrelationId` é o lote.*
 
 ## Segurança
 
-- [ ] Autenticação entre serviços (mTLS/OAuth2)
+- [ ] Autenticação entre serviços (mTLS/OAuth2). *Fase 1: APIs com JWT do Cognito e client credentials dos hosts para o Registry. Falta a autenticação no MSK (IAM ou SASL) na AWS.*
 
-- [ ] Controle de acesso por faceta (estratégias podem ser sensíveis)
+- [ ] Controle de acesso por faceta (estratégias podem ser sensíveis). *Fase 1: papéis e audiência `internal` nas APIs; o controle por faceta entra com o `include=` na Fase 2.*
 
-- [ ] Trilha de auditoria de mudanças e overrides
+- [x] Trilha de auditoria de mudanças e overrides. *Fase 1: versões do Registry com autor, revisor e auditoria; trilha da issue; claim da curadoria com quem decidiu.*

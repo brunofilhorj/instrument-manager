@@ -6,6 +6,14 @@ Papel definido: market data. O mapeamento de cadastro abaixo existe, mas fica de
 
 Na Fase 1, o cadastro da Nelogica fica em **Shadow** no ambiente local e em dev, para validar o modo Shadow com uma fonte pobre em campos, e continua Off em stag e prod. Campo que ela não traz conta como falta de cobertura, não como divergência. Os fixtures são sintéticos, montados a partir do schema de `samples/nelogica/`, até haver payload real (ver `.kiro/specs/fase-1-confianca/design.md`, decisão 24).
 
+O que a implementação da Fase 1 fixou:
+
+- **Entrada e mapeador.** O Landing lê a pasta de entrada da fonte (`Landing:InputDirectories:nelogica`; no compose, `data/inbox/nelogica`). O `NelogicaMapper` é uma função pura e gera claims de `name`, `currency`, `status`, `identifiers.ISIN`, `identifiers.TICKER`, `equity.lotSize`, `equity.tickSize` e do CNPJ (do emissor ou do fundo, conforme o `instrumentType`). Derivativos e `lastPrice` ficam de fora. A classe da ação (ON, PN) não é derivada do ticker.
+- **Perfil.** `CanCreateInstruments = false`. O padrão do código é Shadow nas classes da fase em `Local` e dev e Off nos demais ambientes. Mudar o modo é uma nova versão do `SourceProfile/nelogica`, aprovada no Registry.
+- **Sem match ou tipo desconhecido.** Ticker sem instrumento vira referência pendente. `instrumentType` fora da lista vai para a quarentena. Nenhum dos dois cria instrumento.
+- **Sem SLA de frescor** nesta fase.
+- **Fixtures** em `tests/fixtures/nelogica/`: a ENBR3F com outro nome e sem CNPJ, e um ticker que não está no cadastro. O relatório Shadow dessa ENBR3F mostra `name` como `Overruled` e moeda, ISIN, ticker e status como `Corroborated`. O CNPJ fica fora da cobertura.
+
 Na Fase 2, o preço da Nelogica entra em **Active** em todos os ambientes: o `lastPrice` vira observação Last, com throttle por instrumento, e o Close do dia é derivado do último Last válido. A entrada é por arquivo e por Kafka, com fixtures sintéticos até o wrapper confirmar transporte e volume. O cadastro pode ser ligado campo a campo (ex.: `issuer.cnpj`) por Registry, com Shadow antes (ver `.kiro/specs/fase-2-enriquecimento/design.md`, decisões 7 e 10).
 
 | Campo | Destino | Criticality | Tratamento |

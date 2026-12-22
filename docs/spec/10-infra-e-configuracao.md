@@ -4,7 +4,7 @@
 
 É a caixa de entrada do sistema. Toda mensagem de uma fonte é gravada, exatamente como chegou, antes de qualquer interpretação, com hash, fonte e horário. Nada é alterado depois. Isso dá três coisas: **auditoria** (o que a fonte realmente enviou), **depuração** (por que um valor ficou assim) e **reprocessamento** (se um mapeamento ou uma política mudar, o sistema reaplica sobre o histórico sem pedir de novo ao fornecedor). Na AWS, é um bucket S3.
 
-Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses toda mensagem que alterou o hash cadastral, e uma amostra de uma por minuto por instrumento por 30 dias, passando para classes de armazenamento mais baratas com o tempo.
+Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. A amostragem do preço da Nelogica (um raw por instrumento por intervalo, mais todo raw que muda o hash cadastral) entra com o preço, na Fase 2.
 
 ## Infraestrutura na AWS
 
@@ -28,12 +28,14 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 
 | Item | Onde | Como |
 | --- | --- | --- |
-| Campos críticos e grupos | Registry (SourcePolicy) | Por classe de ativo e por caminho. O padrão vem no código; o Admin ajusta. |
-| Ordem de fontes, MaxAge, tolerância e confiança mínima | Registry | Por campo e por fonte. |
-| SLA de curadoria | Registry | Por criticidade e classe, com etapas de escalonamento (aviso, responsável, alerta). |
-| Retenção e amostragem do Landing | Registry | Por fonte; vira lifecycle no S3 e filtro de amostragem. |
-| Tabelas de tradução (instrumentType, exchange, status) | Registry | Versionadas; mudar uma tabela reprocessa o que foi para quarentena. |
-| Throttle de preço | Registry | Por tipo de instrumento. |
+| Escopo da fonte: alvos, modo (Active, Shadow, Off), se cria instrumento e SLA de frescor | Registry (`SourceProfile`, chave = `SourceId`) | Por classe e prefixo de caminho. Na Admin.Web, em Fontes. |
+| Campos críticos e grupos | Registry (`FieldPolicySet/default`) | Por classe de ativo e por caminho. O padrão vem no código (`field-policy.v1.json`); a proposta vai pela Admin.Api. |
+| Ordem de fontes, MaxAge, tolerância e confiança mínima | Registry (`FieldPolicySet/default`) | Por campo e por fonte. |
+| SLA de curadoria | Registry (`CurationSla/default`) | Por criticidade e classe, com etapas de escalonamento (aviso, responsável, alerta) e destinatários. |
+| Retenção do Landing, da `candidate_inbox` e da outbox | Registry (`RetentionPolicy/default`) | Por fonte, separando lote com e sem mudança cadastral. |
+| Amostragem do Landing | Registry (Fase 2) | Por fonte; entra com o preço da Nelogica. |
+| Tabelas de tradução (instrumentType, exchange, status) | Registry (fase futura) | Versionadas; mudar uma tabela reprocessa o que foi para quarentena. Na Fase 1 continuam no código dos mapeadores. |
+| Throttle de preço | Registry (Fase 2) | Por tipo de instrumento. |
 
 Regras: configuração versionada, com auditoria e aprovação, e vigência futura opcional. Uma mudança de política emite `policy.changed` e dispara recálculo em lote. Os padrões seguros no código valem se o Registry estiver indisponível.
 
@@ -78,7 +80,7 @@ Decidido na ligação dos hosts (T-14):
 - **Seção por host.** `Master:Registry`, `Normalizer:Registry` e `Landing:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
 - **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0, dos testes e do compose enquanto o Admin.Api não sobe nele. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
 - **Reload só com Kafka no host.** O Master consome o `im.admin.v1` quando já usa o Kafka (`Master:Kafka:Enabled` ou candidate pelo Kafka), e o Normalizer quando o candidate vai pelo Kafka. Sem Kafka, o host fica com a versão da subida.
-- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: o perfil do Inoa; o perfil da Nelogica entra quando o Normalizer passar a processá-la, com o padrão definido pelo host. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
+- **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: os perfis do Inoa e da Nelogica; o padrão da Nelogica depende do ambiente (Shadow em `Local` e dev, Off nos demais). Quality: `CurationSla` e os perfis das fontes (SLA de frescor), pela seção `Quality:Registry`. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
 - **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.
 
 ### Recálculo por mudança de política (Fase 1)
@@ -92,3 +94,19 @@ Decidido na implementação do recálculo no Master (T-15, decisão 14 do design
 - **Só a versão em uso.** O recálculo roda com a política gravada na linha e só enquanto ela é a versão em uso no host; com o Registry desligado (padrão do código, sem versão) não há recálculo.
 - **Mesma transação do candidate.** Cada instrumento é recalculado pelo `CandidateApplier` numa transação, a partir dos claims gravados, sem claim novo: só campo com resultado diferente grava `ResolvedField` e evento. Os eventos levam `causation_id` `FieldPolicySet/default@<versão>` e `correlation_id` nulo, porque o `correlation_id` da outbox é o lote do Landing que o `reproject --instrument` relê.
 
+### Segurança e audiência (Fase 1)
+
+Decidido na T-27 (`InstrumentManager.Auth`, usado pela Query API, pelo Admin.Api e pelo Quality):
+
+- **Emissor por ambiente.** No ambiente `Local` (compose e testes), um emissor local assina os tokens (`POST /local/token` com o usuário) e o Admin.Web mostra um botão por usuário. Nos demais, JWT do Cognito (`Authentication:Authority` e `Authentication:Audience`). O access token do Cognito sem `aud` vale quando o `client_id` confere.
+- **Papéis.** `reader`, `curator`, `approver` e `admin`. No Cognito, cada papel é um grupo do user pool (`cognito:groups` vira `role`).
+- **Audiência de negócio.** A claim `audience` precisa vir no token, com `internal` ou `partner:<id>`. A política padrão de todas as rotas exige usuário autenticado e audiência `internal`; parceiro ainda não tem rota.
+- **Políticas.** `Read` (reader): consulta do cadastro. `Curate` (curator): fila, decisão e descarte. `ReadShadow` (curator, admin, approver): relatório Shadow. `ProposeRegistry` (admin): propor e enviar versão. `ApproveRegistry` (approver): aprovar ou rejeitar. `ReadRegistry` (reader, admin, approver): leitura do Registry, inclusive pelo cliente de serviço dos hosts. `ReadEvents` (admin): diário de eventos.
+- **Hosts como clientes.** Normalizer, Master e Quality leem o Registry com client credentials (`Registry:TokenEndpoint`, `ClientId` e `ClientSecret`).
+
+### Observabilidade (Fase 1)
+
+Decidido na T-30. Todos os hosts exportam traces e métricas por OTLP para o coletor (`ops/otel/collector.yaml`), que manda as métricas ao Prometheus e os traces ao Jaeger no compose. Um lote vira um trace só, do Landing à publicação no Kafka.
+
+- **Painéis** em `ops/grafana/dashboards/`: Fontes (idade do último lote, fonte atrasada, descartes por escopo, origem da configuração e cobertura de campos), Curadoria (conflitos abertos e issues por etapa do SLA), Shadow (divergência e cobertura) e Kafka e DLQ (publicadas, consumidas, desviadas e idade da DLQ).
+- **Regras de alerta** em `ops/grafana/provisioning/alerting/rules.yaml`: issue na etapa de alerta do SLA, fonte atrasada, DLQ crescendo, divergência Shadow acima do limiar e host usando o padrão do código no lugar do Registry. O limiar de cada regra fica nesse arquivo, não no Registry.
