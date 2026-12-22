@@ -302,6 +302,27 @@ internal static class IssueSql
         return counts;
     }
 
+    /// <summary>Conflitos abertos de campo e de identidade por criticidade; o frescor da fonte fica de fora.</summary>
+    public static async Task<IReadOnlyDictionary<string, long>> CountOpenConflictsByCriticalityAsync(
+        NpgsqlConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT COALESCE(criticality, 'None'), COUNT(*)
+            FROM issue
+            WHERE status IN ('Open', 'Assigned') AND category <> 'SourceFreshness'
+            GROUP BY 1
+            """,
+            connection);
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            counts[reader.GetString(0)] = reader.GetInt64(1);
+
+        return counts;
+    }
+
     public static async Task LockPairAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,

@@ -1,6 +1,7 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
+using InstrumentManager.Master.Metrics;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
@@ -46,6 +47,8 @@ public static class MasterServiceCollectionExtensions
         services.AddHostedService<CandidateInboxRetentionWorker>();
         services.AddHostedService<OutboxRetentionWorker>();
         services.AddHostedService<CuratorshipExpiryWorker>();
+        services.AddSingleton<FieldCoverageMetrics>();
+        services.AddHostedService<FieldCoverageWorker>();
         AddFieldPolicyRecalculation(services);
         return services;
     }

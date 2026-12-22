@@ -1,12 +1,14 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
+using InstrumentManager.Telemetry;
 
 namespace InstrumentManager.Landing.Pipeline;
 
 /// <summary>
 /// Grava o payload imutável, persiste o lote e emite <c>raw.stored</c>.
 /// Não confirma a entrega: quem chama só segue em frente depois que este método retorna.
+/// Abre o span raiz do trace do lote, com o <c>CorrelationId</c> (o <c>BatchId</c>, sem outro informado) como atributo.
 /// </summary>
 public sealed class LandingProcessor(
     IRawStorage storage,
@@ -24,6 +26,10 @@ public sealed class LandingProcessor(
         if (received.SchemaVersion != 1)
             throw new InvalidOperationException($"SchemaVersion {received.SchemaVersion} não é suportada.");
 
+        using var activity = PipelineTracing.StartStage(
+            "landing store",
+            received.CorrelationId ?? received.Data.BatchId);
+        activity?.SetTag(PipelineTracing.SourceIdTag, received.Data.SourceId);
         var payload = await ReadPayloadAsync(received.Data, cancellationToken);
         var hash = ContentHash.Sha256Hex(payload);
         if (!string.Equals(hash, ContentHash.Normalize(received.Data.Hash), StringComparison.Ordinal))

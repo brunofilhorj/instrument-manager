@@ -21,7 +21,7 @@ Padrão sugerido para a Nelogica, ajustável no Registry: guardar por 12 meses t
 | Computação | ECS Fargate (ou EKS, se já for o padrão) | Um serviço por projeto, workers e APIs em contêineres .NET 10. |
 | Entrada HTTP | ALB; API Gateway se houver parceiros | O ALB aceita WebSocket para o Streaming Gateway. |
 | Segredos e identidade | Secrets Manager, IAM e Amazon Cognito | Credenciais das fontes. Cognito em dev, stag e prod: user pool para pessoas (papéis como grupos) e client credentials para serviços e parceiros. Testes locais usam um emissor local de tokens. |
-| Observabilidade | OpenTelemetry, Prometheus e Grafana | Métricas no Prometheus; painéis e regras de alerta do Grafana versionados em `ops/grafana/`. Traces no backend que a empresa usar (X-Ray ou outro). Na AWS, a instância de Grafana e Prometheus da empresa. |
+| Observabilidade | OpenTelemetry, Prometheus e Grafana | Métricas no Prometheus; painéis e regras de alerta do Grafana versionados em `ops/grafana/`. Traces no backend que a empresa usar (X-Ray ou outro); no compose, um Jaeger local. O contexto W3C vai nos cabeçalhos do Kafka e, nas passagens por tabela, na coluna `trace_parent`. Na AWS, a instância de Grafana e Prometheus da empresa. |
 | Alertas da curadoria | Notificações na Admin.Web e alertas no Grafana | Escalonamento de SLA e fonte atrasada. Sem chat nem e-mail na Fase 1. |
 
 ## O que é configurável

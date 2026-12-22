@@ -17,5 +17,6 @@
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
     <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
     <ProjectReference Include="..\InstrumentManager.Sources\InstrumentManager.Sources.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Telemetry\InstrumentManager.Telemetry.csproj" />
   </ItemGroup>
 </Project>

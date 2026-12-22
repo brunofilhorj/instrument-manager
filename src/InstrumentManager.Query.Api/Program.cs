@@ -1,9 +1,11 @@
 using InstrumentManager.Auth;
 using InstrumentManager.Query.Api;
 using InstrumentManager.Query.Api.Instruments;
+using InstrumentManager.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddQueryApi(builder.Configuration, builder.Environment);
+builder.Services.AddInstrumentManagerTelemetry(builder.Configuration, "query-api");
 
 var app = builder.Build();
 

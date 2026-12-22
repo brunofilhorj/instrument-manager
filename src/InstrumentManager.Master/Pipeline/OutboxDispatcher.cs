@@ -1,10 +1,12 @@
 using System.Text.Json;
+using InstrumentManager.Telemetry;
 using Npgsql;
 
 namespace InstrumentManager.Master.Pipeline;
 
 /// <summary>
 /// Publica linhas ainda não enviadas e marca <c>published_at</c>. Um EventId não sai duas vezes.
+/// Cada mensagem sai num span filho do <c>traceparent</c> gravado com ela, o que fecha o trace do lote na publicação.
 /// </summary>
 public sealed class OutboxDispatcher(NpgsqlDataSource dataSource, IOutboxPublisher publisher, TimeProvider time)
 {
@@ -20,7 +22,11 @@ public sealed class OutboxDispatcher(NpgsqlDataSource dataSource, IOutboxPublish
         }
 
         foreach (var message in pending)
+        {
+            using var activity = PipelineTracing.StartStage(
+                $"outbox {message.Type}", message.CorrelationId, message.TraceParent);
             await publisher.PublishAsync(message, cancellationToken);
+        }
 
         await MarkAsync(connection, transaction, pending, time.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -36,7 +42,7 @@ public sealed class OutboxDispatcher(NpgsqlDataSource dataSource, IOutboxPublish
         await using var command = new NpgsqlCommand(
             """
             SELECT event_id, type, schema_version, subject, occurred_at,
-                   correlation_id, causation_id, payload::text
+                   correlation_id, causation_id, payload::text, trace_parent
             FROM outbox
             WHERE published_at IS NULL
             ORDER BY occurred_at
@@ -58,7 +64,8 @@ public sealed class OutboxDispatcher(NpgsqlDataSource dataSource, IOutboxPublish
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6),
                 OutboxTopics.For(reader.GetString(1)),
-                payload.RootElement.Clone()));
+                payload.RootElement.Clone(),
+                reader.IsDBNull(8) ? null : reader.GetString(8)));
         }
 
         return pending;

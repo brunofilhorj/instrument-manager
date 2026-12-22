@@ -15,7 +15,8 @@ internal static class IdentityOutboxSql
     {
         await using var command = new NpgsqlCommand(
             $"""
-            SELECT event_id, type, schema_version, subject, occurred_at, correlation_id, causation_id, payload::text
+            SELECT event_id, type, schema_version, subject, occurred_at, correlation_id, causation_id, payload::text,
+                   trace_parent
             FROM normalizer_outbox
             WHERE published_at IS NULL
             ORDER BY occurred_at, event_id
@@ -69,6 +70,7 @@ internal static class IdentityOutboxSql
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6),
             TopicFor(type),
-            payload.RootElement.Clone());
+            payload.RootElement.Clone(),
+            reader.IsDBNull(8) ? null : reader.GetString(8));
     }
 }

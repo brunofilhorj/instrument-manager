@@ -8,7 +8,8 @@
 4. **Dois tópicos para o instrumento:** `im.instrument.events.v1` (mudanças, retenção de 14 dias) e `im.instrument.state.v1` (registro completo, compactado por chave) para snapshot e consumidores que entram depois.
 5. **Entrega ao menos uma vez** via outbox. Consumidores deduplicam por EventId.
 6. **Versionamento:** Schema Registry com compatibilidade backward. Campo novo é opcional. Quebra de contrato cria o tópico v2, com publicação dupla por um prazo combinado. Os schemas Avro ficam em `Contracts/Schemas/<evento>/v<n>.avsc`; o subject é `<tópico>-value` e, num tópico com vários eventos, o schema registrado é a união dos records deles.
-7. **Mensagens pequenas.** Payload bruto acima de 1 MB usa claim check: o Connector grava em staging e envia a URI.
+7. **Rastreamento.** O produtor põe nos cabeçalhos da mensagem, além de `EventId`, `Type`, `SchemaVersion` e `CorrelationId`, o `traceparent` W3C do span de publicação; o consumidor abre o span dele como filho. Todo span do lote leva o atributo `im.correlation_id`.
+8. **Mensagens pequenas.** Payload bruto acima de 1 MB usa claim check: o Connector grava em staging e envia a URI.
 
 ## Catálogo
 

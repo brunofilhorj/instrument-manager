@@ -16,6 +16,7 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
 | [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
 | [InstrumentManager.Messaging](src/InstrumentManager.Messaging/README.md) | Produtor e consumidor Kafka, retentativa e DLQ, compartilhados pelos hosts. |
+| [InstrumentManager.Telemetry](src/InstrumentManager.Telemetry/README.md) | OpenTelemetry dos hosts e trace do lote do Landing à publicação. |
 | [InstrumentManager.Landing](src/InstrumentManager.Landing/README.md) | Payload bruto imutável, para auditoria e replay. |
 | [InstrumentManager.Normalizer](src/InstrumentManager.Normalizer/README.md) | Claims canônicos e resolução de identidade. |
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
@@ -75,7 +76,7 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
 
-Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. O coletor, por enquanto, só escreve no console (`docker compose logs otel-collector`).
+Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. Os hosts mandam traces e métricas por OTLP ao coletor, que entrega as métricas ao Prometheus e os traces ao Jaeger. O Grafana lê os dois e já sobe com os painéis (Fontes, Curadoria, Shadow, Kafka e DLQ) e as regras de alerta de [`ops/grafana/`](ops/grafana), na pasta *Instrument Manager*. Um lote vira um trace só, do `landing store` à publicação no Kafka; procure pelo serviço `landing` no Jaeger ou na fonte Jaeger do Grafana.
 
 | Serviço | Endereço na máquina |
 | --- | --- |
@@ -87,6 +88,9 @@ Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Re
 | Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
 | Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
 | Coletor OTLP | `localhost:4317` (gRPC) e `localhost:4318` (HTTP) |
+| Grafana | `http://localhost:3000` (leitura anônima; admin com a senha do `.env`) |
+| Prometheus | `http://localhost:9090` |
+| Jaeger | `http://localhost:16686` |
 
 Fora a Query API, as portas ficam só na interface local da máquina.
 
@@ -94,6 +98,12 @@ A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que 
 
 ```bash
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+```
+
+A do admin do Grafana também. Quem já tem o `.env` acrescenta só esta linha:
+
+```bash
+echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
 ```
 
 ```bash

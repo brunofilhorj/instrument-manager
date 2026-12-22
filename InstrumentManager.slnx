@@ -12,6 +12,7 @@
     <Project Path="src/InstrumentManager.Query.Api/InstrumentManager.Query.Api.csproj" />
     <Project Path="src/InstrumentManager.Registry.Client/InstrumentManager.Registry.Client.csproj" />
     <Project Path="src/InstrumentManager.Sources/InstrumentManager.Sources.csproj" />
+    <Project Path="src/InstrumentManager.Telemetry/InstrumentManager.Telemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/InstrumentManager.Contracts.Tests/InstrumentManager.Contracts.Tests.csproj" />

@@ -1,25 +1,32 @@
 using System.Diagnostics.Metrics;
+using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 
 namespace InstrumentManager.Quality.Sla;
 
 /// <summary>
-/// Instantâneo para o Grafana (T-30): issues abertas por etapa de SLA e fontes atrasadas.
+/// Instantâneo para o Grafana (decisão 23): issues abertas por etapa de SLA, fontes atrasadas, idade do último lote
+/// por fonte e conflitos abertos por criticidade. O job de SLA grava a cada volta; o OpenTelemetry lê na coleta.
 /// </summary>
 public sealed class QualitySlaMetrics
 {
     public const string MeterName = "InstrumentManager.Quality";
 
+    private static readonly string[] Stages =
+        ["None", nameof(EscalationStage.Warning), nameof(EscalationStage.Owner), nameof(EscalationStage.Alert)];
+
+    private static readonly string[] Criticalities =
+        [nameof(Criticality.Critical), nameof(Criticality.Normal), nameof(Criticality.Low), "None"];
+
     private readonly object _gate = new();
-    private IReadOnlyDictionary<string, long> _issuesByStage = new Dictionary<string, long>(StringComparer.Ordinal);
-    private IReadOnlyDictionary<string, long> _delayedSources = new Dictionary<string, long>(StringComparer.Ordinal);
+    private QualityMetricsSnapshot _snapshot = QualityMetricsSnapshot.Empty;
 
     public QualitySlaMetrics()
     {
         var meter = new Meter(MeterName);
         meter.CreateObservableGauge(
             "quality.issues.sla",
-            ObserveIssues,
+            () => ObserveZeroFilled(snapshot => snapshot.IssuesByStage, Stages, "sla.stage"),
             unit: "{issue}",
             description: "Open curation issues by SLA stage.");
         meter.CreateObservableGauge(
@@ -27,45 +34,55 @@ public sealed class QualitySlaMetrics
             ObserveDelayedSources,
             unit: "{source}",
             description: "Sources whose last Landing batch is past the freshness SLA.");
+        meter.CreateObservableGauge(
+            "quality.sources.lag",
+            ObserveSourceLag,
+            unit: "s",
+            description: "Age of the last Landing batch of each source.");
+        meter.CreateObservableGauge(
+            "quality.conflicts.open",
+            () => ObserveZeroFilled(snapshot => snapshot.OpenConflictsByCriticality, Criticalities, "criticality"),
+            unit: "{issue}",
+            description: "Open field and identity conflicts by criticality.");
     }
 
-    public void Record(
-        IReadOnlyDictionary<string, long> issuesByStage,
-        IReadOnlyDictionary<string, long> delayedSources)
+    public void Record(QualityMetricsSnapshot snapshot)
     {
-        ArgumentNullException.ThrowIfNull(issuesByStage);
-        ArgumentNullException.ThrowIfNull(delayedSources);
+        ArgumentNullException.ThrowIfNull(snapshot);
         lock (_gate)
-        {
-            _issuesByStage = issuesByStage;
-            _delayedSources = delayedSources;
-        }
+            _snapshot = snapshot;
     }
 
-    private IEnumerable<Measurement<long>> ObserveIssues()
+    private QualityMetricsSnapshot Current()
     {
         lock (_gate)
-        {
-            foreach (var stage in new[] { "None", nameof(EscalationStage.Warning), nameof(EscalationStage.Owner), nameof(EscalationStage.Alert) })
-            {
-                _issuesByStage.TryGetValue(stage, out var count);
-                yield return new Measurement<long>(count, new KeyValuePair<string, object?>("sla.stage", stage));
-            }
-        }
+            return _snapshot;
+    }
+
+    private IEnumerable<Measurement<long>> ObserveZeroFilled(
+        Func<QualityMetricsSnapshot, IReadOnlyDictionary<string, long>> select,
+        IEnumerable<string> keys,
+        string tag)
+    {
+        var counts = select(Current());
+        return keys.Select(key => new Measurement<long>(
+            counts.GetValueOrDefault(key),
+            new KeyValuePair<string, object?>(tag, key)));
     }
 
     private IEnumerable<Measurement<long>> ObserveDelayedSources()
     {
-        lock (_gate)
-        {
-            if (_delayedSources.Count == 0)
-            {
-                yield return new Measurement<long>(0);
-                yield break;
-            }
+        var delayed = Current().DelayedSources;
+        if (delayed.Count == 0)
+            return [new Measurement<long>(0)];
 
-            foreach (var (sourceId, delayed) in _delayedSources)
-                yield return new Measurement<long>(delayed, new KeyValuePair<string, object?>("source.id", sourceId));
-        }
+        return delayed.Select(source => new Measurement<long>(
+            source.Value,
+            new KeyValuePair<string, object?>("source.id", source.Key)));
     }
+
+    private IEnumerable<Measurement<double>> ObserveSourceLag() =>
+        Current().SourceLag.Select(source => new Measurement<double>(
+            source.Value.TotalSeconds,
+            new KeyValuePair<string, object?>("source.id", source.Key)));
 }

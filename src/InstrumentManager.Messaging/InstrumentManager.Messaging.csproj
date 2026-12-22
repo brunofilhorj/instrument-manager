@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Telemetry\InstrumentManager.Telemetry.csproj" />
   </ItemGroup>
 
 </Project>

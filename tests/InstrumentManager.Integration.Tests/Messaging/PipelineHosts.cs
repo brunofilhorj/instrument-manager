@@ -1,5 +1,6 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
+using InstrumentManager.Landing.Pipeline;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master;
 using InstrumentManager.Master.Pipeline;
@@ -60,6 +61,31 @@ internal sealed class PipelineHosts : IAsyncDisposable
         await using var dataSource = NpgsqlDataSource.Create(_connectionString);
         await new RawBatchStore(dataSource).SaveAsync(
             new RawBatch(batchId, sourceId, InoaFormats.Json, stored.Hash, stored.ObjectUri, stored.Size, RecordedAt),
+            CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Grava o lote pelo <see cref="LandingProcessor"/>, como o host do Landing faz com o <c>raw.received</c>.
+    /// </summary>
+    public async Task LandThroughLandingAsync(string batchId, string sourceId, string fileName)
+    {
+        var payload = await File.ReadAllBytesAsync(InoaSamples.PathOf(fileName));
+        await using var dataSource = NpgsqlDataSource.Create(_connectionString);
+        var processor = new LandingProcessor(
+            new LocalDiskRawStorage(_storagePath),
+            new RawBatchStore(dataSource),
+            new RawStoredChannel(),
+            TimeProvider.System);
+        await processor.StoreAsync(
+            new EventEnvelope<RawReceived>(
+                Guid.CreateVersion7().ToString(),
+                EventTypes.RawReceived,
+                1,
+                $"{sourceId}:{batchId}",
+                RecordedAt,
+                null,
+                null,
+                new RawReceived(sourceId, batchId, InoaFormats.Json, ContentHash.Sha256Hex(payload), payload, null)),
             CancellationToken.None);
     }
 

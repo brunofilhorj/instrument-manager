@@ -140,7 +140,7 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Metrics_count_issues_by_stage_and_delayed_sources()
+    public async Task Metrics_count_issues_by_stage_delayed_sources_lag_and_open_conflicts()
     {
         using var capture = new SlaMetricCapture();
         await EnsureRawBatchesAsync();
@@ -156,6 +156,10 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
 
         Assert.Equal(1, capture.IssuesAt("Warning"));
         Assert.Equal(0, capture.Delayed(KnownSources.Inoa));
+        Assert.Equal(TimeSpan.FromHours(2).TotalSeconds, capture.LagSeconds(KnownSources.Inoa));
+        Assert.Null(capture.LagSecondsOrNull(KnownSources.Nelogica));
+        Assert.Equal(1, capture.OpenConflicts("Critical"));
+        Assert.Equal(0, capture.OpenConflicts("Normal"));
     }
 
     private DqEventHandler Handler => _api.Services.GetRequiredService<DqEventHandler>();
@@ -258,6 +262,8 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         private readonly MeterListener _listener = new();
         private readonly Dictionary<string, long> _issues = new(StringComparer.Ordinal);
         private readonly Dictionary<string, long> _delayed = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, double> _lag = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _conflicts = new(StringComparer.Ordinal);
 
         public SlaMetricCapture()
         {
@@ -272,6 +278,13 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
                     _issues[Tag(tags, "sla.stage")] = measurement;
                 if (instrument.Name == "quality.sources.delayed")
                     _delayed[Tag(tags, "source.id")] = measurement;
+                if (instrument.Name == "quality.conflicts.open")
+                    _conflicts[Tag(tags, "criticality")] = measurement;
+            });
+            _listener.SetMeasurementEventCallback<double>((instrument, measurement, tags, _) =>
+            {
+                if (instrument.Name == "quality.sources.lag")
+                    _lag[Tag(tags, "source.id")] = measurement;
             });
             _listener.Start();
         }
@@ -279,6 +292,12 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         public long IssuesAt(string stage) => _issues.GetValueOrDefault(stage);
 
         public long Delayed(string sourceId) => _delayed.GetValueOrDefault(sourceId);
+
+        public double LagSeconds(string sourceId) => _lag[sourceId];
+
+        public double? LagSecondsOrNull(string sourceId) => _lag.TryGetValue(sourceId, out var lag) ? lag : null;
+
+        public long OpenConflicts(string criticality) => _conflicts.GetValueOrDefault(criticality);
 
         public void Collect() => _listener.RecordObservableInstruments();
 
