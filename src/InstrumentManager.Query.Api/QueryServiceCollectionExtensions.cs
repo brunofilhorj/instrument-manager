@@ -25,6 +25,7 @@ public static class QueryServiceCollectionExtensions
         services.AddInstrumentManagerAuth(configuration, environment);
         services.AddSingleton(provider => NpgsqlDataSource.Create(ConnectionString(provider.GetRequiredService<IConfiguration>())));
         services.AddSingleton<InstrumentReadStore>();
+        services.AddSingleton<InstrumentSummaryStore>();
         services.AddSingleton<EnrichmentReadStore>();
         AddEnrichmentTypes(services, configuration);
         return services;
