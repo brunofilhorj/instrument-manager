@@ -11,6 +11,12 @@ public static class CandidateEventId
     // Namespace fixo dos candidates. Trocar o valor muda todos os ids e quebra a deduplicação.
     private static readonly Guid Namespace = new("0193c6a2-5d1e-7b4f-9a20-6e3f1c8d2b57");
 
+    /// <summary>
+    /// Id do candidate que esperou o instrumento. O original já saiu sem <c>InstrumentId</c>, e o Master ignoraria
+    /// outro com o mesmo id.
+    /// </summary>
+    public static string ForResolved(string batchId, string subject) => For(batchId, $"{subject}\nresolved");
+
     public static string For(string batchId, string subject)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(batchId);

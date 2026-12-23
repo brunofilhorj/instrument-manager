@@ -60,6 +60,13 @@ test('an informed decision shows the value and the batch without skips needs no 
   });
 });
 
+test('a batch counts its enrichment items', () => {
+  const skipped = [{ reason: 'PendingReference', kind: null, count: 1, examples: ['analysis:A-1'] }];
+  const description = describeEvent(entry('ingest.batch-normalized', { sourceId: 'x', candidates: 0, enrichmentItems: 2, skipped, profileVersion: 1 }));
+  expect(description.title).toBe('Lote de x: 0 candidates, 2 itens de enriquecimento, 1 item não publicado');
+  expect(description.details[0]).toBe('1: instrumento ainda não cadastrado (analysis:A-1)');
+});
+
 test('an unknown type shows its name', () => {
   expect(describeEvent(entry('price.updated', {})).title).toBe('price.updated');
 });

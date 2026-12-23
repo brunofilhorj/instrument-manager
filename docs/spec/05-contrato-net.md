@@ -35,20 +35,40 @@ Função pura e testável com arquivos de exemplo. Mapeamentos simples podem ser
 public interface IInstrumentMapper
 {
     string Format { get; }   // ex.: fornecedor-a.csv.v2
-    IAsyncEnumerable<InstrumentClaimSet> MapAsync(RawEnvelope raw, CancellationToken ct);
+    IEnumerable<MappingResult> Map(RawEnvelope raw, DateOnly today);
+}
+
+public sealed record MappingResult   // claim set, item de enriquecimento ou descarte com motivo: sempre um só
+{
+    public InstrumentClaimSet? ClaimSet { get; }
+    public EnrichmentSubmission? Enrichment { get; }
+    public MappingDiscard? Discard { get; }   // Unmapped | OutOfScope | Quarantined
+    public string? Reason { get; }
+}
+
+public interface ICadastralFingerprint   // opcional, no mapeador
+{
+    string? CadastralHash(ReadOnlyMemory<byte> payload);
 }
 
 public sealed record InstrumentClaimSet(
     InstrumentKind Kind, IReadOnlyList<IdentifierRef> Identifiers,
     IReadOnlyList<Claim> Claims, DateTimeOffset ObservedAt,
-    IReadOnlyList<PriceObservation>? Prices = null);
+    NormalizedIssuer? Issuer = null);
 
 public sealed record Claim(string Path, JsonElement Value, DateTimeOffset? ValidFrom, double? Confidence);
 ```
 
+- **Escolha pelo formato.** O `MapperRegistry` indexa os mapeadores por `Format` e serve ao Landing, ao Normalizer e ao `reproject`. Ele descobre os mapeadores do assembly `InstrumentManager.Sources`, então fonte nova só mexe na própria pasta. Formato repetido falha na subida; formato sem mapeador falha o lote.
+- **Arquivo por configuração.** Um `FileInstrumentSource` só atende todas as fontes por arquivo, com `Landing:Sources:<sourceId>` (`Directory` e `Format`). Entrada incompleta ou formato sem mapeador impede a subida do Landing.
+- **Nome de fonte fora do lugar falha o teste.** O `SourceNameArchitectureTests` procura os nomes das pastas de mapeador em todo o `src/`, inclusive em comentários, fora da pasta da fonte, da semente do Registry e da configuração.
+- **Sem relógio.** Quem chama informa o "hoje": o Normalizer passa a data corrente (UTC) e o `reproject`, a data do lote.
+- **Um resultado por item.** Item com dado inválido vira descarte com motivo. Só payload ilegível lança exceção.
+- **Hash cadastral opcional.** Mapeador que implementa `ICadastralFingerprint` dá ao Landing o hash sem os campos que mudam todo dia. Sem ele, o lote fica sem hash cadastral.
+
 ## Enriquecimento
 
-Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor. A partir dela, o `Prices` sai do `InstrumentClaimSet` e o mapeador devolve claims, itens de enriquecimento ou o motivo do descarte.
+Contrato único da esteira (Fase 2.1). Serve a qualquer tipo e não cita o produtor.
 
 ```
 public sealed record EnrichmentSubmission(
@@ -58,7 +78,9 @@ public sealed record EnrichmentSubmission(
     DateTimeOffset ObservedAt, JsonElement Payload);
 
 public sealed record EnrichmentReference(
-    string RefId, IReadOnlyList<IdentifierRef> Identifiers, bool Required);
+    string RefId, IReadOnlyList<EnrichmentIdentifier> Identifiers, bool Required);
+
+public sealed record EnrichmentIdentifier(string Type, string Value, string? Venue = null);
 
 public interface IEnrichmentHandler
 {
@@ -67,6 +89,20 @@ public interface IEnrichmentHandler
     Task ApplyAsync(EnrichmentItem item, IEnrichmentTransaction tx, CancellationToken ct);
 }
 ```
+
+Decidido na implementação (T-05 da Fase 2.1):
+
+- **O produtor só depende de `Contracts`.** Por isso a referência leva `EnrichmentIdentifier`, com o tipo pelo nome (`TICKER`, `ISIN`…), e não o `IdentifierRef` de `Sources`.
+- **Formato canônico `enrichment.v1+json`.** Um objeto `EnrichmentSubmission` ou uma lista deles, em *camelCase*. Todos os campos são obrigatórios; `references` pode ser vazia, e `payload` só pode ser `null` em `Close`.
+- **Item inválido recusa só o item**, com motivo: campo ausente, tipo de identificador desconhecido, `refId` repetido, `observedAt` sem fuso ou `sourceId` diferente da fonte do lote.
+- **Identificador normalizado na entrada** (T-07): ISIN e CNPJ com dígito verificador conferido, ticker em maiúsculas. ISIN ou CNPJ inválido recusa o item.
+- **O mapeador não valida o conteúdo.** Isso é do schema registrado para o tipo, na esteira.
+
+Decidido na implementação do host (T-09 da Fase 2.1), para conteúdo repetido em `State` e `Links`:
+
+- **O conteúdo inclui os instrumentos.** O mesmo payload com outro instrumento resolvido é conteúdo novo.
+- **A fonte voltou atrás.** Se ela reenvia o conteúdo aplicado enquanto outro espera aprovação, o que esperava é substituído. Entrega atrasada não conta.
+- **Recusa automática é reavaliada** a cada envio, porque o schema ou a política pode ter mudado. O mesmo resultado não gera outro evento. Só a recusa de um curador vale para os próximos envios.
 
 ## Enriquecedor calculado e registro
 

@@ -2,12 +2,14 @@ using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
+using InstrumentManager.Master;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Normalizer.Persistence;
 using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace InstrumentManager.Integration.Tests;
@@ -109,6 +111,21 @@ internal sealed class MasterTestBed(string connectionString, IRegistryConfig<Fie
             new InstrumentStateReader(),
             new FixedTime(now));
         return await applier.ApplyAsync(candidate, CancellationToken.None);
+    }
+
+    /// <summary>Runs <c>reproject --batch</c> with the profile the test gives to the source.</summary>
+    public async Task<ReprojectResult> ReplayAsync(string batchId, string storagePath, IRegistryConfig<SourceProfile> profile)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Master"] = connectionString,
+                ["Master:StoragePath"] = storagePath,
+            })
+            .Build();
+        var reprojector = ReprojectCommand.Create(
+            configuration, policy ?? RegistryConfigs.SeedFieldPolicy, new FixedSourceProfiles(profile));
+        return await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
     }
 
     private static async Task InsertAliasAsync(

@@ -22,7 +22,7 @@ public sealed class PipelineTracingTests(PostgresFixture postgres, KafkaFixture 
     {
         var batchId = "batch-trace-" + Guid.CreateVersion7().ToString("n");
         var spans = new ConcurrentQueue<Activity>();
-        using var tracing = Sdk.CreateTracerProviderBuilder()
+        using var tracing = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
             .AddSource(TelemetryServiceCollectionExtensions.InstrumentManagerSources)
             .AddProcessor(new CollectingProcessor(spans))
             .Build();
@@ -55,7 +55,7 @@ public sealed class PipelineTracingTests(PostgresFixture postgres, KafkaFixture 
     {
         var batchId = "batch-trace-" + Guid.CreateVersion7().ToString("n");
         var spans = new ConcurrentQueue<Activity>();
-        using var tracing = Sdk.CreateTracerProviderBuilder()
+        using var tracing = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
             .AddSource(TelemetryServiceCollectionExtensions.InstrumentManagerSources)
             .AddProcessor(new CollectingProcessor(spans))
             .Build();

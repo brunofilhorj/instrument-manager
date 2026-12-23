@@ -109,25 +109,25 @@ public sealed record FieldPolicyOverride(
     [property: JsonPropertyName("path")] string Path,
     [property: JsonPropertyName("criticality")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    Criticality? Criticality,
+    Criticality? Criticality = null,
     [property: JsonPropertyName("sourceOrder")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? SourceOrder,
+    IReadOnlyList<string>? SourceOrder = null,
     [property: JsonPropertyName("maxAge")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    TimeSpan? MaxAge,
+    TimeSpan? MaxAge = null,
     [property: JsonPropertyName("minConfidence")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    double? MinConfidence,
+    double? MinConfidence = null,
     [property: JsonPropertyName("tolerance")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    decimal? Tolerance,
+    decimal? Tolerance = null,
     [property: JsonPropertyName("strategy")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    SurvivorshipStrategy? Strategy,
+    SurvivorshipStrategy? Strategy = null,
     [property: JsonPropertyName("mutability")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    Mutability? Mutability);
+    Mutability? Mutability = null);
 
 public sealed record FieldGroup(
     [property: JsonPropertyName("id")] string Id,

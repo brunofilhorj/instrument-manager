@@ -2,7 +2,11 @@
 
 Worker que guarda o payload bruto, imutável, com hash, fonte e horário. O reprocessamento parte daqui quando um mapeamento muda, sem voltar ao fornecedor.
 
-Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem).
+Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem). Fonte sem entrada própria usa `DefaultRetention`.
+
+Cada fonte por arquivo é uma entrada em `Landing:Sources:<sourceId>`, com `Directory` e `Format`. O Landing varre as pastas a cada 2 segundos e não sobe com entrada incompleta ou formato sem mapeador.
+
+Enriquecimento de qualquer fonte chega pelo tópico `im.enrichment.inbound.v1`, ligado com `Landing:Kafka:BootstrapServers` (e `SchemaRegistryUrl`). Cada mensagem vira um lote no formato `enrichment.v1+json`, e o offset só é confirmado com o lote gravado. Se a gravação falhar em todas as tentativas, a mensagem vai para a `.dlq`.
 
 ## Quando usar
 
@@ -36,5 +40,3 @@ public sealed record StoredRaw(
 ```
 
 `BatchId` é o hash do payload mais o offset externo, para a entrega ao menos uma vez ser idempotente. O desenho do serviço está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md) e o do evento em [`docs/spec/09-eventos.md`](../../docs/spec/09-eventos.md).
-
-Hoje o `Worker` é o template do Worker Service: registra o host e ainda não grava objeto.

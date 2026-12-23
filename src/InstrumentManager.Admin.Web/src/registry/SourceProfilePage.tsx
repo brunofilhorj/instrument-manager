@@ -2,16 +2,15 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSession } from '../auth/AuthProvider';
 import { hasAnyRole, type Role } from '../auth/session';
-import { formatDateTime } from '../format';
 import { PageHeader } from '../layout/PageHeader';
 import { ContentView } from './ContentView';
-import { VersionStatusLabels } from './labels';
 import { asSourceProfile } from './profile';
 import { ProposalForm } from './ProposalForm';
-import { useRegistryCommand, useSourceVersions } from './queries';
+import { ProposedNotice } from './ProposedNotice';
+import { useRegistryCommand, useRegistryItems, useRegistryVersions } from './queries';
 import { ScheduledNotice } from './ScheduledNotice';
 import { ShadowReportView } from './ShadowReportView';
-import type { RegistryVersion } from './types';
+import { VersionHistory } from './VersionHistory';
 
 /** Papéis da política `ReadShadow`. */
 const ShadowRoles: readonly Role[] = ['curator', 'admin', 'approver'];
@@ -23,7 +22,8 @@ export function SourceProfilePage() {
 
 function SourceProfileView({ sourceId }: { sourceId: string }) {
   const session = useSession();
-  const { data: versions, error, isPending } = useSourceVersions(sourceId);
+  const { data: versions, error, isPending } = useRegistryVersions('SourceProfile', sourceId);
+  const { data: types } = useRegistryItems('EnrichmentType');
   const command = useRegistryCommand();
   const [proposing, setProposing] = useState(false);
 
@@ -45,12 +45,7 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
         )}
       </PageHeader>
       {command.error && <p role="alert" className="error">{command.error.message}</p>}
-      {command.data && (
-        <p role="status" className="success">
-          Versão {command.data.version} enviada para aprovação. Outra pessoa precisa aprovar
-          {command.data.effectiveFrom ? `; depois disso, passa a valer em ${formatDateTime(command.data.effectiveFrom)}.` : '.'}
-        </p>
-      )}
+      {command.data && <ProposedNotice version={command.data} />}
       <div className="card bar-green stack">
         <h2>{active ? `Perfil vigente (versão ${active.version})` : 'Nenhuma versão vigente'}</h2>
         {active && <ContentView version={active} />}
@@ -70,9 +65,13 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
         <ProposalForm
           key={active.versionId}
           profile={profile}
+          enrichmentTypes={(types ?? []).map(({ key }) => key)}
           busy={command.isPending}
           onPropose={(content, reason, effectiveFrom) =>
-            command.mutate({ type: 'propose', content, reason, effectiveFrom }, { onSuccess: () => setProposing(false) })
+            command.mutate(
+              { type: 'propose', kind: 'SourceProfile', key: sourceId, content, reason, effectiveFrom },
+              { onSuccess: () => setProposing(false) },
+            )
           }
           onCancel={() => setProposing(false)}
         />
@@ -84,57 +83,6 @@ function SourceProfileView({ sourceId }: { sourceId: string }) {
         onSubmit={(versionId) => command.mutate({ type: 'submit', versionId })}
       />
       {hasAnyRole(session, ShadowRoles) && <ShadowReportView sourceId={sourceId} />}
-    </section>
-  );
-}
-
-interface VersionHistoryProps {
-  versions: RegistryVersion[];
-  canSubmit: boolean;
-  busy: boolean;
-  onSubmit(versionId: string): void;
-}
-
-function VersionHistory({ versions, canSubmit, busy, onSubmit }: VersionHistoryProps) {
-  return (
-    <section className="card bar-navy stack" aria-labelledby="versions-title">
-      <h2 id="versions-title">Versões</h2>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Versão</th>
-              <th>Situação</th>
-              <th>Proposta</th>
-              <th>Revisão</th>
-            </tr>
-          </thead>
-          <tbody>
-            {versions.toReversed().map((version) => (
-              <tr key={version.versionId}>
-                <td>{version.version}</td>
-                <td>
-                  <span className={`badge version-${version.status}`}>{VersionStatusLabels[version.status]}</span>
-                  {version.effectiveFrom && <small>Vigência: {formatDateTime(version.effectiveFrom)}</small>}
-                  {version.status === 'Draft' && canSubmit && (
-                    <button type="button" disabled={busy} onClick={() => onSubmit(version.versionId)}>
-                      Enviar versão {version.version}
-                    </button>
-                  )}
-                </td>
-                <td>
-                  {version.reason}
-                  <small>{version.author} · {formatDateTime(version.createdAt)}</small>
-                </td>
-                <td>
-                  {version.approver ?? '—'}
-                  {version.reviewReason && <small>{version.reviewReason}</small>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </section>
   );
 }

@@ -10,6 +10,9 @@ namespace InstrumentManager.Quality.Endpoints;
 /// </summary>
 public static class IssueEndpoints
 {
+    /// <summary>Limite de itens numa decisão em lote.</summary>
+    public const int MaxSelection = 100;
+
     public static IEndpointRouteBuilder MapIssueEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var issues = endpoints.MapGroup("/issues").RequireAuthorization(AuthPolicies.Curate);
@@ -21,6 +24,8 @@ public static class IssueEndpoints
             .Produces<IssueDetail>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         issues.MapPost("/{issueId:guid}/decide", DecideAsync).WithName("DecideIssue")
             .Produces<IssueDetail>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict);
+        issues.MapPost("/approvals/decide", DecideApprovalsAsync).WithName("DecideApprovals")
+            .Produces<IReadOnlyList<ApprovalResult>>().ProducesProblem(StatusCodes.Status400BadRequest);
         issues.MapPost("/{issueId:guid}/dismiss", DismissAsync).WithName("DismissIssue")
             .Produces<IssueDetail>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         return endpoints;
@@ -73,8 +78,42 @@ public static class IssueEndpoints
         CancellationToken cancellationToken) =>
         ToResponse(await store.DecideAsync(
             issueId,
-            new CurationChoice(CallerIdentity.Name(context.User), request.ClaimId, request.Value, request.ValidTo, request.TargetInstrumentId),
+            new CurationChoice(
+                CallerIdentity.Name(context.User),
+                request.ClaimId,
+                request.Value,
+                request.ValidTo,
+                request.TargetInstrumentId,
+                request.Decision,
+                request.EnrichmentItemId,
+                request.Reason),
             cancellationToken));
+
+    /// <summary>Cada item é decidido na própria transação: o que falhou não desfaz os outros.</summary>
+    private static async Task<IResult> DecideApprovalsAsync(
+        DecideApprovalsRequest request,
+        HttpContext context,
+        IssueStore store,
+        CancellationToken cancellationToken)
+    {
+        if (request.Items is not { Count: > 0 })
+            return IssueProblems.For(IssueError.MissingField(nameof(request.Items)));
+        if (request.Items.Count > MaxSelection)
+            return IssueProblems.For(IssueError.InvalidDecision($"Selecione no máximo {MaxSelection} itens."));
+
+        var actor = CallerIdentity.Name(context.User);
+        var results = new List<ApprovalResult>(request.Items.Count);
+        foreach (var item in request.Items)
+        {
+            var result = await store.DecideAsync(
+                item.IssueId,
+                new CurationChoice(actor, null, null, null, null, request.Decision, item.EnrichmentItemId, request.Reason),
+                cancellationToken);
+            results.Add(new ApprovalResult(item.IssueId, result.IsSuccess, result.Error?.Code, result.Error?.Message));
+        }
+
+        return Results.Ok(results);
+    }
 
     private static async Task<IResult> DismissAsync(
         Guid issueId,

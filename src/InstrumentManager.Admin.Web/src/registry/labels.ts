@@ -5,6 +5,8 @@ export const KindLabels: Record<RegistryItemKind, string> = {
   FieldPolicySet: 'Política de campo',
   CurationSla: 'SLA de curadoria',
   RetentionPolicy: 'Retenção',
+  EnrichmentType: 'Tipo de enriquecimento',
+  EnrichmentPolicy: 'Aprovação de enriquecimento',
 };
 
 export const VersionStatusLabels: Record<RegistryVersionStatus, string> = {

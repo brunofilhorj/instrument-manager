@@ -140,6 +140,33 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Pending_reference_is_closed_by_a_dismiss_or_when_the_wait_ends()
+    {
+        const string path = DqConflictDetected.PendingReferencePath;
+        var dismissed = NewInstrument();
+        var cleared = NewInstrument();
+        foreach (var key in new[] { dismissed, cleared })
+        {
+            var conflict = Conflict("evt-" + key, key, path, "Sem instrumento.");
+            await Handler.HandleAsync(
+                conflict with { Data = (DqConflictDetected)conflict.Data with { Category = DqCategory.PendingReference } }, CancellationToken.None);
+        }
+
+        await PostAsync($"/issues/{await IssueIdAsync(dismissed)}/dismiss", new { });
+        await Handler.HandleAsync(Cleared("evt-other", cleared, path, DqCategory.Field), CancellationToken.None);
+        Assert.Equal("Open", (await GetAsync($"/issues?instrumentId={cleared}"))[0].GetProperty("status").GetString());
+        await Handler.HandleAsync(Cleared("evt-cleared", cleared, path, DqCategory.PendingReference), CancellationToken.None);
+
+        Assert.Equal("PendingReference", (await OutboxPayloadAsync(dismissed)).Body.GetProperty("Category").GetString());
+        var detail = await GetAsync($"/issues/{await IssueIdAsync(cleared)}");
+        Assert.Equal("Resolved", detail.GetProperty("issue").GetProperty("status").GetString());
+        Assert.Equal("Cleared", detail.GetProperty("issue").GetProperty("decision").GetString());
+        Assert.Equal("system", detail.GetProperty("issue").GetProperty("decidedBy").GetString());
+        Assert.Equal(["Opened", "Resolved"], Actions(detail));
+        Assert.Equal(0, await OutboxCountAsync(cleared));
+    }
+
+    [Fact]
     public async Task Invalid_decision_unknown_issue_and_bad_filter_fail_without_writing()
     {
         var instrumentId = NewInstrument();
@@ -242,6 +269,12 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             "corr-" + eventId,
             null,
             new DqConflictDetected(instrumentId, path, claims, reason, DqCategory.Field, Criticality.Critical, "Cdb"));
+
+    private static EventEnvelope<object> Cleared(string eventId, string key, string path, DqCategory category) =>
+        new(eventId, EventTypes.DqConflictCleared, 1, key, DateTimeOffset.UtcNow, null, null, new DqConflictCleared(key, path, category, "Resolvido."));
+
+    private async Task<Guid> IssueIdAsync(string instrumentId) =>
+        (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
 
     private static DisputedClaim Claim(string claimId, string value) =>
         new(claimId, "source-" + claimId, Json($"\"{value}\""));

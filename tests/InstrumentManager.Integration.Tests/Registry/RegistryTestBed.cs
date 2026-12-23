@@ -72,7 +72,7 @@ internal sealed class RegistryTestBed : IAsyncDisposable
         new(
             RegistryItemKind.RetentionPolicy,
             RegistryKeys.Default,
-            RegistryContentJson.Serialize(new RetentionPolicy(sources: [], candidateInboxDays: 14, outboxDays: RegistryDefaults.RetentionPolicy.OutboxDays)),
+            RegistryContentJson.Serialize(new RetentionPolicy(sources: [], DefaultRetention.KeepAll, candidateInboxDays: 14, outboxDays: RegistryDefaults.RetentionPolicy.OutboxDays)),
             author,
             "Inbox guardada por duas semanas.");
 

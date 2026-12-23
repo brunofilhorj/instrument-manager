@@ -25,9 +25,9 @@
 | RelatedProducts | Biblioteca do Enrichment | Produtos, componentes e ofertas (Fase 2.3). |
 | Query.Api | ASP.NET Core | Read model, busca e include de facetas. |
 | Distribution | Worker | Assinaturas, snapshots e webhooks. |
-| Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Fila e decisão de curadoria, perfil e relatório Shadow das fontes, aprovações e notificações (Admin.Web, que chama o Admin.Api e o Quality). |
+| Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Fila e decisão de curadoria, perfil e relatório Shadow das fontes, tipos e políticas de enriquecimento, aprovações e notificações (Admin.Web, que chama o Admin.Api e o Quality). |
 
-Transversal: OpenTelemetry e Microsoft.Extensions.Resilience (Polly). O ambiente local é o `docker-compose.yml`, com todos os hosts da Fase 1 e as dependências (PostgreSQL, Kafka, Schema Registry, coletor OTLP, Jaeger, Prometheus e Grafana).
+Transversal: OpenTelemetry e Microsoft.Extensions.Resilience (Polly). O ambiente local é o `docker-compose.yml`, com todos os hosts da Fase 1, o Enrichment e as dependências (PostgreSQL, Kafka, Schema Registry, coletor OTLP, Jaeger, Prometheus e Grafana).
 
 ## Uso interno, aberto a parceiros
 

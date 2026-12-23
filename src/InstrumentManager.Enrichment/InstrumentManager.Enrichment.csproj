@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Messaging\InstrumentManager.Messaging.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Persistence\InstrumentManager.Persistence.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Sdk.Enrichers\InstrumentManager.Sdk.Enrichers.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Telemetry\InstrumentManager.Telemetry.csproj" />
+  </ItemGroup>
+
+</Project>

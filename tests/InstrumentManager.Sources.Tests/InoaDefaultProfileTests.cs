@@ -10,8 +10,9 @@ namespace InstrumentManager.Sources.Tests;
 public class InoaDefaultProfileTests
 {
     private static readonly DateTimeOffset ObservedAt = new(2026, 12, 8, 18, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 12, 8);
 
-    private readonly InoaMapper _mapper = new(new FixedTime(ObservedAt));
+    private readonly InoaMapper _mapper = new();
 
     [Theory]
     [InlineData("equities.json")]
@@ -19,7 +20,7 @@ public class InoaDefaultProfileTests
     [InlineData("debts-etf-idkaetf11.json")]
     public void Every_claim_the_phase_zero_guard_maps_is_active(string fileName)
     {
-        var claimSets = _mapper.Map(Envelope(fileName));
+        var claimSets = _mapper.Map(Envelope(fileName), Today).ClaimSets();
 
         Assert.NotEmpty(claimSets);
         Assert.All(claimSets, set => Assert.All(set.Claims, claim =>
@@ -29,8 +30,8 @@ public class InoaDefaultProfileTests
     [Fact]
     public void Fund_is_off_in_the_default_profile()
     {
-        var sets = _mapper.Map(Envelope("funds.json"));
-        var result = Assert.Single(_mapper.MapResults(Envelope("funds.json")));
+        var sets = _mapper.Map(Envelope("funds.json"), Today).ClaimSets();
+        var result = Assert.Single(_mapper.Map(Envelope("funds.json"), Today));
 
         Assert.NotEmpty(sets);
         Assert.NotNull(result.ClaimSet);
@@ -39,7 +40,7 @@ public class InoaDefaultProfileTests
     }
 
     private static RawEnvelope Envelope(string fileName) => new(
-        InoaFileSource.DefaultSourceId,
+        KnownSources.Inoa,
         "batch",
         InoaFormats.Json,
         File.ReadAllBytes(SamplePath(fileName)),
@@ -59,10 +60,5 @@ public class InoaDefaultProfileTests
         }
 
         throw new FileNotFoundException($"Amostra {fileName} não encontrada a partir de {AppContext.BaseDirectory}.");
-    }
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }

@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatDateTime } from '../format';
 import { PageHeader } from '../layout/PageHeader';
+import { ApprovalBatch } from './ApprovalBatch';
+import { describeChange, waitingItem } from './enrichmentItem';
 import { CategoryLabels, CriticalityLabels, SlaStageLabels, StatusLabels } from './labels';
 import { useIssues } from './queries';
 import { isPendingDecision, type Issue } from './types';
@@ -15,6 +18,7 @@ export function IssueQueuePage() {
   const criticality = params.get('criticality') ?? '';
   const sla = params.get('sla') ?? '';
   const status = params.get('status') ?? Pending;
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
 
   const { data, error, isPending } = useIssues({
     category,
@@ -24,7 +28,9 @@ export function IssueQueuePage() {
   // A API filtra por uma situação só e não filtra por etapa; a etapa e o "em aberto" saem da resposta.
   const issues = data?.filter((issue) => matchesStatus(issue, status) && matchesSla(issue, sla));
 
-  const change = (name: string, value: string) =>
+  const change = (name: string, value: string) => {
+    // O que sai da tela não pode seguir selecionado.
+    setSelected(new Map());
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -34,10 +40,11 @@ export function IssueQueuePage() {
       },
       { replace: true },
     );
+  };
 
   return (
     <section className="page">
-      <PageHeader title="Fila de curadoria" subtitle="Conflitos que o sistema não decide sozinho. O valor atual fica retido até a decisão.">
+      <PageHeader title="Fila de curadoria" subtitle="Conflitos e enriquecimentos que o sistema não decide sozinho. O valor atual fica até a decisão.">
         {issues && <span className="badge">{issues.length === 1 ? '1 issue' : `${issues.length} issues`}</span>}
       </PageHeader>
       <div className="panel filters" role="search" aria-label="Filtros da fila">
@@ -63,7 +70,8 @@ export function IssueQueuePage() {
       {error && <p role="alert" className="error">{error.message}</p>}
       {isPending && <p>Carregando…</p>}
       {issues?.length === 0 && <p className="empty">Nenhuma issue com estes filtros.</p>}
-      {issues && issues.length > 0 && <IssueTable issues={issues} />}
+      {issues && <ApprovalBatch selected={selected} issues={issues} onDecided={() => setSelected(new Map())} />}
+      {issues && issues.length > 0 && <IssueTable issues={issues} selected={selected} onSelect={setSelected} />}
     </section>
   );
 }
@@ -98,12 +106,42 @@ function Filter({ label, value, options, onChange }: FilterProps) {
   );
 }
 
-function IssueTable({ issues }: { issues: Issue[] }) {
+interface IssueTableProps {
+  issues: Issue[];
+  selected: ReadonlyMap<string, string>;
+  onSelect(selected: ReadonlyMap<string, string>): void;
+}
+
+const isSelectable = (issue: Issue) => issue.category === 'EnrichmentApproval' && isPendingDecision(issue) && !!issue.enrichmentItemId;
+
+/** Só o item em aprovação aceita decisão em lote: nas outras categorias cada issue pede uma escolha própria. */
+function IssueTable({ issues, selected, onSelect }: IssueTableProps) {
+  const selectable = issues.filter(isSelectable);
+  const allSelected = selectable.length > 0 && selectable.every((issue) => selected.has(issue.issueId));
+  // Guarda o item que está na tela: se a fonte mandar outro antes da decisão, a API recusa.
+  const toggle = (toggled: Issue[], add: boolean) => {
+    const next = new Map(selected);
+    for (const issue of toggled)
+      if (add) next.set(issue.issueId, issue.enrichmentItemId!);
+      else next.delete(issue.issueId);
+    onSelect(next);
+  };
+
   return (
     <div className="table-scroll card hoverable">
       <table>
         <thead>
           <tr>
+            {selectable.length > 0 && (
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Selecionar todos os itens em aprovação"
+                  checked={allSelected}
+                  onChange={() => toggle(selectable, !allSelected)}
+                />
+              </th>
+            )}
             <th>Conflito</th>
             <th>Instrumento</th>
             <th>Categoria</th>
@@ -118,12 +156,33 @@ function IssueTable({ issues }: { issues: Issue[] }) {
         <tbody>
           {issues.map((issue) => (
             <tr key={issue.issueId}>
+              {selectable.length > 0 && (
+                <td>
+                  {isSelectable(issue) && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${issue.instrumentId}`}
+                      checked={selected.has(issue.issueId)}
+                      onChange={() => toggle([issue], !selected.has(issue.issueId))}
+                    />
+                  )}
+                </td>
+              )}
               <td>
                 <Link to={`/issues/${issue.issueId}`}>{issue.path}</Link>
+                {issue.category === 'EnrichmentApproval' && (
+                  <>
+                    <small>{describeChange(issue)} · {issue.claims[0]?.sourceId}</small>
+                    <small>{issue.reason}</small>
+                  </>
+                )}
               </td>
               <td>
                 {issue.instrumentName ?? '—'}
                 <small className="mono">{issue.instrumentId}</small>
+                {issue.category === 'EnrichmentApproval' && (
+                  <small className="mono">{waitingItem(issue)?.instrumentIds.join(', ')}</small>
+                )}
               </td>
               <td>{CategoryLabels[issue.category]}</td>
               <td>{issue.instrumentKind ?? '—'}</td>

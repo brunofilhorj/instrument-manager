@@ -12,11 +12,17 @@ public static class IngestSkipReasons
     /// <summary>The mapper does not cover the item's class (derivatives, for example).</summary>
     public const string MapperOutOfScope = "MapperOutOfScope";
 
-    /// <summary>The mapper could not map the item.</summary>
+    /// <summary>The mapper could not map the item, or the item has data the master cannot accept.</summary>
     public const string Unmapped = "Unmapped";
 
     /// <summary>The item went to the identity quarantine.</summary>
     public const string Quarantined = "Quarantined";
+
+    /// <summary>The type of the enrichment item is not registered.</summary>
+    public const string UnregisteredType = "UnregisteredType";
+
+    /// <summary>A required reference of the enrichment item has no instrument yet.</summary>
+    public const string PendingReference = "PendingReference";
 
     public const int MaxExamples = 5;
 }

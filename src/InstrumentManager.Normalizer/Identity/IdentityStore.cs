@@ -1,8 +1,9 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
-using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Domain;
-using InstrumentManager.Telemetry;
+using InstrumentManager.Domain.Registry;
+using InstrumentManager.Normalizer.Outbox;
+using InstrumentManager.Normalizer.Pending;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -54,8 +55,20 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         return found;
     }
 
+    public async Task<InstrumentKind> KindOfAsync(Guid instrumentId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT kind FROM instrument WHERE instrument_id = @instrument_id",
+            connection);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        return await command.ExecuteScalarAsync(cancellationToken) is string kind
+            ? Enum.Parse<InstrumentKind>(kind)
+            : throw new InvalidOperationException($"Instrument '{instrumentId}' has aliases but does not exist.");
+    }
+
     public async Task<Guid> CreateAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         IdentityRequest request,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
@@ -100,7 +113,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 transaction,
                 instrumentId,
                 identifier,
-                source.SourceSystem,
+                source.SourceId,
                 cancellationToken);
         }
 
@@ -109,7 +122,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task AddAliasesAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         Guid instrumentId,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
@@ -128,7 +141,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 transaction,
                 instrumentId,
                 identifier,
-                source.SourceSystem,
+                source.SourceId,
                 cancellationToken);
         }
 
@@ -136,7 +149,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     public async Task<Guid> QuarantineAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         DateTimeOffset recordedAt,
@@ -161,14 +174,15 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             recordedAt,
             identifiers,
             cancellationToken);
-        await InsertConflictAsync(connection, transaction, subject, conflict, recordedAt, cancellationToken);
+        await IdentityOutboxSql.InsertAsync(
+            connection, transaction, EventTypes.DqConflictDetected, subject, recordedAt, null, conflict, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return quarantineId;
     }
 
     /// <summary>
     /// Aplica <c>dq.resolved</c> de identidade: reatribui os aliases da quarentena ou só encerra o item.
-    /// Categoria que não é Identity não mexe nos aliases. A reentrega do mesmo <c>EventId</c> não aplica de novo.
+    /// O descarte de uma referência pendente apaga o item que esperava. As outras categorias não mudam nada. A reentrega do mesmo <c>EventId</c> não aplica de novo.
     /// </summary>
     public async Task<IReadOnlyList<NormalizedIdentifier>> ApplyResolvedAsync(
         EventEnvelope<DqResolved> envelope,
@@ -187,6 +201,9 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             await transaction.CommitAsync(cancellationToken);
             return [];
         }
+
+        if (resolved.Category == DqCategory.PendingReference && IsDismiss(resolved.Decision))
+            await DropPendingAsync(connection, transaction, resolved.InstrumentId, cancellationToken);
 
         if (resolved.Category != DqCategory.Identity)
         {
@@ -249,41 +266,11 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         return touched;
     }
 
-    public async Task<Guid> PendAsync(
-        SourceCapabilities source,
-        IdentityRequest request,
-        IReadOnlyList<NormalizedIdentifier> identifiers,
-        DateTimeOffset recordedAt,
-        CancellationToken cancellationToken)
-    {
-        var pendingId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(identifiers.Select(identifier => new
-        {
-            type = identifier.Type.ToString(),
-            value = identifier.Value,
-        }));
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            INSERT INTO pending_references (pending_id, source_system, kind, identifiers, recorded_at)
-            VALUES (@pending_id, @source_system, @kind, @identifiers, @recorded_at)
-            """,
-            connection);
-        command.Parameters.AddWithValue("pending_id", pendingId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
-        command.Parameters.AddWithValue("kind", request.Kind.ToString());
-        command.Parameters.Add(new NpgsqlParameter("identifiers", NpgsqlDbType.Jsonb) { Value = payload });
-        command.Parameters.AddWithValue("recorded_at", recordedAt);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-        return pendingId;
-    }
-
     private static async Task InsertQuarantineAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid quarantineId,
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         Guid[] instrumentIds,
         DateTimeOffset recordedAt,
@@ -300,7 +287,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             connection,
             transaction);
         command.Parameters.AddWithValue("quarantine_id", quarantineId);
-        command.Parameters.AddWithValue("source_system", source.SourceSystem);
+        command.Parameters.AddWithValue("source_system", source.SourceId);
         command.Parameters.AddWithValue("reason", reason);
         command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
         {
@@ -545,36 +532,6 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         DateOnly? ValidFrom,
         DateOnly? ValidTo);
 
-    private static async Task InsertConflictAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        string subject,
-        DqConflictDetected conflict,
-        DateTimeOffset recordedAt,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            """
-            INSERT INTO normalizer_outbox (
-                event_id, type, schema_version, subject, occurred_at, payload, trace_parent)
-            VALUES (
-                @event_id, @type, @schema_version, @subject, @occurred_at, @payload, @trace_parent)
-            """,
-            connection,
-            transaction);
-        command.Parameters.AddWithValue("event_id", Guid.CreateVersion7().ToString());
-        command.Parameters.AddWithValue("type", EventTypes.DqConflictDetected);
-        command.Parameters.AddWithValue("schema_version", SchemaFiles.LatestOf(EventTypes.DqConflictDetected).Version);
-        command.Parameters.AddWithValue("subject", subject);
-        command.Parameters.AddWithValue("occurred_at", recordedAt);
-        command.Parameters.Add(new NpgsqlParameter("payload", NpgsqlDbType.Jsonb)
-        {
-            Value = JsonSerializer.Serialize(conflict),
-        });
-        command.Parameters.AddWithValue("trace_parent", (object?)PipelineTracing.CurrentTraceParent() ?? DBNull.Value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
     private static async Task<Guid?> FindSecurityAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -673,6 +630,38 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         {
             Value = (object?)identifier.ValidTo ?? DBNull.Value,
         });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        if (identifier.ValidTo is null)
+            await WakePendingAsync(connection, transaction, PendingAliasKey.Of(identifier, sourceSystem), cancellationToken);
+    }
+
+    /// <summary>In the transaction of the alias, so that an item never misses it.</summary>
+    private static async Task WakePendingAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string aliasKey,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "UPDATE pending_references SET marks = marks + 1 WHERE alias_keys @> ARRAY[@alias_key]",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("alias_key", aliasKey);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task DropPendingAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string itemKey,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "DELETE FROM pending_references WHERE source_system || ':' || item_type || ':' || item_key = @item_key",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("item_key", itemKey);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

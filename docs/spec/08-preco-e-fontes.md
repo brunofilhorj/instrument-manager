@@ -35,6 +35,12 @@ O modo da fonte vale antes: `Off` descarta e `Shadow` só registra o que acontec
 
 O destino depende do tipo. `Facet` fica ligado ao instrumento e sai com `include=<tipo>`. `Claims` segue ao Master e concorre na survivorship: é o caminho do campo cadastral vindo de fonte que não é de cadastro. Um tipo novo é um `EnrichmentType` no Registry; código só quando houver regra própria (`IEnrichmentHandler`).
 
+Decidido no `include=` (Fase 2.1, T-13):
+
+- **Quem recebe.** Cada `EnrichmentType` lista as audiências que podem ler (`Audiences`). Quem não está na lista recebe a resposta sem o tipo, sem aviso de que ele existe para aquele instrumento.
+- **O que devolve `400`.** Tipo não registrado, tipo com destino `Claims` (o valor já está nos campos do instrumento) e `include=` vazio.
+- **Só a visão atual.** `include=` com `asOf` devolve `400`, porque a leitura guarda o conteúdo vigente. O histórico fica nos itens do Enrichment.
+
 ## Preço: validação e seleção
 
 Preço é uma série de observações, e fontes diferentes podem divergir de forma legítima (base, horário, metodologia). Por isso não usa a survivorship. Na Fase 2.2 (`.kiro/specs/fase-2.2-pricing`):

@@ -23,6 +23,8 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Master](src/InstrumentManager.Master/README.md) | Claims, campo consolidado, histórico e outbox. |
 | [InstrumentManager.Query.Api](src/InstrumentManager.Query.Api/README.md) | Consulta por `instrument_id` e por alias. |
 | [InstrumentManager.Admin.Api](src/InstrumentManager.Admin.Api/README.md) | Registry da configuração, com aprovação por quatro olhos. |
+| [InstrumentManager.Enrichment](src/InstrumentManager.Enrichment/README.md) | Esteira de enriquecimento: valida, decide pela política e aplica. |
+| InstrumentManager.Sdk.Enrichers | Contratos para tipos de enriquecimento com regra própria. |
 | InstrumentManager.Quality | Issues de curadoria, SLA, notificações e relatório Shadow. |
 | [InstrumentManager.Admin.Web](src/InstrumentManager.Admin.Web/README.md) | Interface de curadoria (React e TypeScript). |
 
@@ -34,7 +36,7 @@ AGENTS.md
 README.md
 docs/spec/          desenho
 docs/diagrams/      fluxo de dados
-samples/            payloads do Inoa e da Nelogica
+samples/            payloads do Inoa e da Nelogica, e a fonte fictícia do enriquecimento
 src/
 tests/
 ```
@@ -77,7 +79,7 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
 
-Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. Os hosts mandam traces e métricas por OTLP ao coletor, que entrega as métricas ao Prometheus e os traces ao Jaeger. O Grafana lê os dois e já sobe com os painéis (Fontes, Curadoria, Shadow, Kafka e DLQ) e as regras de alerta de [`ops/grafana/`](ops/grafana), na pasta *Instrument Manager*. Um lote vira um trace só, do `landing store` à publicação no Kafka; procure pelo serviço `landing` no Jaeger ou na fonte Jaeger do Grafana.
+Da Fase 2.1 sobe o Enrichment, que valida, aprova e aplica os enriquecimentos. Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. Os hosts mandam traces e métricas por OTLP ao coletor, que entrega as métricas ao Prometheus e os traces ao Jaeger. O Grafana lê os dois e já sobe com os painéis (Fontes, Curadoria, Enriquecimento, Shadow, Kafka e DLQ) e as regras de alerta de [`ops/grafana/`](ops/grafana), na pasta *Instrument Manager*. Um lote vira um trace só, do `landing store` à publicação no Kafka; procure pelo serviço `landing` no Jaeger ou na fonte Jaeger do Grafana.
 
 | Serviço | Endereço na máquina |
 | --- | --- |
@@ -85,6 +87,7 @@ Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Re
 | Admin.Web | `http://localhost:5195` |
 | Admin.Api | `http://localhost:5191` |
 | Quality | `http://localhost:5193` |
+| Enrichment | `http://localhost:5197` (só `/health`) |
 | PostgreSQL | `localhost:5433` |
 | Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
 | Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
@@ -251,6 +254,74 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 
 O consumidor sai com `TimeoutException` depois de 10 s sem mensagem nova, o que é esperado; a última linha diz quantas leu (`Processed a total of 4 messages`). O valor é Avro, com o schema no Schema Registry. A `version` de cada instrumento não muda, e rodar o comando de novo não grava nada (`0 state(s)`): o `EventId` vem de `InstrumentId` + `version`.
 
+### Roteiro da Fase 2.1: enriquecimento
+
+Uma fonte e um tipo inventados ([`samples/synthetic/`](samples/synthetic)) passam pela esteira só com configuração no Registry. Rode do zero, com os comandos do início do roteiro da Fase 1 (`down -v`, `up` e as funções de token). Cada passo usa o que o anterior deixou.
+
+#### 1. Cadastro, tipo e fonte
+
+```bash
+mkdir -p data/inbox/inoa && cp samples/inoa/equities.json data/inbox/inoa/
+```
+
+```bash
+./scripts/registry-propose.sh EnrichmentType analystNote "Nota de analista." < samples/synthetic/analyst-note.type.json
+```
+
+```bash
+./scripts/registry-propose.sh SourceProfile partner-demo "Parceiro fictício." < samples/synthetic/partner-demo.profile.json
+```
+
+Entre na Admin.Web como `approver` e aprove as duas em Aprovações. As telas Enriquecimentos (Novo tipo) e Fontes (Nova fonte) fazem as mesmas propostas, como `admin`.
+
+#### 2. Item que espera aprovação
+
+O script publica no tópico genérico `im.enrichment.inbound.v1`, como faria qualquer fonte. O segundo item não segue o schema do tipo:
+
+```bash
+./scripts/enrichment-send.sh samples/synthetic/note-invalid.json samples/synthetic/note-buy.json
+```
+
+Entre como `curator`. O inválido foi recusado sozinho (`docker compose logs enrichment` mostra `Rejected`) e não travou o outro, que está na fila como Enriquecimento em aprovação. Abra-o, confira o conteúdo e aprove. A nota aparece na Query API:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=TICKER&idValue=ENBR3F&include=analystNote" | jq '.instruments[0].enrichments'
+```
+
+#### 3. Troca para aprovação automática
+
+```bash
+./scripts/registry-propose.sh EnrichmentPolicy analystNote "Parceiro conferido." < samples/synthetic/analyst-note.policy-automatic.json
+```
+
+Aprove como `approver` e mande a nota seguinte:
+
+```bash
+./scripts/enrichment-send.sh samples/synthetic/note-hold.json
+```
+
+Ela é aplicada direto, sem issue: a consulta do passo 2 passa a responder `Hold`, na versão 2.
+
+#### 4. Referência pendente que se resolve sozinha
+
+Esta nota cita um CDB que ainda não está no cadastro. Ela espera, sem criar instrumento:
+
+```bash
+./scripts/enrichment-send.sh samples/synthetic/note-cdb.json
+```
+
+Quando o CDB entra pelo Inoa, ela segue sozinha em poucos segundos:
+
+```bash
+cp samples/inoa/cdb-cdbr260086u.json data/inbox/inoa/
+```
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U&include=analystNote" | jq '.instruments[0].enrichments'
+```
+
+O painel Enriquecimento do Grafana mostra os itens por resultado, a idade da fila de aprovação e a das referências pendentes. Os alertas disparam com 1 dia de fila e 3 dias de pendência. No Jaeger, o trace do item vai do `landing store` à publicação no `im.enrichment.events.v1`; a aprovação e a resolução da pendência continuam o mesmo trace.
+
 ### Mudar o modo de uma fonte pela Admin.Web
 
 1. Entre como `admin`, abra Fontes, escolha a fonte e clique em Propor mudança. Ajuste os alvos e o modo, informe o motivo e envie para aprovação.
@@ -305,6 +376,8 @@ docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.ins
 
 Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
 
-Para o Landing ler payloads de arquivo, configure `Landing__InputDirectories__inoa` e/ou `Landing__InputDirectories__nelogica`. A chave legada `Landing__InputDirectory` continua apontando para a entrada do Inoa. Sem essas chaves ele só grava o que for publicado na inbox de `raw.received`.
+O lote bruto que o Normalizer não consegue processar segue a mesma ideia: repete com espera crescente e, depois de 5 tentativas, vai para quarentena sem travar os outros. Corrigida a causa, `docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>` o devolve à fila ([detalhes](src/InstrumentManager.Normalizer/README.md#lote-que-falha)).
+
+Para o Landing ler payloads de arquivo, configure a pasta e o formato de cada fonte: `Landing__Sources__inoa__Directory` e `Landing__Sources__inoa__Format=inoa.json`, ou `Landing__Sources__nelogica__Directory` e `Landing__Sources__nelogica__Format=nelogica.instrument.v1`. Entrada incompleta ou formato sem mapeador impede a subida. Sem nenhuma fonte, ele só grava o que for publicado na inbox de `raw.received`.
 
 Features planejadas seguem uma task de `.kiro/specs/<spec>/tasks.md` (`./scripts/task.sh <spec> <ID>`). O contexto para agentes está em `AGENTS.md`.

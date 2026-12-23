@@ -1,0 +1,16 @@
+{
+  "name": "analystNote",
+  "version": 1,
+  "payloadSchema": {
+    "type": "object",
+    "required": ["rating"],
+    "properties": {
+      "rating": { "enum": ["Buy", "Hold", "Sell"] },
+      "targetPrice": { "type": "number", "exclusiveMinimum": 0 }
+    }
+  },
+  "shape": "State",
+  "destination": "Facet",
+  "criticality": "Normal",
+  "audiences": ["internal"]
+}

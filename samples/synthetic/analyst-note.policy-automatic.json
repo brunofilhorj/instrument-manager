@@ -1,0 +1,6 @@
+{
+  "type": "analystNote",
+  "rules": [
+    { "sources": ["partner-demo"], "kinds": [], "approval": "Automatic", "closeApproval": "Automatic" }
+  ]
+}

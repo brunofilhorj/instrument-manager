@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { asSourceProfile, describeSla } from './profile';
+import { asSourceProfile, describeAliasTypes, describePaths, describeSla } from './profile';
 
 const profile = {
   sourceId: 'inoa',
@@ -12,6 +12,12 @@ test('reads the profile in the shape the initial load stores', () => {
   expect(asSourceProfile(profile)).toEqual(profile);
 });
 
+test('reads a target of enrichment types and does not show it as the whole record', () => {
+  const target = { kinds: [], pathPrefixes: [], mode: 'Active', enrichmentTypes: ['analysis'], coversAllPaths: false };
+  const parsed = asSourceProfile({ ...profile, targets: [target] });
+  expect(describePaths(parsed!.targets[0]!)).toBe('Enriquecimento: analysis');
+});
+
 test.each([
   ['lower-case mode', { ...profile, targets: [{ kinds: [], pathPrefixes: [], mode: 'active' }] }],
   ['numeric mode', { ...profile, targets: [{ kinds: [], pathPrefixes: [], mode: 0 }] }],
@@ -21,6 +27,16 @@ test.each([
   ['not an object', 'inoa'],
 ])('refuses to interpret %s', (_, content) => {
   expect(asSourceProfile(content)).toBeNull();
+});
+
+test.each([
+  [null, true, 'Todos (padrão de quem cria)'],
+  [undefined, false, 'Nenhum (padrão de quem não cria)'],
+  [[], true, 'Nenhum'],
+  [['INTERNAL_CODE', 'TICKER'], false, 'INTERNAL_CODE, TICKER'],
+])('describes the alias types %j', (aliasTypes, canCreateInstruments, text) => {
+  const parsed = asSourceProfile({ ...profile, canCreateInstruments, ...(aliasTypes === undefined ? {} : { aliasTypes }) });
+  expect(describeAliasTypes(parsed!)).toBe(text);
 });
 
 test.each([

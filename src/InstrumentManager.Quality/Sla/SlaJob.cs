@@ -5,7 +5,6 @@ using InstrumentManager.Quality.Issues;
 using InstrumentManager.Quality.Notifications;
 using InstrumentManager.Quality.Persistence;
 using InstrumentManager.Registry.Client;
-using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace InstrumentManager.Quality.Sla;
@@ -18,8 +17,7 @@ public sealed class SlaJob(
     NpgsqlDataSource dataSource,
     TimeProvider clock,
     IRegistryConfig<CurationSla> sla,
-    [FromKeyedServices(KnownSources.Inoa)] IRegistryConfig<SourceProfile> inoaProfile,
-    [FromKeyedServices(KnownSources.Nelogica)] IRegistryConfig<SourceProfile> nelogicaProfile,
+    IRegistryCollection<SourceProfile> profiles,
     NotificationStore notifier,
     QualitySlaMetrics metrics,
     ILogger<SlaJob> logger)
@@ -41,7 +39,9 @@ public sealed class SlaJob(
         var open = await IssueSql.ListOpenAsync(connection, transaction, cancellationToken);
         foreach (var issue in open)
         {
-            if (!TryKind(issue.InstrumentKind, out var kind))
+            InstrumentKind? kind = TryKind(issue.InstrumentKind, out var known) ? known : null;
+            // Um item de enriquecimento pode não ter classe, ou ter várias: vale a regra que cobre todas.
+            if (kind is null && issue.Category is not DqCategory.EnrichmentApproval)
                 continue;
 
             var due = SlaEvaluator.NewlyReached(
@@ -85,7 +85,7 @@ public sealed class SlaJob(
             return new FreshnessResult(delayed, lag);
         }
 
-        foreach (var profile in new[] { inoaProfile.Current, nelogicaProfile.Current })
+        foreach (var profile in profiles.All.Select(config => config.Current))
         {
             var lastBatchAt = await LastBatchAtAsync(connection, profile.SourceId, cancellationToken);
             var overdue = SourceFreshness.IsOverdue(lastBatchAt, profile.FreshnessSla, now);

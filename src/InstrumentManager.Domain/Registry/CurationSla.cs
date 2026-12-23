@@ -15,8 +15,8 @@ public sealed record CurationSla
 
     public IReadOnlyList<CurationSlaRule> Rules { get; }
 
-    /// <summary>Etapas da regra mais específica (a que cita a classe vence a que vale para todas).</summary>
-    public IReadOnlyList<EscalationStep> StepsFor(Criticality criticality, InstrumentKind kind) =>
+    /// <summary>Etapas da regra mais específica (a que cita a classe vence a que vale para todas). Sem classe, só valem as que cobrem todas.</summary>
+    public IReadOnlyList<EscalationStep> StepsFor(Criticality criticality, InstrumentKind? kind) =>
         Rules
             .Where(rule => rule.Covers(criticality, kind))
             .OrderBy(rule => rule.CoversAllKinds)

@@ -60,6 +60,9 @@ public class RegistryDefaultsTests
         Assert.Equal(RegistryDefaults.BatchWithoutCadastralChangeDays, inoa.BatchWithoutCadastralChangeDays);
         Assert.Equal(inoa.BatchWithCadastralChangeDays, nelogica.BatchWithCadastralChangeDays);
         Assert.Equal(inoa.BatchWithoutCadastralChangeDays, nelogica.BatchWithoutCadastralChangeDays);
+        Assert.Equal(
+            new SourceRetention("nova", inoa.BatchWithCadastralChangeDays, inoa.BatchWithoutCadastralChangeDays),
+            retention.ForSource("nova"));
     }
 
     [Fact]

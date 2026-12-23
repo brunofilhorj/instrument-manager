@@ -7,7 +7,8 @@ namespace InstrumentManager.Registry.Client;
 public sealed class CodeDefaultRegistryConfig<T>(RegistryItem<T> item) : IRegistryConfig<T>
     where T : class
 {
-    public T Current { get; } = (item ?? throw new ArgumentNullException(nameof(item))).CodeDefault;
+    public T Current { get; } = (item ?? throw new ArgumentNullException(nameof(item))).CodeDefault
+        ?? throw new ArgumentException($"Item {item.Key} sem padrão do código.", nameof(item));
 
     public RegistryConfigOrigin Origin => RegistryConfigOrigin.CodeDefault;
 

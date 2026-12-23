@@ -1,5 +1,5 @@
 # Ambiente local: PostgreSQL, Landing, Normalizer, Master e Query API (Fase 0),
-# mais Kafka, Schema Registry, Admin.Api, Quality e Admin.Web (Fase 1) e a observabilidade: coletor OpenTelemetry,
+# mais Kafka, Schema Registry, Admin.Api, Quality e Admin.Web (Fase 1), o Enrichment (Fase 2.1) e a observabilidade: coletor OpenTelemetry,
 # Prometheus, Jaeger e Grafana (http://localhost:3000), com painéis e alertas de ops/grafana.
 # Um payload copiado para ./data/inbox/inoa vira instrumento consultável na Query API (http://localhost:5181).
 # A curadoria fica na Admin.Web (http://localhost:5195).
@@ -169,14 +169,22 @@ services:
       <<: *otel
       ConnectionStrings__Landing: *database
       Landing__StoragePath: /data/raw
-      Landing__InputDirectories__inoa: /data/inbox/inoa
-      Landing__InputDirectories__nelogica: /data/inbox/nelogica
+      Landing__Kafka__BootstrapServers: kafka:29092
+      Landing__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Landing__Sources__inoa__Directory: /data/inbox/inoa
+      Landing__Sources__inoa__Format: inoa.json
+      Landing__Sources__nelogica__Directory: /data/inbox/nelogica
+      Landing__Sources__nelogica__Format: nelogica.instrument.v1
     volumes:
       - raw:/data/raw
       - ./data/inbox/inoa:/data/inbox/inoa
       - ./data/inbox/nelogica:/data/inbox/nelogica
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
         condition: service_healthy
 
   normalizer:
@@ -257,12 +265,28 @@ services:
     environment:
       <<: *otel
       ConnectionStrings__Query: *database
+      # Os tipos de enriquecimento, para o include=.
+      Query__Kafka__Enabled: "true"
+      Query__Kafka__BootstrapServers: kafka:29092
+      Query__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Query__Registry__BaseAddress: *registry-address
+      Query__Registry__TokenEndpoint: *registry-token
+      Query__Registry__ClientId: *registry-client
+      Query__Registry__ClientSecret: *registry-secret
+      Query__Registry__LocalCopyDirectory: *registry-copy
+      Query__Registry__RetryInterval: *registry-retry
       ASPNETCORE_ENVIRONMENT: Local
       ASPNETCORE_URLS: http://+:8080
     ports:
       - "5181:8080"
     depends_on:
+      admin-api:
+        condition: service_started
       postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
         condition: service_healthy
 
   admin-api:
@@ -314,6 +338,40 @@ services:
       ASPNETCORE_URLS: http://+:8080
     ports:
       - "127.0.0.1:5193:8080"
+    depends_on:
+      admin-api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
+
+  enrichment:
+    # Valida os itens de im.enrichment.received.v1, decide pela política e aplica; o que precisa de aprovação vai ao Quality.
+    restart: on-failure
+    init: true
+    build:
+      context: .
+      args:
+        PROJECT: InstrumentManager.Enrichment
+    environment:
+      <<: *otel
+      ConnectionStrings__Enrichment: *database
+      Enrichment__Kafka__Enabled: "true"
+      Enrichment__Kafka__BootstrapServers: kafka:29092
+      Enrichment__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Enrichment__Registry__BaseAddress: *registry-address
+      Enrichment__Registry__TokenEndpoint: *registry-token
+      Enrichment__Registry__ClientId: *registry-client
+      Enrichment__Registry__ClientSecret: *registry-secret
+      Enrichment__Registry__LocalCopyDirectory: *registry-copy
+      Enrichment__Registry__RetryInterval: *registry-retry
+      ASPNETCORE_ENVIRONMENT: Local
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:5197:8080"
     depends_on:
       admin-api:
         condition: service_started

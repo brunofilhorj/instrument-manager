@@ -10,6 +10,8 @@ namespace InstrumentManager.Registry.Client;
 /// </summary>
 public sealed class RegistryLocalCopy(string directory, ILogger<RegistryLocalCopy> logger)
 {
+    private const string Extension = ".json";
+
     /// <summary>A cópia gravada, ou <c>null</c> se não há cópia legível.</summary>
     public async Task<RegistryActiveVersion?> ReadAsync(RegistryItemKey key, CancellationToken cancellationToken)
     {
@@ -26,6 +28,25 @@ public sealed class RegistryLocalCopy(string directory, ILogger<RegistryLocalCop
         {
             logger.LogWarning(exception, "Local copy of registry item {Item} at {Path} is unreadable.", key, path);
             return null;
+        }
+    }
+
+    /// <summary>Chaves do tipo que têm cópia gravada.</summary>
+    public IReadOnlyList<string> KeysOf(string kind)
+    {
+        var prefix = $"{Uri.EscapeDataString(kind)}.";
+        try
+        {
+            return Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory, $"{prefix}*{Extension}")
+                    .Select(path => Uri.UnescapeDataString(Path.GetFileName(path)[prefix.Length..^Extension.Length]))
+                    .ToArray()
+                : [];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Could not list the local copies of {Kind} at {Path}.", kind, directory);
+            return [];
         }
     }
 
@@ -66,5 +87,5 @@ public sealed class RegistryLocalCopy(string directory, ILogger<RegistryLocalCop
     }
 
     private string PathOf(RegistryItemKey key) =>
-        Path.Combine(directory, $"{Uri.EscapeDataString(key.Kind)}.{Uri.EscapeDataString(key.Key)}.json");
+        Path.Combine(directory, $"{Uri.EscapeDataString(key.Kind)}.{Uri.EscapeDataString(key.Key)}{Extension}");
 }

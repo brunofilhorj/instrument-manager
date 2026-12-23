@@ -104,7 +104,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 **Passos:**
 1. `PriceDivergenceDetector` puro e os limiares em `PriceThresholds`, com teste de cada regra de comparação.
-2. Categoria `PriceDivergence`, `dq.conflict-cleared` e campos da decisão em `dq.resolved`, na `v1`, com round-trip.
+2. Categoria `PriceDivergence` e campos da decisão em `dq.resolved`, na `v1`, com round-trip.
 3. Quality: uma issue por instrumento e tipo, atualização, subida de nível, aviso e fechamento automático.
 4. `price_source_override`, `KeepCurrent` e `UseSource` com validade.
 5. Integração do critério 4.5 com duas fontes sintéticas.

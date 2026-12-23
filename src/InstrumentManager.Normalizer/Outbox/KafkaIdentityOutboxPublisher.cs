@@ -6,7 +6,7 @@ using InstrumentManager.Messaging;
 namespace InstrumentManager.Normalizer.Outbox;
 
 /// <summary>
-/// Publica no <c>im.dq.v1</c> com o instrumento (o <see cref="IdentityOutboxMessage.Subject"/>) como chave.
+/// Publica no tópico do evento com o <see cref="IdentityOutboxMessage.Subject"/> como chave.
 /// Falha de entrega sobe: a linha continua pendente e sai na próxima volta.
 /// </summary>
 public sealed class KafkaIdentityOutboxPublisher(IEventProducer<object> producer) : IIdentityOutboxPublisher

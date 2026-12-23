@@ -1,3 +1,4 @@
+using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Quality.Issues;
 using InstrumentManager.Quality.Notifications;
@@ -51,7 +52,9 @@ internal static class SlaRecipients
     /// <summary>Texto que a Admin.Web mostra; vai em português, como o resto da tela (decisão 27).</summary>
     private static string Subject(Issue issue, EscalationStage stage)
     {
-        var what = $"Conflito em {issue.Path} de {issue.InstrumentName ?? issue.InstrumentId}";
+        var what = issue.Category is DqCategory.EnrichmentApproval
+            ? $"Aprovação de {issue.InstrumentId}"
+            : $"Conflito em {issue.Path} de {issue.InstrumentName ?? issue.InstrumentId}";
         return stage switch
         {
             EscalationStage.Warning => $"{what}: prazo de aviso do SLA atingido.",

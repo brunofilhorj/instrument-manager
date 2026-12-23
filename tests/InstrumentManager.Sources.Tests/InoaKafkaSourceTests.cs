@@ -1,3 +1,4 @@
+using InstrumentManager.Domain;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 
@@ -15,7 +16,7 @@ public class InoaKafkaSourceTests
         await source.StopAsync(CancellationToken.None);
         var health = await source.CheckHealthAsync(CancellationToken.None);
 
-        Assert.Equal(InoaFileSource.DefaultSourceId, source.SourceId);
+        Assert.Equal(KnownSources.Inoa, source.SourceId);
         Assert.Equal(InoaFormats.Json, source.Format);
         Assert.Equal("inoa.instruments", source.Topic);
         Assert.Equal(

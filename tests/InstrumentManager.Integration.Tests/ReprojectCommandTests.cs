@@ -58,7 +58,8 @@ public sealed class ReprojectCommandTests(PostgresFixture postgres) : IAsyncLife
         var configuration = Configuration();
         var reprojector = ReprojectCommand.Create(
             configuration,
-            await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None));
+            await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None),
+            await ReprojectCommand.LoadSourceProfilesAsync(configuration, CancellationToken.None));
         var first = await reprojector.ReplayBatchAsync(batchId, null, CancellationToken.None);
         var instrumentId = Assert.Single(first.InstrumentIds);
         var resolved = await CountAsync(instrumentId, "resolved_field", "instrument_id");
@@ -178,9 +179,7 @@ public sealed class ReprojectCommandTests(PostgresFixture postgres) : IAsyncLife
             ["Normalizer:CandidateTransport"] = "Memory",
         });
         builder.Services.AddNormalizer(builder.Configuration, builder.Environment.EnvironmentName);
-        builder.Services.AddKeyedSingleton<IRegistryConfig<SourceProfile>>(
-            KnownSources.Inoa,
-            new CodeDefaultRegistryConfig<SourceProfile>(RegistryItems.SourceProfile(profile)));
+        builder.Services.AddSingleton<IRegistryCollection<SourceProfile>>(new FixedSourceProfiles(profile));
         return builder.Build();
     }
 

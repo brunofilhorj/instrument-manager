@@ -35,9 +35,12 @@ public static class QualityMigrationV001
             valid_to date NULL,
             target_instrument_id text NULL,
             sla_stage text NULL,
+            enrichment_item_id text NULL,
+            decision_reason text NULL,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
-            CONSTRAINT ck_issue_category CHECK (category IN ('Field', 'Identity', 'SourceFreshness')),
+            CONSTRAINT ck_issue_category CHECK (category IN (
+                'Field', 'Identity', 'SourceFreshness', 'EnrichmentApproval', 'PendingReference')),
             CONSTRAINT ck_issue_status CHECK (status IN ('Open', 'Assigned', 'Resolved', 'Dismissed')),
             CONSTRAINT ck_issue_criticality CHECK (
                 criticality IS NULL OR criticality IN ('Critical', 'Normal', 'Low')),
@@ -47,7 +50,9 @@ public static class QualityMigrationV001
             CONSTRAINT ck_issue_cause CHECK (length(btrim(cause_event_id)) > 0),
             CONSTRAINT ck_issue_decided_by CHECK (decided_by IS NULL OR length(btrim(decided_by)) > 0),
             CONSTRAINT ck_issue_decision CHECK (
-                decision IS NULL OR decision IN ('ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss')),
+                decision IS NULL OR decision IN (
+                    'ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss', 'Cleared', 'Approve', 'Decline')),
+            CONSTRAINT ck_issue_enrichment_item CHECK ((enrichment_item_id IS NOT NULL) = (category = 'EnrichmentApproval')),
             CONSTRAINT ck_issue_target CHECK (
                 target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0),
             CONSTRAINT ck_issue_sla_stage CHECK (

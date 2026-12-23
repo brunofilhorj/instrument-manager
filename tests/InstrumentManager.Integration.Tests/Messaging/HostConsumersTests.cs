@@ -1,3 +1,4 @@
+using InstrumentManager.Enrichment;
 using InstrumentManager.Master;
 using InstrumentManager.Messaging;
 using InstrumentManager.Normalizer;
@@ -24,6 +25,10 @@ public sealed class HostConsumersTests
     [Fact]
     public void Normalizer_consumes_quality_and_registry_events() =>
         AssertBothConsumers("Normalizer", builder => builder.Services.AddNormalizer(builder.Configuration));
+
+    [Fact]
+    public void Enrichment_consumes_quality_and_registry_events() =>
+        AssertBothConsumers("Enrichment", builder => builder.Services.AddEnrichment(builder.Configuration, "Local"));
 
     private static void AssertBothConsumers(string section, Action<HostApplicationBuilder> register)
     {

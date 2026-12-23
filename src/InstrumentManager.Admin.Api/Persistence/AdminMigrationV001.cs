@@ -21,7 +21,9 @@ public static class AdminMigrationV001
             created_at timestamptz NOT NULL,
             CONSTRAINT uq_registry_item_kind_key UNIQUE (kind, key),
             CONSTRAINT ck_registry_item_kind CHECK (
-                kind IN ('SourceProfile', 'FieldPolicySet', 'CurationSla', 'RetentionPolicy')),
+                kind IN (
+                    'SourceProfile', 'FieldPolicySet', 'CurationSla', 'RetentionPolicy',
+                    'EnrichmentType', 'EnrichmentPolicy')),
             CONSTRAINT ck_registry_item_key CHECK (length(btrim(key)) > 0)
         );
 

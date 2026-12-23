@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSession } from '../auth/AuthProvider';
 import { formatDate, formatDateTime } from '../format';
 import { PageHeader } from '../layout/PageHeader';
+import { ApprovalForm, ItemChanges } from './ApprovalForm';
 import { formatValue } from './claimValue';
 import { DecisionForm } from './DecisionForm';
 import { DismissButton } from './DismissButton';
+import { waitingItem } from './enrichmentItem';
 import {
   ActionLabels,
   CategoryLabels,
@@ -15,7 +17,7 @@ import {
   StatusLabels,
 } from './labels';
 import { useIssue, useIssueCommand } from './queries';
-import { isPendingDecision, type Issue, type IssueEvent } from './types';
+import { isPendingDecision, type Issue, type IssueCategory, type IssueDecision, type IssueEvent } from './types';
 
 export function IssueDetailPage() {
   const { issueId = '' } = useParams();
@@ -61,20 +63,20 @@ function IssueDetailView({ issueId }: { issueId: string }) {
       )}
       <div className="split">
         <div className="stack">
-          {open && issue.category !== 'SourceFreshness' && issue.claims.length > 0 ? (
-            <DecisionForm
-              issue={issue}
+          <Subject issue={issue} open={open} busy={command.isPending} onDecide={(decision) => command.mutate({ type: 'decide', decision })} />
+          {/* Item em aprovação é aprovado ou recusado; a API não aceita descarte. */}
+          {open && issue.category !== 'EnrichmentApproval' && (
+            <DismissButton
+              effect={
+                issue.category === 'PendingReference'
+                  ? 'Encerra a issue, e o item deixa de esperar o instrumento.'
+                  : 'Encerra a issue sem escolher um valor.'
+              }
               busy={command.isPending}
-              onDecide={(decision) => command.mutate({ type: 'decide', decision })}
+              onDismiss={() => command.mutate({ type: 'dismiss' })}
             />
-          ) : (
-            <Claims issue={issue} />
           )}
-          {open ? (
-            <DismissButton busy={command.isPending} onDismiss={() => command.mutate({ type: 'dismiss' })} />
-          ) : (
-            <Decision issue={issue} />
-          )}
+          {!open && <Decision issue={issue} />}
         </div>
         <div className="stack">
           <Summary issue={issue} />
@@ -82,6 +84,39 @@ function IssueDetailView({ issueId }: { issueId: string }) {
         </div>
       </div>
     </section>
+  );
+}
+
+interface SubjectProps {
+  issue: Issue;
+  open: boolean;
+  busy: boolean;
+  onDecide(decision: IssueDecision): void;
+}
+
+/** O que está em jogo na issue e, em aberto, o formulário que a decide. */
+function Subject({ issue, open, busy, onDecide }: SubjectProps) {
+  // A lista se atualiza sozinha: sem o aviso, o curador aprovaria um conteúdo que não leu.
+  const [seenItemId, setSeenItemId] = useState(issue.enrichmentItemId);
+  if (issue.category === 'EnrichmentApproval') {
+    if (!open) return <ItemChanges issue={issue} />;
+    return issue.enrichmentItemId === seenItemId ? (
+      <ApprovalForm key={issue.enrichmentItemId} issue={issue} busy={busy} onDecide={onDecide} />
+    ) : (
+      <>
+        <div className="notice" role="status">
+          <p>A fonte enviou outro conteúdo com esta tela aberta. O que aparece abaixo é o atual.</p>
+          <button type="button" onClick={() => setSeenItemId(issue.enrichmentItemId)}>Conferi o conteúdo atual</button>
+        </div>
+        <ItemChanges issue={issue} />
+      </>
+    );
+  }
+
+  return open && (issue.category === 'Field' || issue.category === 'Identity') && issue.claims.length > 0 ? (
+    <DecisionForm issue={issue} busy={busy} onDecide={onDecide} />
+  ) : (
+    <Claims issue={issue} />
   );
 }
 
@@ -99,14 +134,29 @@ function Summary({ issue }: { issue: Issue }) {
         <Fact label="SLA">{issue.slaStage ? SlaStageLabels[issue.slaStage] : 'Sem etapa'}</Fact>
         <Fact label="Responsável">{issue.assignee ?? '—'}</Fact>
         <Fact label="Aberta em">{formatDateTime(issue.openedAt)}</Fact>
-        <Fact label={issue.category === 'SourceFreshness' ? 'Fonte' : 'Instrumento'}>
+        <Fact label={SubjectLabels[issue.category] ?? 'Instrumento'}>
           {issue.instrumentName && <strong>{issue.instrumentName}</strong>}
           <span className="mono">{issue.instrumentId}</span>
         </Fact>
+        {issue.category === 'EnrichmentApproval' && (
+          <>
+            <Fact label="Fonte">{issue.claims[0]?.sourceId ?? '—'}</Fact>
+            <Fact label="Instrumentos">
+              <span className="mono">{waitingItem(issue)?.instrumentIds.join(', ') || '—'}</span>
+            </Fact>
+          </>
+        )}
       </dl>
     </div>
   );
 }
+
+/** O que o `instrumentId` da issue identifica, quando não é um instrumento. */
+const SubjectLabels: Partial<Record<IssueCategory, string>> = {
+  SourceFreshness: 'Fonte',
+  EnrichmentApproval: 'Item',
+  PendingReference: 'Item',
+};
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -121,11 +171,14 @@ function Claims({ issue }: { issue: Issue }) {
   if (issue.claims.length === 0) return null;
   return (
     <div className="panel">
-      <h2 className="panel-title">Claims em disputa</h2>
+      <h2 className="panel-title">
+        {issue.category === 'PendingReference' ? 'Identificadores não encontrados' : 'Claims em disputa'}
+      </h2>
       <div className="options">
         {issue.claims.map((claim) => (
           <div key={claim.claimId} className="option">
-            <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
+            <strong>{issue.category === 'PendingReference' ? claim.claimId : formatValue(claim.value)}</strong>{' '}
+            <span>{claim.sourceId}</span>
           </div>
         ))}
       </div>
@@ -154,6 +207,7 @@ function Decision({ issue }: { issue: Issue }) {
         )}
         {issue.validTo && `, válida até ${formatDate(issue.validTo)}`}
       </p>
+      {issue.decisionReason && <p>Motivo: {issue.decisionReason}</p>}
     </div>
   );
 }

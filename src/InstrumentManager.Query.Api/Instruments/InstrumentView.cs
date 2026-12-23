@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace InstrumentManager.Query.Api.Instruments;
 
@@ -14,6 +15,7 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// <param name="HeldFields">Caminhos com valor segurado por divergência ou falha de validação.</param>
 /// <param name="Fields">Campos consolidados válidos na data pedida. O Read Store devolve por caminho; o formato final sai de <see cref="WithLayout"/>.</param>
 /// <param name="Aliases">Identificadores externos válidos na data pedida.</param>
+/// <param name="Enrichments">Conteúdo por tipo de enriquecimento. Só aparece com <c>include=</c>.</param>
 public sealed record InstrumentView(
     Guid InstrumentId,
     string Kind,
@@ -23,7 +25,9 @@ public sealed record InstrumentView(
     bool IsPending,
     IReadOnlyList<string> HeldFields,
     IReadOnlyDictionary<string, JsonElement> Fields,
-    IReadOnlyList<AliasView> Aliases)
+    IReadOnlyList<AliasView> Aliases,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, IReadOnlyList<EnrichmentView>>? Enrichments = null)
 {
     /// <summary>
     /// Aplica o formato de <c>fields</c> pedido. Espera os campos por caminho, como o Read Store devolve.

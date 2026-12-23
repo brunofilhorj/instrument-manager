@@ -11,8 +11,8 @@ kind="${1:-}"
 key="${2:-}"
 reason="${3:-}"
 case "$kind" in
-  SourceProfile | FieldPolicySet | CurationSla | RetentionPolicy) ;;
-  *) echo "Uso: <conteúdo JSON> | $0 <SourceProfile|FieldPolicySet|CurationSla|RetentionPolicy> <chave> \"<motivo>\"" >&2; exit 1 ;;
+  SourceProfile | FieldPolicySet | CurationSla | RetentionPolicy | EnrichmentType | EnrichmentPolicy) ;;
+  *) echo "Uso: <conteúdo JSON> | $0 <SourceProfile|FieldPolicySet|CurationSla|RetentionPolicy|EnrichmentType|EnrichmentPolicy> <chave> \"<motivo>\"" >&2; exit 1 ;;
 esac
 [ -n "$key" ] && [ -n "$reason" ] || { echo "Informe a chave e o motivo." >&2; exit 1; }
 

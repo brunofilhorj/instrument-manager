@@ -20,8 +20,7 @@ public sealed class MasterCdbAcceptanceTests(PostgresFixture postgres)
     {
         var observedAt = new DateTimeOffset(2026, 12, 12, 15, 0, 0, TimeSpan.Zero);
         var laterAt = observedAt.AddHours(1);
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Sample("cdb-cdbr260086u.json")));
-        var set = Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.DateTime)));
+        var set = InoaSamples.Map("cdb-cdbr260086u.json", observedAt);
         Assert.Equal(InstrumentKind.CDB, set.Kind);
 
         var instrumentId = await NewCdbAsync();

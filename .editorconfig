@@ -1,0 +1,3 @@
+[*.cs]
+# Corvus.Text.Json ships analyzers that suggest UTF-8 literals for every JSON read, also with System.Text.Json.
+dotnet_diagnostic.CTJ001.severity = none

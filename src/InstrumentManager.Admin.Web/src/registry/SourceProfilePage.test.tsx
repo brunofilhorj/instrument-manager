@@ -9,8 +9,8 @@ const VersionsUrl = '/api/admin/registry/items/SourceProfile/nelogica/versions';
 const emptyReport: ShadowReport = { sourceId: 'nelogica', divergenceCount: 0, coveredPaths: [], divergencesByPath: [] };
 
 /** Registry de uma fonte: a proposta vira rascunho e o envio, pendente. */
-function stubSource(report = emptyReport, submit?: () => Response, others: RegistryVersion[] = []) {
-  let versions: RegistryVersion[] = [version(), ...others];
+function stubSource(report = emptyReport, submit?: () => Response, others: RegistryVersion[] = [], active = version()) {
+  let versions: RegistryVersion[] = [active, ...others];
   return stubApi({
     'GET /api/admin/registry/items': () => [nelogicaItem, { ...nelogicaItem, itemId: 'sla', kind: 'CurationSla', key: 'default' }],
     [`GET ${VersionsUrl}`]: () => versions,
@@ -21,7 +21,7 @@ function stubSource(report = emptyReport, submit?: () => Response, others: Regis
     },
     'POST /api/admin/registry/versions/version-2/submit': () => {
       if (submit) return submit();
-      versions = [version(), proposal()];
+      versions = [active, proposal()];
       return proposal();
     },
     'GET /api/quality/shadow/sources/nelogica': () => report,
@@ -109,6 +109,23 @@ test('a new target needs a class, so that none is not read as all', async () => 
   await screen.findByRole('status');
   expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
     content: { targets: [{ kinds: ['Equity'], pathPrefixes: ['issuer.cnpj', 'name'], mode: 'Active' }] },
+  });
+});
+
+test('a proposal keeps the enrichment types of a target', async () => {
+  const target = { kinds: [], pathPrefixes: [], mode: 'Active', enrichmentTypes: ['analysis'] };
+  const calls = stubSource(emptyReport, undefined, [], version({ content: { ...nelogica, targets: [target] } as never }));
+  renderApp('/sources/nelogica', 'admin');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Propor mudança' }));
+  await userEvent.type(screen.getByLabelText('Motivo'), 'Pausar.');
+  expect(screen.queryByLabelText(/Caminhos/)).not.toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Modo'), 'Off');
+  await userEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }));
+
+  await screen.findByRole('status');
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+    content: { targets: [{ ...target, mode: 'Off' }] },
   });
 });
 

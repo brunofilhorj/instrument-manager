@@ -77,6 +77,6 @@ dotnet run --project src/InstrumentManager.Master -- reproject --source nelogica
 dotnet run --project src/InstrumentManager.Master -- reproject --source inoa --since 2026-12-01
 ```
 
-Reprocessa os lotes imutáveis da fonte pelo perfil vigente no Registry (ou pela cópia local/padrão do código).
+Reprocessa os lotes imutáveis pelo perfil da fonte vigente no Registry (ou pela cópia local/padrão do código).
 `--since` é opcional, inclusivo e usa a data UTC de `recorded_at` do lote. O mapper recebe a data original do lote,
 e claims fora dos alvos Active ou Shadow atuais continuam descartados; o replay não altera o payload do Landing.

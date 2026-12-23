@@ -10,9 +10,14 @@ public static class EventTypes
     public const string InstrumentStatusChanged = "instrument.status-changed";
     public const string InstrumentState = "instrument.state";
     public const string DqConflictDetected = "dq.conflict-detected";
+    public const string DqConflictCleared = "dq.conflict-cleared";
     public const string DqResolved = "dq.resolved";
     public const string DqShadowDivergenceDetected = "dq.shadow-divergence-detected";
     public const string SourceRegistered = "source.registered";
     public const string PolicyChanged = "policy.changed";
     public const string IngestBatchNormalized = "ingest.batch-normalized";
+    public const string EnrichmentSubmitted = "enrichment.submitted";
+    public const string EnrichmentReceived = "enrichment.received";
+    public const string EnrichmentApplied = "enrichment.applied";
+    public const string EnrichmentRejected = "enrichment.rejected";
 }

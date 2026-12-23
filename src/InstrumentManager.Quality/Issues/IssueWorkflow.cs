@@ -32,14 +32,15 @@ public static class IssueWorkflow
         {
             DqCategory.Field => FieldDecision(issue, choice),
             DqCategory.Identity => IdentityDecision(issue, choice),
+            DqCategory.EnrichmentApproval => ApprovalDecision(issue, choice),
             _ => IssueWorkflowResult.Fail(IssueError.InvalidDecision(
                 $"Categoria {issue.Category} não se resolve escolhendo claim ou valor.")),
         };
     }
 
     /// <summary>
-    /// Descartar encerra a issue. Só o conflito de identidade publica <c>dq.resolved</c>:
-    /// o Normalizer precisa saber que a quarentena foi dispensada, sem instrumento alvo.
+    /// Descartar encerra a issue. Só o conflito de identidade e a referência pendente publicam <c>dq.resolved</c>:
+    /// o Normalizer precisa saber que a quarentena foi dispensada, ou que o item não espera mais o instrumento.
     /// </summary>
     public static IssueWorkflowResult Dismiss(Issue issue, string? actor)
     {
@@ -48,6 +49,8 @@ public static class IssueWorkflow
             return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(actor)));
         if (issue.Status is not (IssueStatus.Open or IssueStatus.Assigned))
             return IssueWorkflowResult.Fail(IssueError.InvalidTransition(issue.Status, IssueStatus.Dismissed));
+        if (issue.Category is DqCategory.EnrichmentApproval)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision("Item em aprovação é aprovado ou recusado, não descartado."));
 
         return IssueWorkflowResult.Ok(new CurationOutcome(
             IssueStatus.Dismissed,
@@ -56,7 +59,7 @@ public static class IssueWorkflow
             Value: null,
             ValidTo: null,
             TargetInstrumentId: null,
-            Publish: issue.Category == DqCategory.Identity));
+            Publish: issue.Category is DqCategory.Identity or DqCategory.PendingReference));
     }
 
     private static IssueWorkflowResult FieldDecision(Issue issue, CurationChoice choice)
@@ -111,6 +114,32 @@ public static class IssueWorkflow
             Publish: true));
     }
 
+    private static IssueWorkflowResult ApprovalDecision(Issue issue, CurationChoice choice)
+    {
+        var itemId = BlankToNull(choice.EnrichmentItemId);
+        if (itemId is null)
+            return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.EnrichmentItemId)));
+        if (choice.Decision is not (IssueDecisions.Approve or IssueDecisions.Decline))
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                $"Item em aprovação aceita {IssueDecisions.Approve} ou {IssueDecisions.Decline}."));
+
+        var reason = BlankToNull(choice.Reason);
+        if (choice.Decision == IssueDecisions.Decline && reason is null)
+            return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.Reason)));
+        if (itemId != issue.EnrichmentItemId)
+            return IssueWorkflowResult.Fail(IssueError.ItemReplaced());
+
+        return IssueWorkflowResult.Ok(new CurationOutcome(
+            IssueStatus.Resolved,
+            choice.Decision,
+            WinningClaimId: "",
+            Value: null,
+            ValidTo: null,
+            TargetInstrumentId: null,
+            Publish: true,
+            reason));
+    }
+
     private static bool HasClaim(Issue issue, string claimId) =>
         issue.Claims.Any(claim => claim.ClaimId == claimId);
 
@@ -128,12 +157,17 @@ public static class IssueWorkflow
     }
 }
 
+/// <param name="Decision">Só para item em aprovação; nas outras categorias os demais campos dizem a decisão.</param>
+/// <param name="EnrichmentItemId">O item que o curador viu.</param>
 public sealed record CurationChoice(
     string? Actor,
     string? ClaimId,
     JsonElement? Value,
     DateOnly? ValidTo,
-    string? TargetInstrumentId);
+    string? TargetInstrumentId,
+    string? Decision = null,
+    string? EnrichmentItemId = null,
+    string? Reason = null);
 
 public sealed record CurationOutcome(
     IssueStatus Status,
@@ -142,7 +176,8 @@ public sealed record CurationOutcome(
     JsonElement? Value,
     DateOnly? ValidTo,
     string? TargetInstrumentId,
-    bool Publish);
+    bool Publish,
+    string? Reason = null);
 
 public sealed record IssueWorkflowResult(CurationOutcome? Outcome, IssueError? Error)
 {

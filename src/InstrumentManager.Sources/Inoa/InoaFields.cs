@@ -49,7 +49,7 @@ internal sealed record InoaFields(
         String(item, "consolidatedAssetCode"),
         String(item, "instrumentCategory"),
         Code(item, "symbol"),
-        InoaNormalizer.Isin(String(item, "isin")),
+        PayloadValues.Isin(String(item, "isin")),
         Code(item, "securityID"),
         Code(item, "securityIdIssuerCode"),
         Code(item, "cetipCode") ?? Code(item, "codeInClearing"),
@@ -98,7 +98,7 @@ internal sealed record InoaFields(
     }
 
     private static string? Cnpj(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) ? InoaNormalizer.Cnpj(value) : null;
+        item.TryGetProperty(name, out var value) ? PayloadValues.Cnpj(value) : null;
 
     private static string? Code(JsonElement item, string name) => String(item, name)?.ToUpperInvariant();
 
@@ -109,7 +109,7 @@ internal sealed record InoaFields(
 
         return value.ValueKind switch
         {
-            JsonValueKind.String => InoaNormalizer.Text(value),
+            JsonValueKind.String => PayloadValues.Text(value),
             JsonValueKind.Number when value.TryGetInt64(out var number) && number > 0 =>
                 number.ToString(CultureInfo.InvariantCulture),
             _ => null,

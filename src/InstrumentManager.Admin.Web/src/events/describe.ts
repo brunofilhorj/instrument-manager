@@ -59,12 +59,18 @@ const Describers: Record<string, (payload: Payload, entry: EventLogEntry) => Eve
     ].filter(Boolean),
     attention: true,
   }),
+  'dq.conflict-cleared': (payload) => ({
+    title: `Conflito em ${text(payload.path)} deixou de existir`,
+    details: [text(payload.reason)],
+    attention: false,
+  }),
   'dq.resolved': (payload) => ({
     title: `Decisão em ${text(payload.path)} por ${text(payload.decidedBy)}`,
     details: [
       DecisionLabels[text(payload.decision)] ?? text(payload.decision),
       ...(payload.value !== undefined && payload.value !== null ? [`Valor informado: ${text(payload.value)}`] : []),
       ...(payload.validTo ? [`Vale até ${text(payload.validTo)}`] : []),
+      ...reason(payload),
     ],
     attention: false,
   }),
@@ -94,6 +100,8 @@ const DecisionLabels: Record<string, string> = {
   ChooseClaim: 'Escolheu um claim',
   InformValue: 'Informou outro valor',
   Dismiss: 'Descartou',
+  Approve: 'Aprovou o item',
+  Decline: 'Recusou o item',
 };
 
 // O título já diz o que aconteceu; a situação gravada na aprovação seria "aguardando vigência" mesmo quando a
@@ -109,8 +117,10 @@ function batch(payload: Payload): EventDescription {
     (group): group is { [key: string]: JsonValue } => typeof group === 'object' && group !== null && !Array.isArray(group),
   );
   const skippedCount = skipped.reduce((total, group) => total + number(group.count), 0);
+  const enrichmentItems = number(payload.enrichmentItems);
   const title = [
     `Lote de ${text(payload.sourceId)}: ${plural(number(payload.candidates), 'candidate', 'candidates')}`,
+    ...(enrichmentItems > 0 ? [plural(enrichmentItems, 'item de enriquecimento', 'itens de enriquecimento')] : []),
     ...(skippedCount > 0 ? [plural(skippedCount, 'item não publicado', 'itens não publicados')] : []),
   ].join(', ');
   const details = skipped.map((group) => {

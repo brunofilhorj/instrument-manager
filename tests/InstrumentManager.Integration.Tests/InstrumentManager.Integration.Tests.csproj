@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\InstrumentManager.Enrichment\InstrumentManager.Enrichment.csproj" />
     <ProjectReference Include="..\..\src\InstrumentManager.Landing\InstrumentManager.Landing.csproj" />
     <ProjectReference Include="..\..\src\InstrumentManager.Normalizer\InstrumentManager.Normalizer.csproj" />
     <ProjectReference Include="..\..\src\InstrumentManager.Master\InstrumentManager.Master.csproj" />

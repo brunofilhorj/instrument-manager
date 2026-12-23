@@ -53,6 +53,22 @@ public sealed class DirectoryIntakeTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Empty(host.Services.GetServices<IHostedService>().OfType<DirectoryIntakeWorker>());
     }
 
+    [Theory]
+    [InlineData("/tmp/in", null, "Landing:Sources:nova:Format is required.")]
+    [InlineData(null, InoaFormats.Json, "Landing:Sources:nova:Directory is required.")]
+    [InlineData("/tmp/in", "nova.v1", "'nova.v1' has no mapper")]
+    public void Landing_WithAnInvalidSource_DoesNotStart(string? directory, string? format, string expected)
+    {
+        var settings = LandingSettings(inputDirectory: null);
+        settings["Landing:Sources:nova:Directory"] = directory;
+        settings["Landing:Sources:nova:Format"] = format;
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Build(Host.CreateApplicationBuilder(), settings, AddLanding));
+
+        Assert.Contains(expected, error.Message);
+    }
+
     [Fact]
     public async Task FileDroppedInTheInputDirectory_IsStoredInTheLanding()
     {
@@ -70,18 +86,20 @@ public sealed class DirectoryIntakeTests(PostgresFixture postgres) : IAsyncLifet
     public async Task Source_directories_store_payloads_with_their_own_source_and_format()
     {
         var settings = LandingSettings(inputDirectory: null);
-        settings["Landing:InputDirectories:inoa"] = Path.Combine(_root, "inbox", "inoa");
-        settings["Landing:InputDirectories:nelogica"] = Path.Combine(_root, "inbox", "nelogica");
+        settings["Landing:Sources:inoa:Directory"] = Path.Combine(_root, "inbox", "inoa");
+        settings["Landing:Sources:nelogica:Directory"] = Path.Combine(_root, "inbox", "nelogica");
+        settings["Landing:Sources:inoa:Format"] = InoaFormats.Json;
+        settings["Landing:Sources:nelogica:Format"] = NelogicaFormats.Json;
         await StartAsync(settings, AddLanding);
 
-        Directory.CreateDirectory(settings["Landing:InputDirectories:inoa"]!);
-        Directory.CreateDirectory(settings["Landing:InputDirectories:nelogica"]!);
+        Directory.CreateDirectory(settings["Landing:Sources:inoa:Directory"]!);
+        Directory.CreateDirectory(settings["Landing:Sources:nelogica:Directory"]!);
         File.Copy(
             InoaSamples.PathOf(CdbSample),
-            Path.Combine(settings["Landing:InputDirectories:inoa"]!, CdbSample));
+            Path.Combine(settings["Landing:Sources:inoa:Directory"]!, CdbSample));
         File.Copy(
             FixturePath("enbr3f.json"),
-            Path.Combine(settings["Landing:InputDirectories:nelogica"]!, "enbr3f.json"));
+            Path.Combine(settings["Landing:Sources:nelogica:Directory"]!, "enbr3f.json"));
 
         await WaitUntilAsync(async () => await CountAsync("SELECT count(*) FROM raw_batches") == 2);
         Assert.Equal(1, await CountAsync(
@@ -111,13 +129,21 @@ public sealed class DirectoryIntakeTests(PostgresFixture postgres) : IAsyncLifet
         });
     }
 
-    private Dictionary<string, string?> LandingSettings(string? inputDirectory) =>
-        new()
+    private Dictionary<string, string?> LandingSettings(string? inputDirectory)
+    {
+        var settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Landing"] = _connectionString,
             ["Landing:StoragePath"] = StoragePath,
-            ["Landing:InputDirectory"] = inputDirectory,
         };
+        if (inputDirectory is not null)
+        {
+            settings["Landing:Sources:inoa:Directory"] = inputDirectory;
+            settings["Landing:Sources:inoa:Format"] = InoaFormats.Json;
+        }
+
+        return settings;
+    }
 
     private Dictionary<string, string?> NormalizerSettings() =>
         new()

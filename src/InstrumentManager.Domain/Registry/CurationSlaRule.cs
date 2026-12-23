@@ -27,8 +27,8 @@ public sealed record CurationSlaRule
 
     public bool CoversAllKinds => Kinds.Count == 0;
 
-    public bool Covers(Criticality criticality, InstrumentKind kind) =>
-        Criticality == criticality && (CoversAllKinds || Kinds.Contains(kind));
+    public bool Covers(Criticality criticality, InstrumentKind? kind) =>
+        Criticality == criticality && (CoversAllKinds || (kind is { } known && Kinds.Contains(known)));
 
     private static void EnsureOrdered(IReadOnlyList<EscalationStep> steps)
     {

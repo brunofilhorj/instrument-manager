@@ -10,5 +10,6 @@ public abstract record IdentityDecision
 
     public sealed record Quarantined(Guid QuarantineId, string Reason, IReadOnlyList<Guid> InstrumentIds) : IdentityDecision;
 
-    public sealed record Unresolved(Guid PendingId) : IdentityDecision;
+    /// <summary>No instrument, and the source may not create one.</summary>
+    public sealed record Unresolved : IdentityDecision;
 }

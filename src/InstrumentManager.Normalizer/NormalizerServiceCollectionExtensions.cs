@@ -1,13 +1,12 @@
 using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Messaging;
-using InstrumentManager.Domain.Registry;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Outbox;
+using InstrumentManager.Normalizer.Pending;
 using InstrumentManager.Normalizer.Pipeline;
 using InstrumentManager.Registry.Client;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
+using InstrumentManager.Sources;
 using Npgsql;
 
 namespace InstrumentManager.Normalizer;
@@ -45,18 +44,25 @@ public static class NormalizerServiceCollectionExtensions
             throw new InvalidOperationException("Normalizer:StoragePath ausente.");
 
         services.AddSingleton(TimeProvider.System);
-        AddRegistry(services, configuration, RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
+        AddRegistry(services, configuration, environmentName);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
-        services.AddSingleton(provider => new InoaMapper(provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<NelogicaMapper>();
+        services.AddSingleton(MapperRegistry.Discover());
         services.AddSingleton<IdentityResolver>();
         services.AddSingleton<IdentityDecisionApplier>();
         services.AddSingleton<DqResolvedHandler>();
         services.AddSingleton<CandidateChannel>();
         AddCandidatePublisher(services, configuration);
         services.AddSingleton<NormalizerInbox>();
+        services.AddSingleton(BatchRetryOptions.From(configuration.GetSection(BatchRetryOptions.Section)));
+        services.AddSingleton<BatchAttempts>();
+        services.AddSingleton<BatchBacklogMetrics>();
+        services.AddSingleton<EnrichmentOutbox>();
+        services.AddSingleton<PendingReferenceStore>();
+        services.AddSingleton<PendingReferenceMetrics>();
+        services.AddSingleton<PendingReferencePump>();
+        services.AddSingleton<EnrichmentProcessor>();
         services.AddSingleton<CandidateProcessor>();
         services.AddSingleton<NormalizerPump>();
         AddIdentityOutbox(services, configuration);
@@ -67,30 +73,30 @@ public static class NormalizerServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Perfil do Inoa vindo do Registry (decisão 11 do design da Fase 1), injetado como
-    /// <c>IRegistryConfig&lt;SourceProfile&gt;</c>. Registrado antes dos outros serviços de fundo: a carga da subida
-    /// termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
+    /// Perfis de todas as fontes e tipos de enriquecimento vindos do Registry, injetados como
+    /// <c>IRegistryCollection&lt;T&gt;</c> e buscados pelo <c>SourceId</c> do lote e pelo nome do tipo. Registrado
+    /// antes dos outros serviços de fundo: a carga da subida termina antes do primeiro lote. Com o candidate pelo Kafka, as versões novas chegam pelo <c>im.admin.v1</c>.
     /// </summary>
     private static void AddRegistry(
         IServiceCollection services,
         IConfiguration configuration,
-        SourceProfile nelogicaProfile)
+        string environmentName)
     {
         var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
-        var nelogicaItem = RegistryItems.SourceProfile(nelogicaProfile);
+        var profiles = RegistryItems.SourceProfiles(environmentName);
         if (options is null)
         {
             services
-                .AddRegistryCodeDefault(RegistryItems.InoaProfile)
-                .AddRegistryCodeDefault(nelogicaItem);
+                .AddRegistryCollectionCodeDefault(profiles)
+                .AddRegistryCollectionCodeDefault(RegistryItems.EnrichmentTypes);
             return;
         }
 
         var kafka = TransportOf(configuration) == CandidateTransport.Kafka ? NormalizerKafka(configuration) : null;
         services
             .AddRegistryClient(options, kafka)
-            .AddRegistryConfig(RegistryItems.InoaProfile)
-            .AddRegistryConfig(nelogicaItem);
+            .AddRegistryCollection(profiles)
+            .AddRegistryCollection(RegistryItems.EnrichmentTypes);
     }
 
     private static KafkaOptions NormalizerKafka(IConfiguration configuration) =>

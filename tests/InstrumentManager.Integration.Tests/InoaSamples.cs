@@ -1,4 +1,4 @@
-using System.Text.Json;
+using InstrumentManager.Domain;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
 
@@ -11,15 +11,27 @@ internal static class InoaSamples
 {
     public static InstrumentClaimSet Map(string fileName, DateTimeOffset observedAt)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(PathOf(fileName)));
-        return Assert.Single(InoaMapper.Map(document.RootElement, observedAt, DateOnly.FromDateTime(observedAt.UtcDateTime)));
+        var raw = new RawEnvelope(
+            KnownSources.Inoa,
+            "batch",
+            InoaFormats.Json,
+            File.ReadAllBytes(PathOf(fileName)),
+            observedAt,
+            fileName,
+            new Dictionary<string, string>());
+        return Assert.Single(new InoaMapper().Map(raw, DateOnly.FromDateTime(observedAt.UtcDateTime)).ClaimSets());
     }
 
-    public static string PathOf(string fileName)
+    public static string PathOf(string fileName) => Find("inoa", fileName);
+
+    /// <summary>Fonte e tipo inventados, de <c>samples/synthetic</c>.</summary>
+    public static string SyntheticPathOf(string fileName) => Find("synthetic", fileName);
+
+    private static string Find(string folder, string fileName)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "samples", "inoa", fileName);
+            var candidate = Path.Combine(directory.FullName, "samples", folder, fileName);
             if (File.Exists(candidate))
                 return candidate;
         }

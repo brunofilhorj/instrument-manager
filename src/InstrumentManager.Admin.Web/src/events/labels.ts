@@ -19,6 +19,7 @@ export const TypeLabels: Record<string, string> = {
   'policy.changed': 'Política publicada',
   'ingest.batch-normalized': 'Lote normalizado',
   'dq.conflict-detected': 'Conflito detectado',
+  'dq.conflict-cleared': 'Conflito encerrado sozinho',
   'dq.resolved': 'Conflito decidido',
   'dq.shadow-divergence-detected': 'Divergência Shadow',
   'instrument.created': 'Instrumento criado',
@@ -31,4 +32,6 @@ export const SkipReasonLabels: Record<string, string> = {
   MapperOutOfScope: 'classe que o mapeador não cobre',
   Unmapped: 'falha de mapeamento',
   Quarantined: 'identidade em quarentena',
+  UnregisteredType: 'tipo de enriquecimento não registrado',
+  PendingReference: 'instrumento ainda não cadastrado',
 };

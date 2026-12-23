@@ -21,7 +21,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Base sem fonte fixa
 
-- [ ] T-01 — Lote com erro não trava a fila
+- [x] T-01 — Lote com erro não trava a fila
 
 **Objetivo:** Isolar a falha de um lote no Normalizer.
 
@@ -37,7 +37,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Registro de mapeadores por formato
+- [x] T-02 — Registro de mapeadores por formato
 
 **Objetivo:** Normalizer e `reproject` sem `switch` de formato.
 
@@ -54,7 +54,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-03 — Perfis de fonte dinâmicos
+- [x] T-03 — Perfis de fonte dinâmicos
 
 **Objetivo:** Fonte nova só com perfil no Registry.
 
@@ -70,7 +70,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Entrada por configuração e teste de arquitetura
+- [x] T-04 — Entrada por configuração e teste de arquitetura
 
 **Objetivo:** Nenhum host cita fonte pelo nome.
 
@@ -87,7 +87,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 2 — Contratos e configuração
 
-- [ ] T-05 — Contratos, tópicos e formato canônico
+- [x] T-05 — Contratos, tópicos e formato canônico
 
 **Objetivo:** O contrato único de entrada e os eventos da esteira.
 
@@ -95,7 +95,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 **Passos:**
 1. Records e `.avsc` de `EnrichmentSubmission`, `enrichment.received`, `enrichment.applied` e `enrichment.rejected`; tópicos no init do compose.
-2. Categorias `EnrichmentApproval` e `PendingReference` e campos opcionais nos `dq.*`, em versão nova do schema.
+2. Categorias `EnrichmentApproval` e `PendingReference` e campos opcionais nos `dq.*`, na própria `v1` ("Antes da produção", no `AGENTS.md`).
 3. Mapeador do formato `enrichment.v1+json`.
 4. Escolher a biblioteca de JSON Schema (licença e manutenção) e registrar a escolha no design.
 5. Round-trip.
@@ -104,7 +104,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-06 — Tipos, políticas e decisão no Domain
+- [x] T-06 — Tipos, políticas e decisão no Domain
 
 **Objetivo:** Configuração e regra de decisão puras.
 
@@ -122,7 +122,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Entrada e identidade
 
-- [ ] T-07 — Enriquecimento no Landing e no Normalizer
+- [x] T-07 — Enriquecimento no Landing e no Normalizer
 
 **Objetivo:** Item de enriquecimento chega ao tópico interno sem fingir ser cadastro.
 
@@ -139,7 +139,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-08 — Referência pendente que se resolve
+- [x] T-08 — Referência pendente que se resolve
 
 **Objetivo:** Dado que chega antes do instrumento não se perde.
 
@@ -157,7 +157,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 4 — Esteira e aprovação
 
-- [ ] T-09 — Host Enrichment
+- [x] T-09 — Host Enrichment
 
 **Objetivo:** Validar, decidir e aplicar.
 
@@ -173,7 +173,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-10 — Aprovação pela Quality
+- [x] T-10 — Aprovação pela Quality
 
 **Objetivo:** Item em aprovação tem dono, prazo e decisão aplicada.
 
@@ -189,7 +189,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-11 — Séries em aprovação
+- [x] T-11 — Séries em aprovação
 
 **Objetivo:** Fonte frequente não gera uma issue por observação nem atropela o curador.
 
@@ -204,7 +204,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-12 — Destino Claims
+- [x] T-12 — Destino Claims
 
 **Objetivo:** Campo cadastral de outra fonte passa pela aprovação.
 
@@ -221,7 +221,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 5 — Consulta e Web
 
-- [ ] T-13 — `include=` na Query API
+- [x] T-13 — `include=` na Query API
 
 **Objetivo:** Consultar o instrumento com seus enriquecimentos.
 
@@ -236,7 +236,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-14 — Admin.Web
+- [x] T-14 — Admin.Web
 
 **Objetivo:** Aprovar e configurar sem chamar a API à mão.
 
@@ -254,7 +254,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 6 — Fechamento
 
-- [ ] T-15 — Observabilidade, compose e roteiro
+- [x] T-15 — Observabilidade, compose e roteiro
 
 **Objetivo:** Rodar e observar a esteira localmente.
 
@@ -269,7 +269,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-16 — Critérios de saída e docs/spec
+- [x] T-16 — Critérios de saída e docs/spec
 
 **Objetivo:** Validar o §8 e fechar a documentação.
 

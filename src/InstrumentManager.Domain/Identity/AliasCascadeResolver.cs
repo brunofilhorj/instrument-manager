@@ -36,7 +36,32 @@ public static class AliasCascadeResolver
         InstrumentKind kind,
         IReadOnlyList<NormalizedIdentifier> incoming,
         IReadOnlyList<AliasCandidate> known,
-        string? segment = null)
+        string? segment = null) =>
+        Resolve(Steps(kind), incoming, known, segment);
+
+    /// <summary>
+    /// Resolve uma referência que só traz identificadores, sem a classe, pela cascata padrão. Ticker desconhecido
+    /// não casa só pelo ISIN: o ISIN é do papel, e o dado da linha que falta cairia na linha irmã.
+    /// </summary>
+    public static CascadeResolution ResolveReference(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known)
+    {
+        var resolution = Resolve(Standard, incoming, known, segment: null);
+        if (!resolution.IsMatch || !incoming.Any(identifier => identifier.Type == IdentifierType.TICKER))
+            return resolution;
+
+        var identifiesLine = VendorIds(incoming, known).Count > 0
+            || Current(known, LineTypes, incoming).Count > 0
+            || LineLevel(incoming, known).Count > 0;
+        return identifiesLine ? resolution : CascadeResolution.None();
+    }
+
+    private static CascadeResolution Resolve(
+        IReadOnlyList<CascadeStep> steps,
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known,
+        string? segment)
     {
         ArgumentNullException.ThrowIfNull(incoming);
         ArgumentNullException.ThrowIfNull(known);
@@ -45,7 +70,7 @@ public static class AliasCascadeResolver
         var hasLineIdentifier = incoming.Any(identifier => LineTypes.Contains(identifier.Type));
         Guid? chosen = null;
 
-        foreach (var step in Steps(kind))
+        foreach (var step in steps)
         {
             var vote = Vote(step, incoming, known, marketSegment);
             if (step == CascadeStep.Line && hasLineIdentifier && !vote.Contradiction && vote.InstrumentIds.Count == 0)

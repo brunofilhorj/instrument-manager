@@ -2,7 +2,7 @@
   "type": "record",
   "name": "IngestBatchNormalizedEvent",
   "namespace": "im.ingest",
-  "doc": "Resumo de um lote normalizado: candidates gerados e itens que não viraram candidate.",
+  "doc": "Resumo de um lote normalizado: candidates e itens de enriquecimento gerados, e o que não saiu.",
   "fields": [
     { "name": "eventId", "type": "string" },
     { "name": "type", "type": "string" },
@@ -30,14 +30,15 @@
                 "type": "record",
                 "name": "SkippedItems",
                 "fields": [
-                  { "name": "reason", "type": "string", "doc": "ScopeOff, MapperOutOfScope, Unmapped ou Quarantined." },
+                  { "name": "reason", "type": "string", "doc": "ScopeOff, MapperOutOfScope, Unmapped, Quarantined, UnregisteredType ou PendingReference." },
                   { "name": "kind", "type": ["null", "string"], "default": null },
                   { "name": "count", "type": "int" },
                   { "name": "examples", "type": { "type": "array", "items": "string" } }
                 ]
               }
             }
-          }
+          },
+          { "name": "enrichmentItems", "type": "int", "default": 0 }
         ]
       }
     }

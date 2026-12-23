@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../api/ApiProvider';
-import type { Issue, IssueDecision, IssueDetail } from './types';
+import type { ApprovalChoice, ApprovalResult, ApprovalSelection, Issue, IssueDecision, IssueDetail } from './types';
 
 export interface IssueApiFilter {
   category?: string;
@@ -48,5 +48,16 @@ export function useIssueCommand(issueId: string) {
     },
     // 409: outra pessoa decidiu antes. A tela passa a mostrar o estado atual.
     onError: () => queries.invalidateQueries({ queryKey: [IssuesKey] }),
+  });
+}
+
+/** A mesma decisão para vários itens em aprovação. A resposta traz o resultado de cada um. */
+export function useApprovalBatch() {
+  const { quality } = useApi();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (command: ApprovalChoice & { items: ApprovalSelection[] }) =>
+      quality.post<ApprovalResult[]>('/issues/approvals/decide', command),
+    onSettled: () => queries.invalidateQueries({ queryKey: [IssuesKey] }),
   });
 }

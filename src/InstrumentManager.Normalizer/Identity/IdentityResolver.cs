@@ -1,19 +1,21 @@
+using System.Diagnostics.Metrics;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using Npgsql;
 
 namespace InstrumentManager.Normalizer.Identity;
 
 public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache cache, TimeProvider time)
 {
+    private static readonly Meter Meter = new("InstrumentManager.Normalizer");
+    private static readonly Counter<long> AliasesIgnored = Meter.CreateCounter<long>(
+        "normalizer.aliases.ignored",
+        description: "New identifiers not added to the instrument because the source profile does not allow their type.");
+
     private readonly IdentityStore _store = new(dataSource);
 
-    public Task<IdentityDecision> ResolveAsync(
-        IdentityRequest request,
-        CancellationToken cancellationToken = default) =>
-        ResolveAsync(request, SourceCapabilities.Inoa, cancellationToken);
-
     public Task<Guid> QuarantineAsync(
-        SourceCapabilities source,
+        SourceProfile source,
         string reason,
         CancellationToken cancellationToken = default)
     {
@@ -24,7 +26,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
     public async Task<IdentityDecision> ResolveAsync(
         IdentityRequest request,
-        SourceCapabilities source,
+        SourceProfile source,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -32,11 +34,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(time);
 
-        var identifiers = WithIsin(request, source)
-            .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
-                ? identifier with { SourceSystem = source.SourceSystem }
-                : identifier)
-            .ToList();
+        var identifiers = ScopedTo(source, WithIsin(request, source));
         if (identifiers.Count == 0)
             throw new ArgumentException("A resolução precisa de ao menos um identificador.", nameof(request));
 
@@ -61,13 +59,10 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             }
 
             if (resolution.IsMatch)
-                return await LinkAsync(source, request, identifiers, resolution.InstrumentId!.Value, cancellationToken);
+                return await LinkAsync(source, request.Kind, request.Name, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
-            {
-                var pendingId = await _store.PendAsync(source, request, identifiers, time.GetUtcNow(), cancellationToken);
-                return new IdentityDecision.Unresolved(pendingId);
-            }
+                return new IdentityDecision.Unresolved();
 
             try
             {
@@ -84,20 +79,92 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         }
     }
 
+    /// <summary>
+    /// Finds the instrument a reference cites, without knowing its class. It never creates one. Identifiers that
+    /// disagree, or an ISIN with more than one line, go to quarantine.
+    /// </summary>
+    /// <param name="subject">What cites the instrument, for the curator to find it.</param>
+    public async Task<ReferenceMatch> FindReferenceAsync(
+        IReadOnlyList<NormalizedIdentifier> reference,
+        SourceProfile source,
+        string subject,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(source);
+
+        var identifiers = ScopedTo(source, reference);
+        var resolution = AliasCascadeResolver.ResolveReference(identifiers, await LoadAsync(identifiers, cancellationToken));
+        if (resolution.IsConflict)
+        {
+            await _store.QuarantineAsync(
+                source,
+                $"{resolution.Reason} Enriquecimento {subject}.",
+                resolution.InstrumentIds,
+                time.GetUtcNow(),
+                kind: null,
+                identifiers,
+                cancellationToken);
+            return new ReferenceMatch.Quarantined();
+        }
+
+        return resolution.InstrumentId is { } instrumentId
+            ? new ReferenceMatch.Found(instrumentId, await _store.KindOfAsync(instrumentId, cancellationToken))
+            : new ReferenceMatch.NotFound();
+    }
+
+    /// <summary>Adds to the instrument the identifiers of the reference that the source profile allows.</summary>
+    public async Task<ReferenceMatch> LinkReferenceAsync(
+        IReadOnlyList<NormalizedIdentifier> reference,
+        SourceProfile source,
+        ReferenceMatch.Found found,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(found);
+
+        var identifiers = ScopedTo(source, reference);
+        var known = await LoadAsync(identifiers, cancellationToken);
+        return await LinkAsync(source, found.Kind, name: null, identifiers, known, found.InstrumentId, cancellationToken)
+            is IdentityDecision.Resolved
+            ? found
+            : new ReferenceMatch.Quarantined();
+    }
+
+    /// <summary>Drops what the cache knows about the identifiers, for the next search to read the database.</summary>
+    public Task ForgetAsync(IReadOnlyList<NormalizedIdentifier> identifiers, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identifiers);
+        return InvalidateAsync(identifiers, cancellationToken);
+    }
+
+    /// <summary>A vendor id only means something inside the source that gave it.</summary>
+    private static List<NormalizedIdentifier> ScopedTo(SourceProfile source, IEnumerable<NormalizedIdentifier> identifiers) =>
+        identifiers
+            .Select(identifier => identifier.Type == IdentifierType.VENDOR_ID
+                ? identifier with { SourceSystem = source.SourceId }
+                : identifier)
+            .ToList();
+
     private async Task<IdentityDecision> LinkAsync(
-        SourceCapabilities source,
-        IdentityRequest request,
+        SourceProfile source,
+        InstrumentKind kind,
+        string? name,
         IReadOnlyList<NormalizedIdentifier> identifiers,
+        IReadOnlyList<AliasCandidate> known,
         Guid instrumentId,
         CancellationToken cancellationToken)
     {
-        if (!source.CanAddAliases)
+        var allowed = identifiers.Where(identifier => source.CanAddAlias(identifier.Type)).ToArray();
+        CountIgnored(source, identifiers.Except(allowed), known, instrumentId);
+        if (allowed.Length == 0)
             return new IdentityDecision.Resolved(instrumentId, Created: false);
 
         try
         {
-            await _store.AddAliasesAsync(source, instrumentId, identifiers, cancellationToken);
-            await InvalidateAsync(identifiers, cancellationToken);
+            await _store.AddAliasesAsync(source, instrumentId, allowed, cancellationToken);
+            await InvalidateAsync(allowed, cancellationToken);
             return new IdentityDecision.Resolved(instrumentId, Created: false);
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -109,11 +176,34 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 reason,
                 [instrumentId],
                 time.GetUtcNow(),
-                request.Kind,
+                kind,
                 identifiers,
                 cancellationToken,
-                request.Name);
+                name);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
+        }
+    }
+
+    /// <summary>Only identifiers the instrument does not have yet: the others lost nothing.</summary>
+    private static void CountIgnored(
+        SourceProfile source,
+        IEnumerable<NormalizedIdentifier> refused,
+        IReadOnlyList<AliasCandidate> known,
+        Guid instrumentId)
+    {
+        foreach (var identifier in refused)
+        {
+            var exists = known.Any(alias => alias.InstrumentId == instrumentId
+                && alias.ValidTo is null
+                && alias.Type == identifier.Type
+                && alias.Value == identifier.Value);
+            if (!exists)
+            {
+                AliasesIgnored.Add(
+                    1,
+                    new KeyValuePair<string, object?>("source.id", source.SourceId),
+                    new KeyValuePair<string, object?>("alias.type", identifier.Type.ToString()));
+            }
         }
     }
 
@@ -170,7 +260,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             await cache.InvalidateAsync(identifier.Type, identifier.Value, cancellationToken);
     }
 
-    private static List<NormalizedIdentifier> WithIsin(IdentityRequest request, SourceCapabilities source)
+    private static List<NormalizedIdentifier> WithIsin(IdentityRequest request, SourceProfile source)
     {
         var identifiers = request.Identifiers.ToList();
         if (request.Isin is null)
@@ -184,7 +274,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             identifiers.Add(new NormalizedIdentifier(
                 IdentifierType.ISIN,
                 request.Isin,
-                source.SourceSystem,
+                source.SourceId,
                 null,
                 null,
                 null));

@@ -1,18 +1,14 @@
 using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
+using InstrumentManager.Domain.Registry;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Normalizer.Identity;
-using SourceProfile = InstrumentManager.Normalizer.Identity.SourceCapabilities;
+using InstrumentManager.Registry.Client;
 using InstrumentManager.Sources;
-using InstrumentManager.Sources.Inoa;
-using InstrumentManager.Sources.Nelogica;
 using Npgsql;
-using ScopeDecider = InstrumentManager.Domain.Registry.ScopeDecider;
-using SourceMode = InstrumentManager.Domain.Registry.SourceMode;
-using SourceProfileConfig = InstrumentManager.Domain.Registry.SourceProfile;
 
 namespace InstrumentManager.Master.Pipeline;
 
@@ -23,6 +19,8 @@ public sealed class Reprojector(
     NpgsqlDataSource dataSource,
     IRawStorage storage,
     RawBatchStore batches,
+    MapperRegistry mappers,
+    IRegistryCollection<SourceProfile> profiles,
     IdentityResolver identity,
     CandidateApplier applier,
     TimeProvider time)
@@ -47,22 +45,12 @@ public sealed class Reprojector(
         return new ReprojectResult(applied, instruments.ToArray());
     }
 
-    public Task<ReprojectResult> ReplayBatchAsync(
-        string batchId,
-        Guid? onlyInstrumentId,
-        CancellationToken cancellationToken) =>
-        ReplayBatchAsync(batchId, onlyInstrumentId, null, cancellationToken);
-
     public async Task<ReprojectResult> ReplaySourceAsync(
         string sourceId,
         DateOnly? since,
-        SourceProfileConfig sourceProfile,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
-        ArgumentNullException.ThrowIfNull(sourceProfile);
-        if (!string.Equals(sourceId.Trim(), sourceProfile.SourceId, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("The source profile does not match the requested source.", nameof(sourceProfile));
 
         await EnsureSchemaAsync(cancellationToken);
         var batchesForSource = await batches.FindBySourceAsync(sourceId, since, cancellationToken);
@@ -70,7 +58,7 @@ public sealed class Reprojector(
         var instruments = new HashSet<Guid>();
         foreach (var batch in batchesForSource)
         {
-            var result = await ReplayBatchAsync(batch.BatchId, null, sourceProfile, cancellationToken);
+            var result = await ReplayBatchAsync(batch.BatchId, null, cancellationToken);
             applied += result.Applied;
             foreach (var instrumentId in result.InstrumentIds)
                 instruments.Add(instrumentId);
@@ -79,10 +67,10 @@ public sealed class Reprojector(
         return new ReprojectResult(applied, instruments.ToArray());
     }
 
-    private async Task<ReprojectResult> ReplayBatchAsync(
+    /// <summary>Uses the current profile of the source: claims outside its Active and Shadow targets, or that need approval, are not applied.</summary>
+    public async Task<ReprojectResult> ReplayBatchAsync(
         string batchId,
         Guid? onlyInstrumentId,
-        SourceProfileConfig? sourceProfile,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(batchId))
@@ -93,16 +81,13 @@ public sealed class Reprojector(
             ?? throw new InvalidOperationException($"Lote {batchId} não está no Landing.");
 
         var payload = await storage.GetAsync(stored.ObjectUri, cancellationToken);
-        using var document = JsonDocument.Parse(payload);
-        var today = DateOnly.FromDateTime(stored.RecordedAt.UtcDateTime);
-        var source = sourceProfile is null
-            ? SourceOf(stored.SourceId)
-            : SourceOf(stored.SourceId, sourceProfile);
+        var source = profiles.Find(stored.SourceId)?.Current
+            ?? throw new InvalidOperationException($"No source profile is registered for '{stored.SourceId}'.");
         var applied = new List<Guid>();
 
-        foreach (var set in Map(stored, document.RootElement, today))
+        foreach (var set in Map(stored, payload))
         {
-            var claims = ClaimsFor(set, sourceProfile);
+            var claims = ClaimsFor(set, source);
             if (claims.Count == 0)
                 continue;
 
@@ -118,25 +103,32 @@ public sealed class Reprojector(
         return new ReprojectResult(applied.Count, applied.Distinct().ToArray());
     }
 
-    private static IReadOnlyList<InstrumentClaimSet> Map(RawBatch batch, JsonElement payload, DateOnly today) =>
-        batch.Format switch
-        {
-            InoaFormats.Json => InoaMapper.Map(payload, batch.RecordedAt, today),
-            NelogicaFormats.Json => NelogicaMapper.Map(payload, batch.RecordedAt),
-            _ => throw new InvalidOperationException($"Format {batch.Format} has no mapper."),
-        };
+    /// <summary>The batch date is the mapper's today, so date rules give the same result as in the first run.</summary>
+    private IEnumerable<InstrumentClaimSet> Map(RawBatch batch, ReadOnlyMemory<byte> payload)
+    {
+        var raw = new RawEnvelope(
+            batch.SourceId,
+            batch.BatchId,
+            batch.Format,
+            payload,
+            batch.RecordedAt,
+            null,
+            new Dictionary<string, string>());
+        return mappers.Require(batch.Format)
+            .Map(raw, DateOnly.FromDateTime(batch.RecordedAt.UtcDateTime))
+            .ClaimSets();
+    }
 
     private static IReadOnlyList<CandidateClaim> ClaimsFor(
         InstrumentClaimSet set,
-        SourceProfileConfig? sourceProfile)
+        SourceProfile source)
     {
         var claims = new List<CandidateClaim>(set.Claims.Count);
         foreach (var claim in set.Claims)
         {
-            var mode = sourceProfile is null
-                ? SourceMode.Active
-                : ScopeDecider.Decide(sourceProfile, set.Kind, claim.Path);
-            if (mode is SourceMode.Off)
+            var mode = ScopeDecider.Decide(source, set.Kind, claim.Path);
+            // Active fields of these sources only become claims after approval, in the enrichment pipeline.
+            if (mode is SourceMode.Off || source.ClaimsNeedEnrichment(mode))
                 continue;
 
             claims.Add(new CandidateClaim(
@@ -241,12 +233,12 @@ public sealed class Reprojector(
             null,
             new InstrumentCandidate(
                 instrumentId.ToString(),
-                source.SourceSystem,
+                source.SourceId,
                 set.ObservedAt,
                 1,
                 claims,
                 set.Identifiers
-                    .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceSystem))
+                    .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceId))
                     .ToArray()));
 
     private static IdentityRequest ToRequest(InstrumentClaimSet set)
@@ -265,20 +257,6 @@ public sealed class Reprojector(
             null,
             Text(set, "segment"),
             identifiers);
-    }
-
-    private static SourceProfile SourceOf(string sourceId) =>
-        sourceId.Equals(SourceProfile.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase)
-            ? SourceProfile.Inoa
-            : new SourceProfile(sourceId, CanCreateInstruments: false, CanAddAliases: false);
-
-    private static SourceProfile SourceOf(string sourceId, SourceProfileConfig profile)
-    {
-        if (!sourceId.Equals(profile.SourceId, StringComparison.OrdinalIgnoreCase))
-            return new SourceProfile(sourceId, CanCreateInstruments: false, CanAddAliases: false);
-
-        var canAddAliases = sourceId.Equals(SourceProfile.Inoa.SourceSystem, StringComparison.OrdinalIgnoreCase);
-        return new SourceProfile(profile.SourceId, profile.CanCreateInstruments, canAddAliases);
     }
 
     private static string Required(InstrumentClaimSet set, string path) =>

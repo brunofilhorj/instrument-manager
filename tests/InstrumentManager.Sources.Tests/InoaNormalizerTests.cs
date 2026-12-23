@@ -1,3 +1,4 @@
+using InstrumentManager.Sources;
 using System.Text.Json;
 using InstrumentManager.Sources.Inoa;
 
@@ -46,25 +47,25 @@ public class InoaNormalizerTests
     [Fact]
     public void Cnpj_restores_the_leading_zero_and_checks_the_digits()
     {
-        Assert.Equal("05000005000138", InoaNormalizer.Cnpj("5000005000138"));
-        Assert.Equal("05000005000138", InoaNormalizer.Cnpj("05.000.005/0001-38"));
-        Assert.Equal("05000005000138", InoaNormalizer.Cnpj(Json("5000005000138")));
-        Assert.Null(InoaNormalizer.Cnpj("0"));
-        Assert.Null(InoaNormalizer.Cnpj(Json("0")));
-        Assert.Null(InoaNormalizer.Cnpj("11222333000144"));
-        Assert.Null(InoaNormalizer.Cnpj("Unset"));
-        Assert.Null(InoaNormalizer.Cnpj((string?)null));
+        Assert.Equal("05000005000138", PayloadValues.Cnpj("5000005000138"));
+        Assert.Equal("05000005000138", PayloadValues.Cnpj("05.000.005/0001-38"));
+        Assert.Equal("05000005000138", PayloadValues.Cnpj(Json("5000005000138")));
+        Assert.Null(PayloadValues.Cnpj("0"));
+        Assert.Null(PayloadValues.Cnpj(Json("0")));
+        Assert.Null(PayloadValues.Cnpj("11222333000144"));
+        Assert.Null(PayloadValues.Cnpj("Unset"));
+        Assert.Null(PayloadValues.Cnpj((string?)null));
     }
 
     [Fact]
     public void Text_collapses_padding_and_drops_unset()
     {
-        Assert.Equal("ENERGIAS BR ON NM", InoaNormalizer.Text("ENERGIAS BR ON      NM"));
-        Assert.Equal("ON NM", InoaNormalizer.Text("  ON      NM  "));
-        Assert.Null(InoaNormalizer.Text("Unset"));
-        Assert.Null(InoaNormalizer.Text("0"));
-        Assert.Null(InoaNormalizer.Text("   "));
-        Assert.Null(InoaNormalizer.Text(Json("null")));
+        Assert.Equal("ENERGIAS BR ON NM", PayloadValues.Text("ENERGIAS BR ON      NM"));
+        Assert.Equal("ON NM", PayloadValues.Text("  ON      NM  "));
+        Assert.Null(PayloadValues.Text("Unset"));
+        Assert.Null(PayloadValues.Text("0"));
+        Assert.Null(PayloadValues.Text("   "));
+        Assert.Null(PayloadValues.Text(Json("null")));
     }
 
     [Theory]

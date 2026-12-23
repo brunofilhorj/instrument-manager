@@ -17,11 +17,12 @@
 | --- | --- | --- | --- | --- |
 | `raw.received` | Connectors | im.raw.received.v1; SourceId:BatchId | Landing | Envelope bruto, formato, hash |
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
-| `ingest.batch-normalized` | Normalizer | im.ingest.v1; SourceId:BatchId | Admin.Api (diário de eventos) | Fonte, lote, formato, candidates gerados, versão do perfil e itens não publicados agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`) e classe, com quantidade e até cinco exemplos |
+| `ingest.batch-normalized` | Normalizer | im.ingest.v1; SourceId:BatchId | Admin.Api (diário de eventos) | Fonte, lote, formato, candidates e itens de enriquecimento gerados, versão do perfil e itens não publicados agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`) e classe, com quantidade e até cinco exemplos |
 | `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Master (campo), Normalizer (identidade) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`; ausente = `Field`), `Criticality`, `InstrumentKind`, `InstrumentName` |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade e referência pendente), Enrichment (aprovação) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
-| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId` |
+| `dq.conflict-cleared` | Quem abriu o conflito (Normalizer, Enrichment) | im.dq.v1; InstrumentId | Quality | Caminho, `Category` e motivo. Encerra a issue aberta, com ator `system` |
+| `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade), Enrichment (aprovação) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId`, `EnrichmentItemId`, `Reason` |
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Enrichment, Enrichers, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
@@ -29,7 +30,7 @@
 | `corporate-action.applied` | CorporateActions | im.corporate-actions.v1; InstrumentId | Master, Pricing, Enrichers | Tipo, data ex, razão ou valor |
 | `price.updated` | Enrichment (biblioteca Pricing) | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, moeda, unidade, base, AsOf, fonte e marca de divergente; só quando algo disso muda |
 | `facet.analytics.updated` | Enrichers | im.facet.analytics.v1; InstrumentId | Query, Distribution | Faceta, versão, payload, AsOf |
-| `EnrichmentSubmission` | Qualquer fonte | im.enrichment.inbound.v1 (entrada) ou outro transporte com mapeador; SourceId:Type:ItemKey | Landing | Contrato único de enriquecimento (ver `05-contrato-net.md`) |
+| `enrichment.submitted` | Qualquer fonte | im.enrichment.inbound.v1 (entrada) ou outro transporte com mapeador; SourceId:Type:ItemKey | Landing | `EnrichmentSubmission`, o contrato único de enriquecimento (ver `05-contrato-net.md`) |
 | `enrichment.received` | Normalizer | im.enrichment.received.v1 (interno); SourceId:Type:ItemKey | Enrichment | Item com as referências resolvidas e o modo da fonte |
 | `enrichment.applied`, `enrichment.rejected` | Enrichment | im.enrichment.events.v1; SourceId:Type:ItemKey | Distribution, Admin.Api (diário) | Tipo, instrumentos, versão, motivos e quem decidiu |
 | `related-product.changed`, `product-offering.changed` | Enrichment (biblioteca RelatedProducts) | im.related-products.v1 (compactado); `product:<id>` ou `offering:<id>` | Query, Distribution | Registro completo e version |
@@ -39,7 +40,13 @@
 
 `Category` é obrigatória nos dois (Fase 2.0). `InstrumentName` é opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
 
+`EnrichmentItemId` acompanha `EnrichmentApproval`: no conflito, é o item em aprovação; na decisão, o item que o curador viu.
+
+Item em aprovação: `InstrumentId` é a chave do item (`SourceId:Type:ItemKey`) e `Path` é o tipo. `Claims` traz primeiro o item em aprovação e, se houver, o conteúdo em vigor. O `claimId` é o id do item e o valor é `{ operation, instrumentIds, payload }`, para a curadoria ver também a troca de instrumento e a retirada. `InstrumentKind` só vai quando o item é de uma classe só. A decisão é `Approve` ou `Decline`; `Decline` exige `Reason`, que chega à fonte nos motivos do `enrichment.rejected`. Aprovação que perde o sentido antes da decisão sai por `dq.conflict-cleared`.
+
 O Master grava `Category = Field`, a criticidade da política do caminho e a classe do instrumento. Caminho cuja classe não está na política sai com `Criticality` ausente. O Normalizer grava `Category = Identity`.
+
+Referência pendente: `InstrumentId` é a chave do item (`SourceId:Type:ItemKey`), `Path` é `pendingReference` e `Claims` lista os identificadores que não acharam instrumento. A criticidade é a do tipo de enriquecimento; candidate sai sem ela.
 
 Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims` lista os instrumentos em disputa — `claimId` e o valor JSON são o `instrument_id`, `sourceId` é a fonte. A chave é o primeiro instrumento dessa lista. Quarentena sem instrumento (mapeamento que não chegou a uma linha) usa o id da quarentena como chave. `InstrumentKind` vem do pedido de resolução quando ele existe.
 
@@ -49,7 +56,7 @@ A quarentena grava o evento na `normalizer_outbox`, na mesma transação da linh
 
 ### Resumo do lote (`ingest.batch-normalized`)
 
-Um evento por lote, gravado na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e só no primeiro processamento: lote que volta pela retentativa não repete o resumo. O `Subject` é `SourceId:BatchId`. `Reason` é texto, não enum Avro, para que um motivo novo não quebre quem lê o schema antigo. Os exemplos são o identificador preferencial do item (`TICKER:…`, `CETIP_CODE:…`) quando o mapeamento chegou a ele, ou o motivo do mapeador quando não chegou. `ProfileVersion` é a versão do perfil da fonte em uso e fica ausente quando o host usa o padrão do código. O Admin.Api grava o evento no diário que alimenta a tela Eventos (decisão 25 do design da Fase 1).
+Um evento por lote, gravado na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e só no primeiro processamento: lote que volta pela retentativa não repete o resumo. O `Subject` é `SourceId:BatchId`. `Reason` é texto, não enum Avro, para que um motivo novo não quebre quem lê o schema antigo. Os exemplos são o identificador preferencial do item (`TICKER:…`, `CETIP_CODE:…`) quando o mapeamento chegou a ele, ou o motivo do mapeador quando não chegou. Item recusado por dado inválido entra como `Unmapped`, com o identificador seguido do erro. Lote que falha não gera resumo enquanto não for normalizado: fica em `normalizer_attempt`, repete com espera crescente e, esgotadas as tentativas, vai para quarentena. `ProfileVersion` é a versão do perfil da fonte em uso e fica ausente quando o host usa o padrão do código. O Admin.Api grava o evento no diário que alimenta a tela Eventos (decisão 25 do design da Fase 1).
 
 ## Contratos em C#
 
@@ -71,7 +78,7 @@ public sealed record PriceUpdated(
     PriceBasis Basis, DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, bool Divergent);
 ```
 
-Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` (im.dq.v1) avisa a Quality que as fontes voltaram a concordar.
+Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` também avisa a Quality que as fontes voltaram a concordar.
 
 ## Garantias para o consumidor
 

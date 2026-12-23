@@ -4,6 +4,7 @@
     <Project Path="src/InstrumentManager.Auth/InstrumentManager.Auth.csproj" />
     <Project Path="src/InstrumentManager.Contracts/InstrumentManager.Contracts.csproj" />
     <Project Path="src/InstrumentManager.Domain/InstrumentManager.Domain.csproj" />
+    <Project Path="src/InstrumentManager.Enrichment/InstrumentManager.Enrichment.csproj" />
     <Project Path="src/InstrumentManager.Landing/InstrumentManager.Landing.csproj" />
     <Project Path="src/InstrumentManager.Master/InstrumentManager.Master.csproj" />
     <Project Path="src/InstrumentManager.Messaging/InstrumentManager.Messaging.csproj" />
@@ -12,6 +13,7 @@
     <Project Path="src/InstrumentManager.Quality/InstrumentManager.Quality.csproj" />
     <Project Path="src/InstrumentManager.Query.Api/InstrumentManager.Query.Api.csproj" />
     <Project Path="src/InstrumentManager.Registry.Client/InstrumentManager.Registry.Client.csproj" />
+    <Project Path="src/InstrumentManager.Sdk.Enrichers/InstrumentManager.Sdk.Enrichers.csproj" />
     <Project Path="src/InstrumentManager.Sources/InstrumentManager.Sources.csproj" />
     <Project Path="src/InstrumentManager.Telemetry/InstrumentManager.Telemetry.csproj" />
   </Folder>

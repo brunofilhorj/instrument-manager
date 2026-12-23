@@ -40,6 +40,46 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         await transaction.CommitAsync(cancellationToken);
     }
 
+    /// <summary>Closes the open issue of a conflict that no longer exists. Nothing is published: whoever cleared it knows.</summary>
+    public async Task ClearConflictAsync(
+        EventEnvelope<object> envelope,
+        DqConflictCleared cleared,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        ArgumentNullException.ThrowIfNull(cleared);
+        var eventId = Required(envelope.EventId, nameof(envelope.EventId));
+        var instrumentId = Required(cleared.InstrumentId, nameof(cleared.InstrumentId));
+        var path = Required(cleared.Path, nameof(cleared.Path));
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (await BeginAsync(connection, transaction, eventId, envelope.Type, cancellationToken))
+        {
+            await IssueSql.LockPairAsync(connection, transaction, instrumentId, path, cancellationToken);
+            var open = await IssueSql.LockOpenAsync(connection, transaction, instrumentId, path, cancellationToken);
+            if (open?.Category == cleared.Category)
+            {
+                var now = clock.GetUtcNow();
+                await IssueSql.UpdateDecisionAsync(
+                    connection,
+                    transaction,
+                    open with
+                    {
+                        Status = IssueStatus.Resolved,
+                        UpdatedAt = now,
+                        DecidedBy = IssueActors.System,
+                        Decision = IssueDecisions.Cleared,
+                    },
+                    cancellationToken);
+                await IssueSql.InsertEventAsync(
+                    connection, transaction, open.IssueId, eventId, IssueActions.Resolved, IssueActors.System, now, cancellationToken);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<IssueDetail?> GetAsync(Guid issueId, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -137,6 +177,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             DecisionValue = outcome.Value,
             ValidTo = outcome.ValidTo,
             TargetInstrumentId = outcome.TargetInstrumentId,
+            DecisionReason = outcome.Reason,
         };
         await IssueSql.UpdateDecisionAsync(connection, transaction, closed, cancellationToken);
         if (outcome.Publish)
@@ -172,7 +213,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             ValidTo: null,
             TargetInstrumentId: null,
             SlaStage: null,
-            incoming.InstrumentName);
+            incoming.InstrumentName,
+            incoming.EnrichmentItemId);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -195,6 +237,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             InstrumentName = incoming.InstrumentName ?? open.InstrumentName,
             Reason = incoming.Reason,
             Claims = incoming.Claims,
+            EnrichmentItemId = incoming.EnrichmentItemId,
             UpdatedAt = now,
         };
         await IssueSql.UpdateObservationAsync(connection, transaction, observed, cancellationToken);
@@ -248,14 +291,15 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             reason,
             conflict.Claims ?? [],
             BlankToNull(envelope.CorrelationId),
-            BlankToNull(conflict.InstrumentName));
+            BlankToNull(conflict.InstrumentName),
+            BlankToNull(conflict.EnrichmentItemId));
     }
 
     private static string Required(string? value, string name)
     {
         var trimmed = value?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            throw new InvalidOperationException($"'{name}' é obrigatório no dq.conflict-detected.");
+            throw new InvalidOperationException($"'{name}' é obrigatório no evento de conflito.");
 
         return trimmed;
     }
@@ -273,7 +317,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         string Reason,
         IReadOnlyList<DisputedClaim> Claims,
         string? CorrelationId,
-        string? InstrumentName);
+        string? InstrumentName,
+        string? EnrichmentItemId);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {

@@ -1,4 +1,4 @@
-import { describeKinds, describePaths, describeSla } from './profile';
+import { describeAliasTypes, describeKinds, describePaths, describePendingTtl, describeSla } from './profile';
 import type { SourceProfile } from './types';
 
 export function ProfileView({ profile }: { profile: SourceProfile }) {
@@ -10,8 +10,16 @@ export function ProfileView({ profile }: { profile: SourceProfile }) {
           <dd>{profile.canCreateInstruments ? 'Sim' : 'Não'}</dd>
         </div>
         <div>
+          <dt>Aliases que acrescenta</dt>
+          <dd>{describeAliasTypes(profile)}</dd>
+        </div>
+        <div>
           <dt>SLA de frescor</dt>
           <dd>{describeSla(profile.freshnessSla)}</dd>
+        </div>
+        <div>
+          <dt>Espera pelo instrumento</dt>
+          <dd>{describePendingTtl(profile)}</dd>
         </div>
       </dl>
       {profile.targets.length === 0 ? (
@@ -22,7 +30,7 @@ export function ProfileView({ profile }: { profile: SourceProfile }) {
             <thead>
               <tr>
                 <th>Classes</th>
-                <th>Caminhos</th>
+                <th>Caminhos ou tipos</th>
                 <th>Modo</th>
               </tr>
             </thead>

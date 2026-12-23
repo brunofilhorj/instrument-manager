@@ -10,4 +10,7 @@ public static class Topics
     public const string Dq = "im.dq.v1";
     public const string Admin = "im.admin.v1";
     public const string Ingest = "im.ingest.v1";
+    public const string EnrichmentInbound = "im.enrichment.inbound.v1";
+    public const string EnrichmentReceived = "im.enrichment.received.v1";
+    public const string EnrichmentEvents = "im.enrichment.events.v1";
 }

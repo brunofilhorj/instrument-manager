@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
-using InstrumentManager.Domain.Registry;
 using InstrumentManager.Messaging;
 using InstrumentManager.Quality.Issues;
 using InstrumentManager.Quality.Notifications;
@@ -70,14 +69,13 @@ public static class QualityServiceCollectionExtensions
     /// </summary>
     private static void AddRegistry(IServiceCollection services, IConfiguration configuration, string environmentName)
     {
-        var nelogica = RegistryItems.SourceProfile(RegistryDefaults.NelogicaProfileForEnvironment(environmentName));
+        var profiles = RegistryItems.SourceProfiles(environmentName);
         var options = RegistryClientOptions.From(configuration.GetSection(RegistrySection));
         if (options is null)
         {
             services
                 .AddRegistryCodeDefault(RegistryItems.CurationSla)
-                .AddRegistryCodeDefault(RegistryItems.InoaProfile)
-                .AddRegistryCodeDefault(nelogica);
+                .AddRegistryCollectionCodeDefault(profiles);
             return;
         }
 
@@ -87,8 +85,7 @@ public static class QualityServiceCollectionExtensions
         services
             .AddRegistryClient(options, kafka)
             .AddRegistryConfig(RegistryItems.CurationSla)
-            .AddRegistryConfig(RegistryItems.InoaProfile)
-            .AddRegistryConfig(nelogica);
+            .AddRegistryCollection(profiles);
     }
 
     private static void AddDqConsumer(IServiceCollection services, IConfiguration configuration) =>

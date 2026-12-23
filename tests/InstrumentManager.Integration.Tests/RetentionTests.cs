@@ -106,6 +106,7 @@ public sealed class RetentionTests(PostgresFixture postgres) : IAsyncLifetime, I
             {
                 CodeDefault = new RetentionPolicy(
                     [new SourceRetention("inoa", withChangeDays, withoutChangeDays)],
+                    DefaultRetention.KeepAll,
                     candidateInboxDays: 7,
                     outboxDays),
             });

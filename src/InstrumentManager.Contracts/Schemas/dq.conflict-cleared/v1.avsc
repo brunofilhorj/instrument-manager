@@ -1,0 +1,31 @@
+{
+  "type": "record",
+  "name": "DqConflictClearedEvent",
+  "namespace": "im.dq",
+  "doc": "O conflito deixou de existir sem decisão da curadoria.",
+  "fields": [
+    { "name": "eventId", "type": "string" },
+    { "name": "type", "type": "string" },
+    { "name": "schemaVersion", "type": "int" },
+    { "name": "subject", "type": "string" },
+    {
+      "name": "occurredAt",
+      "type": { "type": "long", "logicalType": "timestamp-micros" }
+    },
+    { "name": "correlationId", "type": ["null", "string"], "default": null },
+    { "name": "causationId", "type": ["null", "string"], "default": null },
+    {
+      "name": "data",
+      "type": {
+        "type": "record",
+        "name": "DqConflictCleared",
+        "fields": [
+          { "name": "instrumentId", "type": "string" },
+          { "name": "path", "type": "string" },
+          { "name": "category", "type": "string", "doc": "A categoria do conflito que deixou de existir." },
+          { "name": "reason", "type": "string" }
+        ]
+      }
+    }
+  ]
+}

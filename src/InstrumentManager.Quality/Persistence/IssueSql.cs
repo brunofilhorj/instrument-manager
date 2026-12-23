@@ -15,7 +15,7 @@ internal static class IssueSql
         issue_id, instrument_id, path, category, status, criticality, instrument_kind,
         reason, claims::text, assignee, opened_at, updated_at, cause_event_id, correlation_id,
         decided_by, decision, winning_claim_id, decision_value::text, valid_to, target_instrument_id,
-        sla_stage, instrument_name
+        sla_stage, instrument_name, enrichment_item_id, decision_reason
         """;
 
     public static async Task<Issue?> LockOpenAsync(
@@ -65,12 +65,12 @@ internal static class IssueSql
                 issue_id, instrument_id, path, category, status, criticality, instrument_kind,
                 reason, claims, assignee, opened_at, updated_at, cause_event_id, correlation_id,
                 decided_by, decision, winning_claim_id, decision_value, valid_to, target_instrument_id,
-                sla_stage, instrument_name)
+                sla_stage, instrument_name, enrichment_item_id, decision_reason)
             VALUES (
                 @issueId, @instrumentId, @path, @category, @status, @criticality, @instrumentKind,
                 @reason, @claims, @assignee, @openedAt, @updatedAt, @causeEventId, @correlationId,
                 @decidedBy, @decision, @winningClaimId, @decisionValue, @validTo, @targetInstrumentId,
-                @slaStage, @instrumentName)
+                @slaStage, @instrumentName, @enrichmentItemId, @decisionReason)
             """,
             connection,
             transaction);
@@ -93,6 +93,7 @@ internal static class IssueSql
                 instrument_name = @instrumentName,
                 reason = @reason,
                 claims = @claims,
+                enrichment_item_id = @enrichmentItemId,
                 updated_at = @updatedAt
             WHERE issue_id = @issueId
             """,
@@ -103,6 +104,7 @@ internal static class IssueSql
         command.Parameters.AddWithValue("criticality", DbValue(issue.Criticality?.ToString()));
         command.Parameters.AddWithValue("instrumentKind", DbValue(issue.InstrumentKind));
         command.Parameters.AddWithValue("instrumentName", DbValue(issue.InstrumentName));
+        command.Parameters.AddWithValue("enrichmentItemId", DbValue(issue.EnrichmentItemId));
         command.Parameters.AddWithValue("reason", issue.Reason);
         command.Parameters.Add(JsonParameter("claims", ClaimsJson(issue.Claims)));
         command.Parameters.AddWithValue("updatedAt", issue.UpdatedAt);
@@ -143,6 +145,7 @@ internal static class IssueSql
             SET status = @status,
                 decided_by = @decidedBy,
                 decision = @decision,
+                decision_reason = @decisionReason,
                 winning_claim_id = @winningClaimId,
                 decision_value = @decisionValue,
                 valid_to = @validTo,
@@ -156,6 +159,7 @@ internal static class IssueSql
         command.Parameters.AddWithValue("status", issue.Status.ToString());
         command.Parameters.AddWithValue("decidedBy", issue.DecidedBy!);
         command.Parameters.AddWithValue("decision", issue.Decision!);
+        command.Parameters.AddWithValue("decisionReason", DbValue(issue.DecisionReason));
         command.Parameters.AddWithValue("winningClaimId", DbValue(issue.WinningClaimId));
         command.Parameters.Add(JsonParameter("decisionValue", issue.DecisionValue?.GetRawText()));
         command.Parameters.AddWithValue("validTo", issue.ValidTo is { } validTo ? validTo : DBNull.Value);
@@ -384,6 +388,8 @@ internal static class IssueSql
         command.Parameters.AddWithValue("targetInstrumentId", DbValue(issue.TargetInstrumentId));
         command.Parameters.AddWithValue("slaStage", DbValue(issue.SlaStage?.ToString()));
         command.Parameters.AddWithValue("instrumentName", DbValue(issue.InstrumentName));
+        command.Parameters.AddWithValue("enrichmentItemId", DbValue(issue.EnrichmentItemId));
+        command.Parameters.AddWithValue("decisionReason", DbValue(issue.DecisionReason));
     }
 
     private static string ClaimsJson(IReadOnlyList<DisputedClaim> claims) =>
@@ -417,7 +423,9 @@ internal static class IssueSql
             reader.IsDBNull(18) ? null : reader.GetFieldValue<DateOnly>(18),
             reader.IsDBNull(19) ? null : reader.GetString(19),
             reader.IsDBNull(20) ? null : Enum.Parse<EscalationStage>(reader.GetString(20)),
-            reader.IsDBNull(21) ? null : reader.GetString(21));
+            reader.IsDBNull(21) ? null : reader.GetString(21),
+            reader.IsDBNull(22) ? null : reader.GetString(22),
+            reader.IsDBNull(23) ? null : reader.GetString(23));
 
     private static IssueEvent ReadEvent(NpgsqlDataReader reader) =>
         new(

@@ -33,7 +33,7 @@ Seguem em aberto:
 - Nelogica com payload real e respostas às perguntas do `06-fonte-nelogica.md`. Até lá, o Shadow roda com fixtures sintéticos, que provam o mecanismo, não a qualidade da fonte.
 - A política de campo não tem edição na Admin.Web: a proposta vai pela Admin.Api e só a aprovação é pela Web.
 - O recálculo por política não fecha a issue que ele mesmo resolveu; o curador descarta.
-- Passar um alvo de Off para Active não recalcula sozinho: o histórico exige `reproject --source`.
+- Passar um alvo de Off para Active não recalcula sozinho: o histórico de uma fonte de cadastro exige `reproject --source`. O das outras entra pela aprovação, a partir dos próximos lotes.
 - `raw.received` e `raw.stored` continuam nas tabelas do PostgreSQL até o Connectors.Host, e a `candidate_inbox` segue como transporte alternativo ao Kafka.
 - Autenticação no MSK e provisionamento na AWS (Cognito, Grafana e Prometheus da empresa).
 - Teste de contrato comum para fontes e adaptadores de entrada (ver `14-checklist.md`).
@@ -54,7 +54,14 @@ Contratos Avro e schema do banco voltam a uma versão só, alterada no lugar at�
 
 Base para plugar qualquer enriquecimento: fonte sem código fixo, contrato único, tipos e políticas no Registry, aprovação configurável, referência pendente que se resolve, campo cadastral de outra fonte e `include=` com autorização.
 
-**Status:** especificada em `.kiro/specs/fase-2.1-esteira-enriquecimento`.
+**Status:** entregue (`.kiro/specs/fase-2.1-esteira-enriquecimento`). Uma fonte e um tipo fictícios passam pela esteira só com configuração no Registry, com aprovação na Admin.Web. O roteiro do README roda do zero no compose, e os critérios de saída têm teste.
+
+Seguem em aberto:
+
+- Nenhuma fonte real usa a esteira ainda. Os fixtures sintéticos provam o mecanismo, não a qualidade de uma fonte.
+- A cascata de identidade não usa `INTERNAL_CODE` nem `BBG_TICKER`: o item que só traz um deles fica pendente. A decidir antes da 2.2.
+- `include=` só mostra a visão atual, sem `asOf`.
+- Audiência de parceiro e entrada por HTTP.
 
 ### Fase 2.2 — pricing
 
