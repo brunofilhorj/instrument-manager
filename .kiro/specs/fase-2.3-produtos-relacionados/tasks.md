@@ -24,10 +24,26 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 **Entradas:** `requirements.md` §1; `design.md` (decisões 2, 3, 12 e Semente)
 
 **Passos:**
-1. Confirmar com o usuário os termos de cada definição da semente antes de fixar os schemas.
+1. Confirmar com o usuário os termos de cada definição da semente antes de fixar os schemas (perguntas abaixo).
 2. Tipo `ProductDefinition` no Domain e no Registry, com validação dos schemas.
 3. Semente das quatro definições.
 4. Testes: definição nova, schema aberto recusado.
+
+**Perguntas para o time de produtos** (os termos propostos estão no `design.md`, Semente das definições):
+
+Para todos os produtos:
+- Quais campos faltam ou sobram nos termos propostos? Quais são obrigatórios?
+- Além de preço ou taxa, quantidades e período, que condições a oferta traz?
+- Há um exemplo real (print, planilha ou arquivo), sem dado de cliente?
+- Como o sistema de origem identifica o ativo: ticker, ISIN ou código próprio?
+
+Por produto:
+- **BTC (`SecuritiesLending`):** a taxa da oferta é do doador, do tomador ou as duas? Reversível ao doador e reversível ao tomador bastam para descrever a operação?
+- **COE (`StructuredNote`):** as modalidades são só nominal protegido e nominal em risco? O próprio COE é cadastrado no Inoa? Quais ativos ou índices de referência aparecem, e quais ficam fora do cadastro?
+- **Opção flexível (`FlexibleOption`):** quais estruturas são oferecidas (ex.: Call Spread, Collar)? Que tipos de barreira existem, e que dados cada um exige?
+- **Termo (`Forward`):** o prazo vem em dias ou como data de vencimento? O preço a termo é informado pronto ou como taxa sobre o preço à vista?
+
+Se só parte estiver respondida, comece pelas definições já claras. As demais entram depois como versão nova no Registry.
 
 **Saída:** Definições carregadas pelo host Enrichment.
 
