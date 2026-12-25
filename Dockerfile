@@ -1,5 +1,5 @@
 # Imagem de um host da Fase 0. O projeto vem do build arg PROJECT (ver docker-compose.yml).
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 # O restore vem antes do ARG para que os quatro hosts reaproveitem a mesma camada.
