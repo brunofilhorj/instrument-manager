@@ -59,13 +59,13 @@ Base para plugar qualquer enriquecimento: fonte sem código fixo, contrato únic
 Seguem em aberto:
 
 - Nenhuma fonte real usa a esteira ainda. Os fixtures sintéticos provam o mecanismo, não a qualidade de uma fonte.
-- A cascata de identidade não usa `INTERNAL_CODE` nem `BBG_TICKER`: o item que só traz um deles fica pendente. A decidir antes da 2.2.
+- A cascata de identidade não usa `INTERNAL_CODE` nem `BBG_TICKER`: o item que só traz um deles fica pendente. Decidido: entram na cascata, restritos à própria fonte, na T-01 da 2.2.
 - `include=` só mostra a visão atual, sem `asOf`.
 - Audiência de parceiro e entrada por HTTP.
 
 ### Fase 2.2 — pricing
 
-Tipo `pricing` com os campos essenciais, pregão, liquidez, ofertas e renda fixa básica; validação, seleção por política, defasagem, alerta de divergência entre fontes e histórico. Fonte real a definir.
+Tipo `pricing` com os campos essenciais, pregão, liquidez, ofertas e renda fixa básica; validação, seleção por política, defasagem, alerta de divergência entre fontes e histórico. Começa por um preparo que vale para qualquer tipo: código da própria fonte na identidade e contexto do instrumento na validação. Fonte real a definir.
 
 **Status:** especificada em `.kiro/specs/fase-2.2-pricing`.
 

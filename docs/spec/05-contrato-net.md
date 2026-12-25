@@ -104,6 +104,11 @@ Decidido na implementação do host (T-09 da Fase 2.1), para conteúdo repetido 
 - **A fonte voltou atrás.** Se ela reenvia o conteúdo aplicado enquanto outro espera aprovação, o que esperava é substituído. Entrega atrasada não conta.
 - **Recusa automática é reavaliada** a cada envio, porque o schema ou a política pode ter mudado. O mesmo resultado não gera outro evento. Só a recusa de um curador vale para os próximos envios.
 
+Extensões opcionais do handler, para qualquer tipo:
+
+- **`ISeriesHandler`** (Fase 2.1): diz quais observações equivalem a uma recusada e por quanto tempo. Na Fase 2.2 o prazo passa a depender do item.
+- **`IStatefulHandler`** (Fase 2.2): carrega, sob trava por instrumento, o que a validação precisa comparar. `Validate` continua pura e recebe o resultado no contexto, junto com a classe e a moeda dos instrumentos.
+
 ## Enriquecedor calculado e registro
 
 O `IFacetEnricher` (Fase 3) calcula uma análise a partir de outros dados e entrega o resultado pela mesma esteira.
