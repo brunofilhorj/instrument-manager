@@ -120,14 +120,14 @@ public static class AliasCascadeResolver
         IReadOnlyList<NormalizedIdentifier> incoming,
         IReadOnlyList<AliasCandidate> known,
         string? segment) => step switch
-    {
-        CascadeStep.VendorId => TierVote.Of(VendorIds(incoming, known)),
-        CascadeStep.Line => TierVote.Of(Current(known, LineTypes, incoming)),
-        CascadeStep.Isin => Isin(incoming, known, segment),
-        CascadeStep.Ticker => TierVote.Of(Tickers(incoming, known)),
-        CascadeStep.SyntheticHash => TierVote.Of(Current(known, [IdentifierType.SYNTHETIC_HASH], incoming)),
-        _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Passo de cascata desconhecido."),
-    };
+        {
+            CascadeStep.VendorId => TierVote.Of(VendorIds(incoming, known)),
+            CascadeStep.Line => TierVote.Of(Current(known, LineTypes, incoming)),
+            CascadeStep.Isin => Isin(incoming, known, segment),
+            CascadeStep.Ticker => TierVote.Of(Tickers(incoming, known)),
+            CascadeStep.SyntheticHash => TierVote.Of(Current(known, [IdentifierType.SYNTHETIC_HASH], incoming)),
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, "Passo de cascata desconhecido."),
+        };
 
     private static IReadOnlyList<Guid> VendorIds(
         IReadOnlyList<NormalizedIdentifier> incoming,
