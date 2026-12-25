@@ -105,7 +105,7 @@ services:
 
   otel-collector:
     # Recebe OTLP dos hosts: métricas para o Prometheus (exportador em :8889), traces para o Jaeger, logs no console.
-    image: otel/opentelemetry-collector-contrib:0.115.1
+    image: otel/opentelemetry-collector-contrib:0.167.0
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./ops/otel/collector.yaml:/etc/otelcol/collector.yaml:ro
@@ -118,7 +118,7 @@ services:
   jaeger:
     # Guarda os traces em memória (some ao reiniciar). UI em http://localhost:16686; o Grafana também lê daqui.
     # Fica na 2.20: da 2.21 em diante o Jaeger não serve a API HTTP /api/* que a fonte Jaeger do Grafana consulta.
-    image: jaegertracing/jaeger:2.20.0
+    image: jaegertracing/jaeger:2.23.0
     ports:
       - "127.0.0.1:16686:16686"
 
@@ -137,7 +137,7 @@ services:
 
   grafana:
     # Fontes de dados, painéis e regras de alerta vêm de ops/grafana, provisionados por arquivo.
-    image: grafana/grafana:13.3.3
+    image: grafana/grafana:13.4.1
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?crie o .env com GRAFANA_ADMIN_PASSWORD (ver README)}
