@@ -34,7 +34,7 @@ JSON tipado e versionado por Kind. Cada campo vira um claim com caminho, por exe
 | Faceta | Campos | Observação |
 | --- | --- | --- |
 | PriceObservation | `InstrumentId`, `PriceType (Last, Close, Open, High, Low, Average, Bid, Ask, Reference)`, `Value`, `Unit (PerUnit, PercentOfPar)`, `Currency`, `AsOf (com fuso)`, `ReceivedAt`, `SourceId`, `Basis (Market, Model, Indicative)`, `RunId` | Uma linha por fonte. Quantidade, volume, negócios e taxa acompanham a foto. |
-| SelectedPrice | `InstrumentId`, `PriceType`, `Unit`, `Value`, `AsOf`, `SourceId`, `Basis` | O preço vigente escolhido pela política. Derivado e recalculável; a defasagem é calculada na leitura. |
+| SelectedPrice | `InstrumentId`, `PriceType`, `Unit`, `Value`, `AsOf`, `SourceId`, `Basis` | O preço vigente escolhido pela política. Um por instrumento, tipo e unidade. Derivado e recalculável; a defasagem é calculada na leitura. |
 | AnalyticsFacet | `InstrumentId`, `Name`, `Version`, `Payload`, `AsOf` | Uma linha por enriquecedor e versão. |
 | EnrichmentItem | `SourceId`, `Type`, `ItemKey`, `References[]`, `Payload`, `ObservedAt`, `State`, `Reasons`, `PolicyVersion`, `DecidedBy` | Um item na esteira, de qualquer tipo, com a decisão que recebeu. |
 | ShelfFacet | `InstrumentId`, `OnShelf (isPublic)`, `Publishable (isPublishable)`, `Approval (adminApprovalStatus)`, `SourceId` | Estado comercial, vindo do Inoa. Consumido com include=shelf. |

@@ -47,7 +47,7 @@ Preço é uma série de observações, e fontes diferentes podem divergir de for
 
 1. **Tipo, base e unidade são separados.** Tipo (`Last`, `Close`, `Open`, `High`, `Low`, `Average`, `Bid`, `Ask`, `Reference`), base (`Market`, `Model`, `Indicative`) e unidade (`PerUnit`, `PercentOfPar`). PU, cota e preço teórico são `Reference`.
 2. **Validação por foto.** Zero, moeda errada, horário no futuro e dado velho são inválidos. Salto contra o último preço bom, faixa incoerente e compra acima da venda são suspeitos e vão para aprovação.
-3. **Seleção por política.** Para cada classe e tipo, uma lista ordenada de fonte e base, com idade máxima. O vigente é o primeiro elegível. Sem elegível, o último fica defasado e depois indisponível. Sem política, nada é selecionado.
+3. **Seleção por política.** Para cada classe e tipo, uma lista ordenada de fonte e base, com idade máxima. O vigente é o primeiro elegível. Quando o vigente envelhece, a próxima fonte elegível assume, mesmo sem observação nova. Sem elegível, o último fica defasado e depois indisponível. Sem política, nada é selecionado. Cada unidade tem o seu vigente.
 4. **Mudança de patamar.** Um salto que a fonte mantém fica numa aprovação só. Aprovado, vira o último preço bom.
 5. **Divergência entre fontes.** Observações comparáveis de fontes ativas acima do limiar marcam o vigente como divergente e abrem issue com aviso ao curador. A prioritária continua vigente até a decisão: confirmar, ou usar a outra fonte até uma data. Mercado contra modelo não se compara.
 6. **Evento.** A mudança do vigente sai em `price.updated` no `im.price.v1`.

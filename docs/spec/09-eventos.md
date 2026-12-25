@@ -26,9 +26,9 @@
 | `instrument.created` | Master | im.instrument.events.v1; InstrumentId | Enrichment, Enrichers, Query | Registro inicial completo |
 | `instrument.updated` | Master | im.instrument.events.v1; InstrumentId | Todos | version, changes[] com caminho, valor antigo, novo e outcome |
 | `instrument.status-changed` | Master | im.instrument.events.v1; InstrumentId | Todos | De, para, vigência |
-| `instrument.state` | Master | im.instrument.state.v1 (compactado); InstrumentId | Distribution, Query | Registro completo e version |
+| `instrument.state` | Master | im.instrument.state.v1 (compactado); InstrumentId | Distribution, Query, Enrichment (classe e moeda, Fase 2.2) | Registro completo e version |
 | `corporate-action.applied` | CorporateActions | im.corporate-actions.v1; InstrumentId | Master, Pricing, Enrichers | Tipo, data ex, razão ou valor |
-| `price.updated` | Enrichment (biblioteca Pricing) | im.price.v1; InstrumentId:PriceType | Query, Distribution | Valor, moeda, unidade, base, AsOf, fonte e marca de divergente; só quando algo disso muda |
+| `price.updated` | Enrichment (biblioteca Pricing) | im.price.v1; InstrumentId:PriceType:PriceUnit | Query, Distribution | Valor, moeda, unidade, base, AsOf, fonte e marca de divergente; só quando algo disso muda |
 | `facet.analytics.updated` | Enrichers | im.facet.analytics.v1; InstrumentId | Query, Distribution | Faceta, versão, payload, AsOf |
 | `enrichment.submitted` | Qualquer fonte | im.enrichment.inbound.v1 (entrada) ou outro transporte com mapeador; SourceId:Type:ItemKey | Landing | `EnrichmentSubmission`, o contrato único de enriquecimento (ver `05-contrato-net.md`) |
 | `enrichment.received` | Normalizer | im.enrichment.received.v1 (interno); SourceId:Type:ItemKey | Enrichment | Item com as referências resolvidas e o modo da fonte |
@@ -78,7 +78,7 @@ public sealed record PriceUpdated(
     PriceBasis Basis, DateTimeOffset AsOf, DateTimeOffset ReceivedAt, string SourceId, bool Divergent);
 ```
 
-Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, e `dq.conflict-cleared` também avisa a Quality que as fontes voltaram a concordar.
+Eventos de enriquecimento, preço e produto entram nas fases 2.1, 2.2 e 2.3. A aprovação usa `dq.conflict-detected` e `dq.resolved` com `Category = EnrichmentApproval`, e a pendência vencida usa `PendingReference`. A divergência de preço usa `PriceDivergence`, com `Path` `pricing.<tipo>.<unidade>`, e `dq.conflict-cleared` também avisa a Quality que as fontes voltaram a concordar.
 
 ## Garantias para o consumidor
 
