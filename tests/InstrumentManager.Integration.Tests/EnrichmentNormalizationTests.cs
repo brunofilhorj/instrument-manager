@@ -152,7 +152,9 @@ public sealed class EnrichmentNormalizationTests(PostgresFixture postgres) : Enr
             Type = "instrumentAttributes",
             Payload = JsonSerializer.SerializeToElement(new Dictionary<string, string>
             {
-                ["issuer.cnpj"] = "05000005000138", ["name"] = "Outro nome", ["currency"] = "USD",
+                ["issuer.cnpj"] = "05000005000138",
+                ["name"] = "Outro nome",
+                ["currency"] = "USD",
             }),
         });
 

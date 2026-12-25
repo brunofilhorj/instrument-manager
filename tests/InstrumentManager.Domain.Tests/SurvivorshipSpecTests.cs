@@ -129,7 +129,8 @@ public class SurvivorshipSpecTests
         var isin = Input(
             Policy("identifiers.ISIN", Criticality.Critical),
             Field("identifiers.ISIN", currentIsin),
-            Claim("identifiers.ISIN", "inoa", brokenIsin, 1)) with { Rejected = true };
+            Claim("identifiers.ISIN", "inoa", brokenIsin, 1)) with
+        { Rejected = true };
         var ticker = Input(
             Policy("identifiers.TICKER", Criticality.Critical),
             Field("identifiers.TICKER", "ENBR3"),

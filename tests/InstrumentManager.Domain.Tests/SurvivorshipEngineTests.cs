@@ -86,7 +86,8 @@ public class SurvivorshipEngineTests
         var isin = Input(
             Policy(Criticality.Critical, "identifiers.ISIN"),
             Current("BRENBRACNOR2"),
-            Claim("inoa", "BRENBRACNOR3", 1, "identifiers.ISIN")) with { Rejected = true };
+            Claim("inoa", "BRENBRACNOR3", 1, "identifiers.ISIN")) with
+        { Rejected = true };
         var ticker = Input(
             Policy(Criticality.Critical, "identifiers.TICKER"),
             Current("ENBR3"),
