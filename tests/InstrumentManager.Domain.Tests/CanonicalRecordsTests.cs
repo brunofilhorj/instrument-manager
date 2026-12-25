@@ -136,6 +136,15 @@ public class CanonicalRecordsTests
     }
 
     [Fact]
+    public void Ntnb_type_is_written_with_its_market_name()
+    {
+        var json = JsonSerializer.Serialize(FixedIncomeType.NTNB);
+
+        Assert.Equal("\"NTN-B\"", json);
+        Assert.Equal(FixedIncomeType.NTNB, JsonSerializer.Deserialize<FixedIncomeType>(json));
+    }
+
+    [Fact]
     public void Extension_rejects_unknown_schema_version()
     {
         var error = Assert.Throws<ArgumentOutOfRangeException>(() =>

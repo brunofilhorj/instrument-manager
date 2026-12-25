@@ -59,7 +59,7 @@ public sealed record Claim(
     string Path, JsonElement Value, DateTimeOffset? ValidFrom, double? Confidence);
 ```
 
-O mapeador do Inoa para ação e CDB usa os arquivos de `samples/inoa/`. Sentinelas (`0`, `Unset`, `2999-12-31`, `9999-12-31`, `1753-01-01`) significam desconhecido. Não mapeie `author` nem `lastEditor`.
+O mapeador do Inoa para ação e renda fixa usa os arquivos de `samples/inoa/`. Sentinelas (`0`, `Unset`, `2999-12-31`, `9999-12-31`, `1753-01-01`) significam desconhecido. Não mapeie `author` nem `lastEditor`.
 
 ```csharp
 var mappers = MapperRegistry.Discover();

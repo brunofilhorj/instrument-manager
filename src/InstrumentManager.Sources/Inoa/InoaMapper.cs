@@ -5,6 +5,7 @@ namespace InstrumentManager.Sources.Inoa;
 
 public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 {
+    private static readonly string[] DerivativeCategories = ["Option", "Future", "Forward"];
     private static readonly string[] BdrSuffixes = ["32", "33", "34", "35", "36", "39"];
 
     public string Format => InoaFormats.Json;
@@ -63,9 +64,10 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         if (IsDerivative(fields))
             return MappingResult.Discarded(MappingDiscard.Unmapped, "Sem mapeamento para derivativos.");
 
-        var resolution = KindResolver.Resolve(fields.CfiCode, fields.AssetCode, fields.Category);
+        var resolution = KindResolver.Resolve(
+            fields.CfiCode, fields.AssetCode, fields.Category, fields.DebtType, fields.DebtCategory);
         if (resolution.Kind is null)
-            return MappingResult.Discarded(MappingDiscard.Unmapped, resolution.Conflict ?? "Kind não resolvido.");
+            return Refused(resolution, fields.Symbol);
 
         var kind = Refine(resolution.Kind.Value, fields.Specification, fields.Symbol);
         var claims = new InoaClaimList();
@@ -82,8 +84,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
                 claims.Text("sector", fields.SectorCode);
                 AddIssuer(claims, fields.Issuer, fund: true);
                 break;
-            case InstrumentKind.CDB:
-                AddFixedIncome(claims, fields, today);
+            case var _ when kind.IsFixedIncome():
+                AddFixedIncome(claims, fields, resolution.FixedIncomeType, today);
                 AddIssuer(claims, fields.Issuer, fund: false);
                 break;
         }
@@ -92,11 +94,19 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         return MappingResult.Mapped(claimSet);
     }
 
+    // The quarantine keeps only the reason, so it has to name the item.
+    private static MappingResult Refused(KindResolution resolution, string? symbol)
+    {
+        var reason = resolution.Reason ?? "Kind não resolvido.";
+        return resolution.Outcome is KindOutcome.Contradiction
+            ? MappingResult.Discarded(MappingDiscard.Quarantined, $"{symbol ?? "Item sem símbolo"}: {reason}")
+            : MappingResult.Discarded(MappingDiscard.Unmapped, reason);
+    }
+
     private static bool IsDerivative(InoaFields fields)
     {
-        if (fields.Category is not null
-            && (fields.Category.Equals("Option", StringComparison.OrdinalIgnoreCase)
-                || fields.Category.Equals("Future", StringComparison.OrdinalIgnoreCase)))
+        // A forward has the CFI of its stock ('E'), so the category has to be read first.
+        if (DerivativeCategories.Contains(fields.Category, StringComparer.OrdinalIgnoreCase))
             return true;
 
         return fields.CfiCode is { Length: > 0 } && char.ToUpperInvariant(fields.CfiCode[0]) is 'O' or 'F';
@@ -151,8 +161,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             identifiers.Add(new IdentifierRef(IdentifierType.B3_SECURITY_ID, fields.SecurityId));
         if (fields.CetipCode is not null)
             identifiers.Add(new IdentifierRef(IdentifierType.CETIP_CODE, fields.CetipCode, fields.Exchange));
-        if (fields.SelicCode is not null)
-            identifiers.Add(new IdentifierRef(IdentifierType.SELIC_CODE, fields.SelicCode));
+        if (SelicCode.Compose(fields.SelicCode, fields.MaturityDate) is { } selicCode)
+            identifiers.Add(new IdentifierRef(IdentifierType.SELIC_CODE, selicCode));
         if (fields.Isin is not null)
             identifiers.Add(new IdentifierRef(IdentifierType.ISIN, fields.Isin));
         if (fields.Symbol is not null)
@@ -184,7 +194,7 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         claims.Text("status", fields.Status);
         claims.Text("segment", fields.Segment);
         claims.Text("marketClassification", fields.MarketClassification);
-        if (kind != InstrumentKind.CDB)
+        if (!kind.IsFixedIncome())
         {
             claims.Date("issueDate", AcceptIssue(fields.IssueDate, today));
             claims.Date("maturityDate", fields.MaturityDate);
@@ -208,11 +218,13 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         claims.Number("equity.pxDivisor", fields.PxDivisor);
     }
 
-    private static void AddFixedIncome(InoaClaimList claims, InoaFields fields, DateOnly today)
+    private static void AddFixedIncome(InoaClaimList claims, InoaFields fields, FixedIncomeType? type, DateOnly today)
     {
-        claims.Text("fixedIncome.type", fields.FixedIncomeType);
-        claims.Text("fixedIncome.indexer", KnownIndexer(fields.Indexer));
-        claims.Number("fixedIncome.indexPercent", fields.IndexPercent);
+        claims.Text("fixedIncome.type", JsonSerializer.SerializeToElement(type).GetString());
+        var indexer = KnownIndexer(fields.Indexer);
+        claims.Text("fixedIncome.indexer", indexer);
+        // A fixed rate has no index to take a percentage of, but the source may still send 100.
+        claims.Number("fixedIncome.indexPercent", indexer == nameof(RateIndexer.PRE) ? null : fields.IndexPercent);
         claims.Number("fixedIncome.fixedRate", fields.FixedRate);
         claims.Object("fixedIncome.accrual", Accrual(fields.AccrualType, fields.AccrualDayCount));
         claims.Date("fixedIncome.issueDate", AcceptIssue(fields.IssueDate, today));
@@ -251,7 +263,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 
         return indexer.ToUpperInvariant() switch
         {
-            "PRE" or "CDI" or "IPCA" or "SELIC" => indexer.ToUpperInvariant(),
+            "PRE" or "PREFIXED" or "PREFIXADO" => nameof(RateIndexer.PRE),
+            "CDI" or "IPCA" or "SELIC" => indexer.ToUpperInvariant(),
             _ => null,
         };
     }
@@ -264,11 +277,13 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             "SIMPLE" => "Simple",
             _ => null,
         };
-        var knownDayCount = dayCount?.ToUpperInvariant() switch
+        // Plain calendar days say nothing about the base, so it stays out.
+        (string? knownDayCount, int? dayCountBase) = dayCount?.ToUpperInvariant() switch
         {
-            "BUSINESSDAYS" => "BusinessDays",
-            "CALENDARDAYS" => "CalendarDays",
-            _ => null,
+            "BUSINESSDAYS" => ("BusinessDays", AccrualConvention.BusinessDayBase),
+            "ACTUAL360" => ("CalendarDays", AccrualConvention.Actual360Base),
+            "CALENDARDAYS" => ("CalendarDays", null),
+            _ => ((string?)null, (int?)null),
         };
         if (knownCompounding is null && knownDayCount is null)
             return null;
@@ -278,8 +293,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             payload["compounding"] = knownCompounding;
         if (knownDayCount is not null)
             payload["dayCount"] = knownDayCount;
-        if (knownDayCount == "BusinessDays")
-            payload["dayCountBase"] = AccrualConvention.BusinessDayBase;
+        if (dayCountBase is not null)
+            payload["dayCountBase"] = dayCountBase;
 
         return JsonSerializer.SerializeToElement(payload);
     }

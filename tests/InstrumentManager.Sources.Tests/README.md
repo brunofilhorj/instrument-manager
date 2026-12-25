@@ -4,7 +4,7 @@ Testes dos mapeadores. A entrada é um arquivo de `samples/`. A saída é o `Ins
 
 ## Quando usar
 
-Para um formato de fornecedor. O Inoa de ação e de CDB usa `samples/inoa/equities.json` e `samples/inoa/cdb-cdbr260086u.json`. E-mails nas amostras estão anonimizados. `author` e `lastEditor` não aparecem no claim.
+Para um formato de fornecedor. O Inoa de ação e de CDB usa `samples/inoa/equities.json` e `samples/inoa/cdb-cdbr260086u.json`; o de balcão e Tesouro, `samples/inoa/2026-12-24/debts.json`. E-mails nas amostras estão anonimizados. `author` e `lastEditor` não aparecem no claim.
 
 ## Quando não usar
 

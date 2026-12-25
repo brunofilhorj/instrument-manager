@@ -20,7 +20,7 @@ O Inoa é bem mais completo que a Nelogica para cadastro, e traz o que faltava n
 3. **Origem comum.** O campo origin mostra o arquivo BVBG.028 da B3. Se a Nelogica também deriva da B3, uma não corrobora a outra. Por isso Source ganhou UpstreamOrigin.
 4. **Derivativos têm produto, não emissor.** Asset guarda WIN, WDO, CPM. Issuer fica só para pessoas jurídicas.
 5. **Underlying é uma referência pendente.** Se o alvo ainda não foi carregado, a referência espera e é resolvida quando ele chegar. Nunca bloqueia o instrumento. O alvo pode ser outro derivativo.
-6. **A categoria da fonte não basta.** instrumentCategory diz Debt para um ETF. O Kind vem de regras que combinam cfiCode, consolidatedAssetCode e a categoria. Se discordarem, vai para a curadoria.
+6. **A categoria da fonte não basta.** instrumentCategory diz Debt para um ETF. O Kind vem de regras que combinam cfiCode, consolidatedAssetCode e a categoria. Se discordarem, o item não vira instrumento (decisão 2).
 7. **Sentinelas em várias formas:** Unset, 0, null, 9999-12-31, 2999-12-31, 1753-01-01. Use as flags hasIssueDate e hasMaturityDate. Data de emissão no futuro é falha de validação.
 8. **Preço no payload cadastral não é confiável.** Não vira observação de preço. O preço vem das fontes do tipo `pricing`.
 9. **Campos que mudam todo dia ficam fora do hash cadastral:** `lastPrice`, `lastAvgPrice`, `lastPriceDateTime`, `lastClosingPrice`, `lastClosingPriceDateTime`, `lastAdjustedPrice`, `previousAdjustedPrice`, `*DaysUntilMaturity`, `daysToSettlement`, `reportDate`, `origin`, `lastUpdateTime`. Os dias até o vencimento nós calculamos.
@@ -86,6 +86,30 @@ issuer.cnpj = 05000005000138
 identifiers.CETIP_CODE = CDBR260086U
 ```
 
+## Renda fixa: classe, identidade e taxa
+
+Fase 2.4, com as amostras de `samples/inoa/2026-12-24/debts.json` (certificação).
+
+Em `Debt`, a classe sai do `type`, e o `ipnCategory` só confere:
+
+| `type` | Kind | `fixedIncome.type` | `ipnCategory` esperado |
+| --- | --- | --- | --- |
+| `CDB` | CDB | CDB | `BankCd` |
+| `LF` | LF | LF | `FinancialBill` |
+| `LCI`, `LCA`, `LCD` | LCI, LCA, LCD | igual ao Kind | — |
+| `CRI` | CRI | CRI | `RealStateReceivableCertificates` (grafia do Inoa) |
+| `CRA` | CRA | CRA | `AgribusinessReceivableCertificates` |
+| `DEB` | Debenture | Debenture | — |
+| `Lft` | GovernmentBond | LFT | `Bonds` |
+| `NtnB` | GovernmentBond | NTN-B | `Bonds` |
+
+1. **Fundo ou ETF que chega como `Debt`** é reconhecido antes, pelo `cfiCode` ou pelo `consolidatedAssetCode`.
+2. **Recusado:** `Debt` sem `type` ou com `type` fora da tabela. É o caso das linhas de renda fixa na B3 (ex.: `AGXY-DCA34L`). O bruto fica no Landing para reprocessar.
+3. **Quarentena:** `ipnCategory` que pertence a outro `type`. Valor fora da tabela (`Undefined`, por exemplo) não contradiz.
+4. **Identidade do Tesouro:** `selicCode` e `maturityDate` formam o alias `SELIC_CODE` (`760199@20261201`). Com `exchange` SELC, `codeInClearing` repete o código SELIC e não vira `CETIP_CODE`.
+5. **Taxa:** índice mais spread usa `indexPercent` e `fixedRate` (CDI + 1,3: 100 e 1,3). Em PRE, o percentual não vira claim, mesmo que a fonte mande 100. NTN-B e LFT vêm sem índice nas amostras, e ele não é deduzido.
+6. **ISIN:** o de título público nas amostras tem dígito verificador inválido e não vira alias, pela regra geral de ISIN.
+
 ## O que muda no desenho
 
 1. **Preço de renda fixa é cálculo de curva, não cotação.** O PU de um CDB a 103,5% do CDI é o valor nominal vezes o fator acumulado do CDI, com o percentual aplicado, desde a emissão. Esse cálculo fica no Pricing externo, que publica o PU por Kafka como preço de modelo. O Instrument Manager não precisa do motor de curva nem das séries dos indexadores. A Nelogica não cobre balcão.
@@ -97,22 +121,22 @@ identifiers.CETIP_CODE = CDBR260086U
 
 O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapper` e o `CandidateProcessor`.
 
-1. **Escopo.** Desde a Fase 1, o perfil versionado da fonte decide por classe e prefixo de caminho o modo Active, Shadow ou Off. O perfil padrão do Inoa mantém Equity, Unit, BDR, FII, ETF e CDB em Active, reproduzindo a Fase 0; classes como Fund ficam Off e são descartadas pelo Normalizer com motivo e métrica. Derivativos (instrumentCategory Option ou Future, ou cfiCode começando com O ou F) continuam sem mapeamento, com motivo, até que a classe seja implementada. O bruto permanece no Landing para reprocessamento quando o perfil ou o mapeamento mudar.
-2. **Kind não resolvido.** Quando o `KindResolver` não chega a um Kind, o item é descartado e o motivo vai para o log como aviso. O conflito de qualidade para a curadoria ainda não é aberto.
+1. **Escopo.** Desde a Fase 1, o perfil versionado da fonte decide por classe e prefixo de caminho o modo Active, Shadow ou Off. O perfil padrão do Inoa mantém Equity, Unit, BDR, FII, ETF e as classes de renda fixa em Active; classes como Fund ficam Off e são descartadas pelo Normalizer com motivo e métrica. Derivativos (instrumentCategory Option, Future ou Forward, ou cfiCode começando com O ou F; o termo de ação traz o cfiCode da ação, então só a categoria o distingue) continuam sem mapeamento, com motivo, até que a classe seja implementada. O bruto permanece no Landing para reprocessamento quando o perfil ou o mapeamento mudar.
+2. **Kind não resolvido.** Quando o `KindResolver` não chega a um Kind, o item é recusado, e o motivo vai para o log e para o resumo do lote. Só a contradição entre `type` e `ipnCategory` em `Debt` abre quarentena (ver "Renda fixa: classe, identidade e taxa"). A discordância entre `cfiCode`, `consolidatedAssetCode` e categoria nas outras classes ainda não abre.
 3. **Unit e BDR.** A classe sai primeiro do `specification` (ON; PN, PNA e PNB; UNIT; BDR). Sem ele, do sufixo do ticker, sem o F do fracionário: 11 é Unit, 32 a 36 e 39 são BDR, 3 é ON e 4 é PN.
 4. **Emissão no futuro.** O claim de data de emissão não é emitido e o campo fica desconhecido. Assim o valor duvidoso não chega ao Master.
-5. **Indexador.** Só PRE, CDI, IPCA e SELIC viram claim. Indexador desconhecido fica sem claim; a quarentena por indexador desconhecido ainda não existe.
-6. **Accrual.** `fixedIncome.accrual` guarda capitalização (Compound ou Simple) e contagem (BusinessDays ou CalendarDays). Dias úteis gravam base 252. Dias corridos ficam sem base até ela vir explícita.
+5. **Indexador.** Só PRE, CDI, IPCA e SELIC viram claim; `Prefixed` e `PREFIXADO` são PRE. Indexador desconhecido fica sem claim; a quarentena por indexador desconhecido ainda não existe.
+6. **Accrual.** `fixedIncome.accrual` guarda capitalização (Compound ou Simple) e contagem (BusinessDays ou CalendarDays). Dias úteis gravam base 252 e `Actual360`, dias corridos com base 360. `CalendarDays` fica sem base até ela vir explícita.
 7. **Isenções.** `fixedIncome.taxExemptions` guarda quatro flags (`pfIncome`, `pjIncome`, `pfIof`, `pjIof`). Se o payload traz ao menos uma, as ausentes valem falso. Se não traz nenhuma, não há claim.
-8. **Emissor de fundo listado.** No ETF e no FII o CNPJ e o nome vão para `fund.cnpj` e `fund.name`, porque o emissor é o próprio fundo. Em ações e CDB vão para `issuer.cnpj` e `issuer.name`.
+8. **Emissor de fundo listado.** No ETF e no FII o CNPJ e o nome vão para `fund.cnpj` e `fund.name`, porque o emissor é o próprio fundo. Em ações e renda fixa vão para `issuer.cnpj` e `issuer.name`.
 9. **Ticker de balcão.** O IDKAETF11 chega com exchange CETP e vira TICKER com venue CETP.
 10. **Reprocessamento.** O comando `reproject` relê o lote do Landing e usa a data do lote como o "hoje" do mapeador. A regra de emissão no futuro dá o mesmo resultado no replay, e rodar de novo não cria campo consolidado nem evento.
 11. **Formato de entrada.** O mapeador recebe um instrumento (objeto) ou uma lista de instrumentos, seja qual for o transporte. O envelope de consulta da API do Inoa (`request`, `response`, `summary`) não faz parte do contrato: se a integração for por API, o adaptador entrega só os itens de `response`.
 
 ## Para confirmar
 
-1. Payloads reais de debênture e de título público (Tesouro), que têm cupom, amortização e outras convenções. O CDB já está coberto.
-2. A unidade de interestRate (percentual ao ano?). A base padrão é 252 dias úteis, configurável por tipo e por instrumento. Quando accrualDayCount for dias corridos, a base (360 ou 365) precisa vir explícita.
+1. Fluxo de juros e amortização de debênture, CRI, CRA e Tesouro, e o `type` dos títulos sem amostra (LTN, NTN-F, NTN-C). As amostras de balcão e de LFT e NTN-B já estão cobertas.
+2. A unidade de interestRate (percentual ao ano?). A base padrão é 252 dias úteis, configurável por tipo e por instrumento. `Actual360` traz a base; `CalendarDays`, não.
 3. O formato dos eventos que o Pricing externo publica no Kafka (identificador do instrumento, tipo de preço e execução de origem).
 4. O que significam isPublishable e adminApprovalStatus (isPublic é a visibilidade na prateleira), e quais valores existem.
 5. Valores possíveis de activationStatus e instrumentCategory, e o significado de isRemoved.

@@ -322,6 +322,49 @@ curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-
 
 O painel Enriquecimento do Grafana mostra os itens por resultado, a idade da fila de aprovação e a das referências pendentes. Os alertas disparam com 1 dia de fila e 3 dias de pendência. No Jaeger, o trace do item vai do `landing store` à publicação no `im.enrichment.events.v1`; a aprovação e a resolução da pendência continuam o mesmo trace.
 
+### Roteiro da Fase 2.4: renda fixa de balcão e Tesouro
+
+Usa as amostras de certificação do Inoa ([`samples/inoa/2026-12-24/`](samples/inoa/2026-12-24)). Quem tem um ambiente anterior a esta fase precisa rodar do zero, com os comandos do início do roteiro da Fase 1 (`down -v`, `up` e as funções de token): as classes novas mudam a tabela de instrumentos e a configuração inicial do Registry.
+
+#### 1. Carga
+
+```bash
+mkdir -p data/inbox/inoa && cp samples/inoa/2026-12-24/debts.json data/inbox/inoa/
+```
+
+O arquivo tem 18 linhas. Em poucos segundos, 11 viram títulos de renda fixa, cada um na sua classe. As 2 linhas do IDKAETF11 viram um ETF só, porque têm o mesmo código CETIP. As 5 linhas `AGXY-*`, da B3, são recusadas:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments?limit=100" | jq -r '.items[] | [.kind, .indexer // "-", .maturityDate // "-", (.aliases[] | select(.idType == "TICKER") | .idValue)] | @tsv' | sort
+```
+
+O resumo do lote mostra a contagem e o motivo das recusas (13 candidates e 5 `Unmapped`):
+
+```bash
+docker compose exec -T postgres psql -U postgres -d instrument_manager -Atc "SELECT payload FROM normalizer_outbox WHERE type = 'ingest.batch-normalized' AND correlation_id LIKE '%debts.json'" | jq '{Candidates, Skipped}'
+```
+
+#### 2. Mesmo código SELIC, vencimentos diferentes
+
+As duas NTN-B têm o código 760199 e são dois instrumentos. O código leva o vencimento:
+
+```bash
+for maturity in 20261201 20261203; do
+  curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=SELIC_CODE&idValue=760199@$maturity" \
+    | jq -c '.instruments[0] | {instrumentId, kind, type: .fields.fixedIncome.type, maturityDate: .fields.fixedIncome.maturityDate}'
+done
+```
+
+#### 3. Filtro por classe e taxa
+
+A ADAG12 e a BNWT81 são prefixadas: `indexer` PRE, sem percentual do índice.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments?kind=Debenture" | jq -r '.items[].href' | while read -r href; do
+  curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181$href" | jq -c '.fields.fixedIncome | {indexer, indexPercent, fixedRate, accrual}'
+done
+```
+
 ### Mudar o modo de uma fonte pela Admin.Web
 
 1. Entre como `admin`, abra Fontes, escolha a fonte e clique em Propor mudança. Ajuste os alvos e o modo, informe o motivo e envie para aprovação.

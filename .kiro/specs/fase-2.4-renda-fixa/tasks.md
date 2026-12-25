@@ -16,7 +16,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Classe
 
-- [ ] T-01 — Classes novas no Domain, na política e na Web
+- [x] T-01 — Classes novas no Domain, na política e na Web
 
 **Objetivo:** O sistema aceita as classes, ainda sem fonte que as produza.
 
@@ -31,7 +31,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Classe pelo `type`
+- [x] T-02 — Classe pelo `type`
 
 **Objetivo:** `Debt` deixa de virar CDB por padrão.
 
@@ -48,7 +48,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 2 — Identidade e taxa
 
-- [ ] T-03 — Identidade do Tesouro
+- [x] T-03 — Identidade do Tesouro
 
 **Objetivo:** Um instrumento por vencimento.
 
@@ -63,7 +63,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Taxa e contagem de dias
+- [x] T-04 — Taxa e contagem de dias
 
 **Objetivo:** Prefixado e base 360 corretos.
 
@@ -80,7 +80,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Fechamento
 
-- [ ] T-05 — Roteiro, documentação e critérios de saída
+- [x] T-05 — Roteiro, documentação e critérios de saída
 
 **Objetivo:** Provar de ponta a ponta.
 

@@ -11,5 +11,13 @@ public enum InstrumentKind
     FII,
     ETF,
     CDB,
+    LF,
+    LCI,
+    LCA,
+    LCD,
+    CRI,
+    CRA,
+    Debenture,
+    GovernmentBond,
     Fund,
 }

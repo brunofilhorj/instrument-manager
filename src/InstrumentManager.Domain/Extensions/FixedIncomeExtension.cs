@@ -12,8 +12,12 @@ public enum FixedIncomeType
     Debenture,
     CRI,
     CRA,
-    Tesouro,
+    LCD,
     LF,
+    LFT,
+
+    [JsonStringEnumMemberName("NTN-B")]
+    NTNB,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RateIndexer>))]
@@ -42,6 +46,7 @@ public enum DayCount
 public sealed record AccrualConvention(Compounding Compounding, DayCount DayCount, int DayCountBase)
 {
     public const int BusinessDayBase = 252;
+    public const int Actual360Base = 360;
 
     public int DayCountBase
     {
@@ -109,5 +114,5 @@ public sealed record FixedIncomeExtension(
         init => field = Guard.NonNegativeOrNull(value, nameof(LiquidityDays));
     } = Guard.NonNegativeOrNull(LiquidityDays, nameof(LiquidityDays));
 
-    public override bool BelongsTo(InstrumentKind kind) => kind is InstrumentKind.CDB;
+    public override bool BelongsTo(InstrumentKind kind) => kind.IsFixedIncome();
 }

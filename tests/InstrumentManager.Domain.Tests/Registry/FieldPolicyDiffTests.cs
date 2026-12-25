@@ -48,10 +48,11 @@ public class FieldPolicyDiffTests
             "FixedIncome",
             new FieldPolicyOverride("fixedIncome.indexPercent", Criticality.Normal, null, null, null, null, null, null));
 
-        var target = Assert.Single(FieldPolicyDiff.Between(Seed, changed));
+        var targets = FieldPolicyDiff.Between(Seed, changed);
 
-        Assert.Equal(InstrumentKind.CDB, target.Kind);
-        Assert.Equal(["fixedIncome.fixedRate", "fixedIncome.indexPercent", "fixedIncome.indexer"], target.Paths);
+        Assert.Equal(InstrumentKinds.FixedIncome, targets.Select(target => target.Kind));
+        Assert.All(targets, target => Assert.Equal(
+            ["fixedIncome.fixedRate", "fixedIncome.indexPercent", "fixedIncome.indexer"], target.Paths));
     }
 
     [Fact]

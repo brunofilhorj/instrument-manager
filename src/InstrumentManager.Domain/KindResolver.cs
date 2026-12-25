@@ -2,6 +2,23 @@ namespace InstrumentManager.Domain;
 
 public static class KindResolver
 {
+    private const string DebtCategory = "Debt";
+
+    private static readonly Dictionary<string, DebtProduct> DebtProducts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CDB"] = new(InstrumentKind.CDB, FixedIncomeType.CDB, "BankCd"),
+        ["LF"] = new(InstrumentKind.LF, FixedIncomeType.LF, "FinancialBill"),
+        ["LCI"] = new(InstrumentKind.LCI, FixedIncomeType.LCI, null),
+        ["LCA"] = new(InstrumentKind.LCA, FixedIncomeType.LCA, null),
+        ["LCD"] = new(InstrumentKind.LCD, FixedIncomeType.LCD, null),
+        // "RealState" is how the source spells it.
+        ["CRI"] = new(InstrumentKind.CRI, FixedIncomeType.CRI, "RealStateReceivableCertificates"),
+        ["CRA"] = new(InstrumentKind.CRA, FixedIncomeType.CRA, "AgribusinessReceivableCertificates"),
+        ["DEB"] = new(InstrumentKind.Debenture, FixedIncomeType.Debenture, null),
+        ["Lft"] = new(InstrumentKind.GovernmentBond, FixedIncomeType.LFT, "Bonds"),
+        ["NtnB"] = new(InstrumentKind.GovernmentBond, FixedIncomeType.NTNB, "Bonds"),
+    };
+
     private static readonly Dictionary<string, InstrumentKind> AssetCodes = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Stocks"] = InstrumentKind.Equity,
@@ -11,11 +28,19 @@ public static class KindResolver
     private static readonly Dictionary<string, InstrumentKind> Categories = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Equity"] = InstrumentKind.Equity,
-        ["Debt"] = InstrumentKind.CDB,
         ["Fund"] = InstrumentKind.Fund,
     };
 
-    public static KindResolution Resolve(string? cfiCode, string? consolidatedAssetCode, string? instrumentCategory)
+    /// <summary>
+    /// Combines the signals into one class. In <c>Debt</c> the class comes from <paramref name="debtType"/>, and
+    /// <paramref name="debtCategory"/> only checks it: the category alone would turn any bond into a CDB.
+    /// </summary>
+    public static KindResolution Resolve(
+        string? cfiCode,
+        string? consolidatedAssetCode,
+        string? instrumentCategory,
+        string? debtType = null,
+        string? debtCategory = null)
     {
         var asset = Lookup(AssetCodes, consolidatedAssetCode);
         var cfi = FromCfi(cfiCode);
@@ -26,22 +51,51 @@ public static class KindResolver
             votes.Add(asset.Value);
         if (cfi is not null)
             votes.Add(cfi.Value);
-        if (category is not null && !DebtCategoryLoses(category.Value, asset, cfi))
+        if (category is not null)
             votes.Add(category.Value);
+
+        // A fund or ETF can arrive as Debt; its own signals win.
+        DebtProduct? product = null;
+        if (IsDebt(instrumentCategory) && !IsFundFamily(asset) && !IsFundFamily(cfi))
+        {
+            product = ProductOf(debtType);
+            if (product is null)
+                return KindResolution.Unsupported(UnsupportedReason(debtType));
+            if (Contradicts(product, debtCategory))
+                return KindResolution.Quarantine($"type {Normalize(debtType)} contradiz ipnCategory {Normalize(debtCategory)}.");
+            votes.Add(product.Kind);
+        }
 
         var distinct = votes.Distinct().ToArray();
         var kind = Narrow(distinct);
         if (kind is not null)
-            return KindResolution.Of(kind.Value);
+            return KindResolution.Of(kind.Value, product?.Type);
 
         var reason = distinct.Length == 0
             ? "Nenhum sinal suficiente para o kind."
             : "cfiCode, consolidatedAssetCode e instrumentCategory discordam.";
-        return KindResolution.Quarantine(reason);
+        return KindResolution.Unsupported(reason);
     }
 
-    private static bool DebtCategoryLoses(InstrumentKind category, InstrumentKind? asset, InstrumentKind? cfi) =>
-        category == InstrumentKind.CDB && (IsFundFamily(asset) || IsFundFamily(cfi));
+    private static bool IsDebt(string? category) =>
+        string.Equals(Normalize(category), DebtCategory, StringComparison.OrdinalIgnoreCase);
+
+    private static DebtProduct? ProductOf(string? debtType) =>
+        Normalize(debtType) is { } type ? DebtProducts.GetValueOrDefault(type) : null;
+
+    // Only a category that belongs to another product contradicts; an unknown one says nothing.
+    private static bool Contradicts(DebtProduct product, string? debtCategory)
+    {
+        var received = Normalize(debtCategory);
+        return received is not null
+            && !received.Equals(product.ExpectedCategory, StringComparison.OrdinalIgnoreCase)
+            && DebtProducts.Values.Any(other => received.Equals(other.ExpectedCategory, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string UnsupportedReason(string? debtType) =>
+        Normalize(debtType) is { } type
+            ? $"Debt com type sem suporte: {type}."
+            : "Debt sem type (ausente ou Unset).";
 
     private static bool IsFundFamily(InstrumentKind? kind) =>
         kind is InstrumentKind.Fund or InstrumentKind.FII or InstrumentKind.ETF;
@@ -96,13 +150,44 @@ public static class KindResolver
         var trimmed = value.Trim();
         return trimmed.Equals("Unset", StringComparison.OrdinalIgnoreCase) ? null : trimmed;
     }
+
+    private sealed record DebtProduct(InstrumentKind Kind, FixedIncomeType Type, string? ExpectedCategory);
 }
 
-public sealed record KindResolution(InstrumentKind? Kind, string? Conflict)
+public enum KindOutcome
 {
-    public bool IsQuarantine => Conflict is not null;
+    Resolved,
 
-    public static KindResolution Of(InstrumentKind kind) => new(kind, null);
+    /// <summary>No class the system knows, or signals too weak to choose one: the item is refused.</summary>
+    Unsupported,
 
-    public static KindResolution Quarantine(string reason) => new(null, reason);
+    /// <summary>The source contradicts itself about the product: a person has to look at it.</summary>
+    Contradiction,
+}
+
+public sealed record KindResolution
+{
+    private KindResolution(KindOutcome outcome, InstrumentKind? kind, FixedIncomeType? fixedIncomeType, string? reason)
+    {
+        Outcome = outcome;
+        Kind = kind;
+        FixedIncomeType = fixedIncomeType;
+        Reason = reason;
+    }
+
+    public KindOutcome Outcome { get; }
+
+    public InstrumentKind? Kind { get; }
+
+    /// <summary>The product inside the class, when the source's type chose the class.</summary>
+    public FixedIncomeType? FixedIncomeType { get; }
+
+    public string? Reason { get; }
+
+    public static KindResolution Of(InstrumentKind kind, FixedIncomeType? fixedIncomeType = null) =>
+        new(KindOutcome.Resolved, kind, fixedIncomeType, null);
+
+    public static KindResolution Unsupported(string reason) => new(KindOutcome.Unsupported, null, null, reason);
+
+    public static KindResolution Quarantine(string reason) => new(KindOutcome.Contradiction, null, null, reason);
 }

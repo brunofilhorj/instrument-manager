@@ -28,7 +28,8 @@ internal sealed record InoaFields(
     DateOnly? IssueDate,
     DateOnly? MaturityDate,
     NormalizedIssuer? Issuer,
-    string? FixedIncomeType,
+    string? DebtType,
+    string? DebtCategory,
     string? Indexer,
     decimal? IndexPercent,
     decimal? FixedRate,
@@ -44,6 +45,8 @@ internal sealed record InoaFields(
     bool? NaturalPersonIofExempt,
     bool? LegalEntityIofExempt)
 {
+    private const string SelicExchange = "SELC";
+
     public static InoaFields Read(JsonElement item) => new(
         String(item, "cfiCode"),
         String(item, "consolidatedAssetCode"),
@@ -52,7 +55,7 @@ internal sealed record InoaFields(
         PayloadValues.Isin(String(item, "isin")),
         Code(item, "securityID"),
         Code(item, "securityIdIssuerCode"),
-        Code(item, "cetipCode") ?? Code(item, "codeInClearing"),
+        Code(item, "cetipCode") ?? CetipCodeInClearing(item),
         Code(item, "selicCode"),
         String(item, "id"),
         String(item, "description"),
@@ -69,7 +72,8 @@ internal sealed record InoaFields(
         Date(item, "issueDate", "hasIssueDate"),
         Date(item, "maturityDate", "hasMaturityDate"),
         ReadIssuer(item),
-        String(item, "type") ?? String(item, "bondTypeName"),
+        String(item, "type"),
+        String(item, "ipnCategory"),
         String(item, "indexName"),
         Positive(Decimal(item, "interestRateAsIndexPercentage")),
         Positive(Decimal(item, "interestRate")),
@@ -84,6 +88,10 @@ internal sealed record InoaFields(
         Bool(item, "isLegalEntityIncomeTaxExempt"),
         Bool(item, "isNaturalPersonIofExempt"),
         Bool(item, "isLegalEntityIofExempt"));
+
+    // The clearing code of a bond held at SELIC is its SELIC code, which other maturities share.
+    private static string? CetipCodeInClearing(JsonElement item) =>
+        Code(item, "exchange") == SelicExchange ? null : Code(item, "codeInClearing");
 
     private static NormalizedIssuer? ReadIssuer(JsonElement item)
     {
