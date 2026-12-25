@@ -97,6 +97,43 @@ public class InoaDebtTests
         Assert.Equal("LCI", TypeOf(set));
     }
 
+    [Fact]
+    public void Government_bond_is_identified_by_selic_code_and_maturity_and_has_no_cetip_code()
+    {
+        var set = Assert.Single(Map(Item("NTN-B_760199@20261201"))).ClaimSet!;
+
+        Assert.Equal(["760199@20261201"], ValuesOf(set, IdentifierType.SELIC_CODE));
+        Assert.Empty(ValuesOf(set, IdentifierType.CETIP_CODE));
+        Assert.Contains(set.Claims, claim =>
+            claim.Path == "identifiers.SELIC_CODE" && claim.Value.GetString() == "760199@20261201");
+    }
+
+    [Fact]
+    public void Government_bond_without_maturity_has_no_selic_alias()
+    {
+        var item = Item("NTN-B_760199@20261201");
+        item["hasMaturityDate"] = false;
+
+        var set = Assert.Single(Map(item)).ClaimSet!;
+
+        Assert.Empty(ValuesOf(set, IdentifierType.SELIC_CODE));
+        Assert.Empty(ValuesOf(set, IdentifierType.CETIP_CODE));
+    }
+
+    [Fact]
+    public void Clearing_code_outside_selic_still_stands_in_for_the_cetip_code()
+    {
+        var item = Item("CDBX26019B8");
+        item["cetipCode"] = null;
+
+        var set = Assert.Single(Map(item)).ClaimSet!;
+
+        Assert.Equal(["CDBX26019B8"], ValuesOf(set, IdentifierType.CETIP_CODE));
+    }
+
+    private static IEnumerable<string> ValuesOf(InstrumentClaimSet set, IdentifierType type) =>
+        set.Identifiers.Where(identifier => identifier.Type == type).Select(identifier => identifier.Value);
+
     private static string? TypeOf(InstrumentClaimSet set) =>
         Assert.Single(set.Claims, claim => claim.Path == "fixedIncome.type").Value.GetString();
 

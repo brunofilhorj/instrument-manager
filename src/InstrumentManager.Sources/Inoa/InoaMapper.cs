@@ -161,8 +161,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             identifiers.Add(new IdentifierRef(IdentifierType.B3_SECURITY_ID, fields.SecurityId));
         if (fields.CetipCode is not null)
             identifiers.Add(new IdentifierRef(IdentifierType.CETIP_CODE, fields.CetipCode, fields.Exchange));
-        if (fields.SelicCode is not null)
-            identifiers.Add(new IdentifierRef(IdentifierType.SELIC_CODE, fields.SelicCode));
+        if (SelicCode.Compose(fields.SelicCode, fields.MaturityDate) is { } selicCode)
+            identifiers.Add(new IdentifierRef(IdentifierType.SELIC_CODE, selicCode));
         if (fields.Isin is not null)
             identifiers.Add(new IdentifierRef(IdentifierType.ISIN, fields.Isin));
         if (fields.Symbol is not null)

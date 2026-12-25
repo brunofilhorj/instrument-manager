@@ -48,7 +48,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 2 — Identidade e taxa
 
-- [ ] T-03 — Identidade do Tesouro
+- [x] T-03 — Identidade do Tesouro
 
 **Objetivo:** Um instrumento por vencimento.
 
