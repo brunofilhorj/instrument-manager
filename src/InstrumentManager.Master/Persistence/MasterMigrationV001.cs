@@ -116,8 +116,23 @@ public static class MasterMigrationV001
             version bigint NOT NULL,
             held_paths text[] NOT NULL,
             projected_at timestamptz NOT NULL,
+            -- Resumo vigente para listar e filtrar sem ler instrument_read_field.
+            issuer_cnpj text NULL,
+            issuer_name text NULL,
+            indexer text NULL,
+            maturity_date date NULL,
             CONSTRAINT ck_instrument_read_version CHECK (version >= 0)
         );
+
+        -- instrument_id no fim: a listagem pagina por ele.
+        CREATE INDEX ix_instrument_read_kind
+            ON instrument_read (kind, instrument_id);
+
+        CREATE INDEX ix_instrument_read_issuer
+            ON instrument_read (issuer_cnpj, instrument_id);
+
+        CREATE INDEX ix_instrument_read_maturity
+            ON instrument_read (maturity_date);
 
         -- Cópia do histórico bitemporal de resolved_field, para consultas com asOf.
         CREATE TABLE instrument_read_field (

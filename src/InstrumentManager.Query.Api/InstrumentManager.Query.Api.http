@@ -58,3 +58,10 @@ Authorization: Bearer {{login.response.body.access_token}}
 GET {{InstrumentManager.Query.Api_HostAddress}}/instruments/by-alias?idType=TICKER&idValue=ENBR3F&include=analystNote
 Accept: application/json
 Authorization: Bearer {{login.response.body.access_token}}
+
+###
+
+# Listagem resumida: 10 por página, sem Pending. O registro completo está no href de cada item.
+GET {{InstrumentManager.Query.Api_HostAddress}}/instruments?kind=CDB&indexer=CDI
+Accept: application/json
+Authorization: Bearer {{login.response.body.access_token}}

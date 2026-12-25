@@ -275,3 +275,11 @@ Até o fim da Fase 3, contratos Avro e schema do banco têm só a primeira vers�
 *Descartado:* Versionar desde já, que acumula versões sem ninguém para usá-las. Limpar o banco automaticamente quando diverge, que apagaria dado sem perguntar.
 
 *Trade-off:* Menos arquivos e código sem tratamento de formato antigo. Em troca, a curadoria e a configuração locais se perdem a cada limpeza, e o congelamento precisa acontecer antes do primeiro dado real.
+
+## Listagem resumida no PostgreSQL
+
+A listagem de instrumentos devolve um resumo com link para o registro completo e usa filtros exatos no PostgreSQL. Os campos do resumo são colunas de `instrument_read`, gravadas pelo Master junto com o resto da projeção. O OpenSearch continua como opção para busca por texto com relevância, tolerância a erro de digitação ou contagem por filtro em grande volume.
+
+*Descartado:* OpenSearch desde já, que traz cluster, indexador e consistência eventual sem caso de uso que peça relevância. Listar o registro completo, que lê todos os campos de cada item. Um hash por item, porque `version` já indica mudança publicada.
+
+*Trade-off:* Nenhuma infraestrutura nova e resumo consistente com o registro. Em troca, campo novo no resumo ou no filtro exige coluna e projeção, e não há busca por texto.

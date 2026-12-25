@@ -24,10 +24,70 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 **Entradas:** `requirements.md` §1; `design.md` (decisões 2, 3, 12 e Semente)
 
 **Passos:**
-1. Confirmar com o usuário os termos de cada definição da semente antes de fixar os schemas.
+1. Confirmar com o usuário os termos de cada definição da semente antes de fixar os schemas (perguntas abaixo).
 2. Tipo `ProductDefinition` no Domain e no Registry, com validação dos schemas.
 3. Semente das quatro definições.
 4. Testes: definição nova, schema aberto recusado.
+
+**Perguntas para o time de produtos** (os termos propostos estão no `design.md`, Semente das definições). Nenhuma resposta ou exemplo deve trazer dado de cliente.
+
+*Todos os produtos*
+1. Que sistema é dono do dado? Cada operação e cada oferta têm um código estável nele?
+2. Como ele identifica o ativo: ticker, ISIN, CETIP, CNPJ ou código próprio?
+3. Quais campos descrevem a operação? Quais são obrigatórios, e quais podem mudar depois de criada?
+4. O que a oferta traz: preço ou taxa, mínimo, múltiplo, quantidade disponível, período, liquidação? Há outra condição?
+5. Com que frequência a oferta muda? Alguma mudança pode valer sem aprovação?
+6. Quando some da consulta: no vencimento, no fim do período, ao esgotar?
+7. Quem pode ver cada produto e cada oferta?
+8. Há um exemplo real (print, planilha ou arquivo)?
+
+*BTC (`SecuritiesLending`)*
+1. O que se mostra é a oferta da corretora para doar, para tomar ou as duas?
+2. A taxa é a do doador, a do tomador ou as duas? É anual?
+3. Além de reversível ao doador e ao tomador, o que define a operação: prazo, carência, renovação?
+4. Existe um registro por oferta, ou só a taxa do dia por ativo? No segundo caso, é um dado do ativo, não um produto.
+
+*COE (`StructuredNote`)*
+1. As modalidades são só nominal protegido e nominal em risco? O percentual protegido é sempre informado?
+2. Como a origem descreve o resultado: por parâmetros (cupom, participação, barreira, teto, datas de observação) ou só por texto e documento?
+3. Quais ativos ou índices aparecem como referência, e quais ficam fora do cadastro? Pode ser uma cesta com pesos?
+4. O próprio COE é cadastrado no Inoa? Tem código antes do fim da distribuição?
+5. Pode encerrar antes do vencimento (autocall)? A origem avisa?
+
+*Opção flexível (`FlexibleOption`)*
+1. Quais estruturas são oferecidas (ex.: Call Spread, Collar)? O nome delas é padronizado?
+2. Uma estrutura pode incluir uma perna que não é opção, como a própria ação?
+3. O que cada perna traz: tipo, estilo, strike, quantidade, prêmio? O strike é em reais ou em percentual do preço à vista?
+4. Que tipos de barreira existem, e que dados cada um exige (nível, sentido, período de observação, rebate)?
+5. A liquidação é física ou financeira? Proventos ajustam o strike?
+
+*Termo (`Forward`)*
+1. O prazo vem em dias ou como data de vencimento?
+2. O preço a termo vem pronto ou como taxa sobre o preço à vista?
+3. A corretora publica uma taxa por ativo e prazo, ou cada operação? No primeiro caso, é uma oferta com vários prazos.
+4. A liquidação antecipada é permitida, e isso aparece na oferta?
+
+*Renda fixa* (o que se vende é o próprio ativo)
+1. A corretora quer mostrar estas ofertas por aqui? De quais classes (CDB, LCI, LCA, debênture, CRI, CRA, Tesouro)?
+2. A oferta se refere a um título já emitido, com código, ou a uma condição que vira título na aplicação (ex.: "CDB Banco Alfa, 2 anos, 110% do CDI")? No segundo caso, cada aplicação gera um código novo?
+3. É emissão primária, mercado secundário ou os dois? No secundário, a oferta traz taxa, PU ou ambos?
+4. O mesmo título pode ter ofertas simultâneas, por exemplo com taxa por faixa de valor ou por canal?
+
+*Fundos* (o que se vende é o próprio ativo)
+1. A corretora quer mostrar os fundos por aqui? Quais: só os não listados, ou também FII e ETF em oferta pública?
+2. Como a origem identifica o fundo: CNPJ do fundo, da classe ou código da subclasse (CVM 175)?
+3. O que é da distribuição da corretora, e não do cadastro do fundo: aplicação mínima, movimentação mínima, horário limite, taxa própria?
+4. Como se informa que está aberto, fechado para captação ou só para quem já é cotista? O fechamento tem data?
+5. Público-alvo (geral, qualificado, profissional) e risco vêm da origem? São só para exibir? A regra de adequação ao cliente fica no sistema de venda.
+6. Há fundo com período de captação e chamada de capital (FIP, FIDC)?
+7. De onde vem o cadastro de fundos? O exemplo do Inoa (`samples/inoa/funds.json`) é quase vazio; precisamos de um payload completo.
+
+**O que as respostas decidem antes da T-02:**
+- *Título já emitido ou fundo:* a oferta pode apontar direto para o instrumento, o que o modelo atual não permite (toda oferta passa por um produto).
+- *Condição que vira título:* o produto seria a origem de vários instrumentos, relação que também não existe hoje.
+- *Ativo fora do cadastro:* a oferta fica pendente. Do Inoa entram hoje ações, units, BDRs, FIIs, ETFs e CDB; as demais classes precisariam ser antecipadas.
+
+Se só parte estiver respondida, comece pelas definições já claras. As demais entram depois como versão nova no Registry.
 
 **Saída:** Definições carregadas pelo host Enrichment.
 

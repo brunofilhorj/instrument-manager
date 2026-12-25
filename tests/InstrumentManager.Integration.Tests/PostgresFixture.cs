@@ -25,7 +25,14 @@ public sealed class PostgresFixture : IAsyncLifetime
             await command.ExecuteNonQueryAsync();
         }
 
-        return new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        // Cada banco tem o próprio pool. Com o padrão de 300 s, as conexões ociosas dos testes já encerrados
+        // se acumulam até o limite do servidor (53300).
+        return new NpgsqlConnectionStringBuilder(ConnectionString)
+        {
+            Database = name,
+            ConnectionIdleLifetime = 2,
+            ConnectionPruningInterval = 1,
+        }.ConnectionString;
     }
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();

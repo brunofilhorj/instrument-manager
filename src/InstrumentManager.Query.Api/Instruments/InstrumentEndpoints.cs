@@ -7,16 +7,24 @@ using Microsoft.Net.Http.Headers;
 namespace InstrumentManager.Query.Api.Instruments;
 
 /// <summary>
-/// Consulta pública da Fase 0: por <c>instrument_id</c> e por alias, com <c>asOf</c> opcional.
+/// Listagem resumida com filtros, e consulta completa por <c>instrument_id</c> e por alias, com <c>asOf</c> opcional.
 /// <c>include</c> acrescenta os tipos de enriquecimento pedidos, na visão atual.
 /// O header <c>Accept</c> escolhe o formato de <c>fields</c>: JSON aninhado (padrão) ou por caminho
 /// (<see cref="FieldLayouts.FlatMediaType"/>).
 /// </summary>
 public static class InstrumentEndpoints
 {
+    private const string GetByIdRoute = "GetInstrumentById";
+
     public static IEndpointRouteBuilder MapInstrumentEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var instruments = endpoints.MapGroup("/instruments").RequireAuthorization(AuthPolicies.Read);
+        instruments.MapGet("/", ListAsync)
+            .WithName("ListInstruments")
+            .Produces<InstrumentListView>()
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
         instruments.MapGet("/by-alias", GetByAliasAsync)
             .WithName("GetInstrumentsByAlias")
             .Produces<AliasLookupView>(StatusCodes.Status200OK, FieldLayouts.NestedMediaType, FieldLayouts.FlatMediaType)
@@ -26,7 +34,7 @@ public static class InstrumentEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status406NotAcceptable);
         instruments.MapGet("/{instrumentId:guid}", GetByIdAsync)
-            .WithName("GetInstrumentById")
+            .WithName(GetByIdRoute)
             .ProducesValidationProblem()
             .Produces<InstrumentView>(StatusCodes.Status200OK, FieldLayouts.NestedMediaType, FieldLayouts.FlatMediaType)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -34,6 +42,34 @@ public static class InstrumentEndpoints
             .Produces(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status406NotAcceptable);
         return endpoints;
+    }
+
+    // O resumo não tem "fields", então não há formato a negociar: a resposta é sempre application/json.
+    private static async Task<IResult> ListAsync(
+        [AsParameters] InstrumentListRequest request,
+        HttpContext context,
+        InstrumentSummaryStore store,
+        LinkGenerator links,
+        CancellationToken cancellationToken)
+    {
+        var unknown = InstrumentListRequest.UnknownParameterErrors(context.Request.Query.Keys);
+        if (unknown.Count > 0)
+            return Results.ValidationProblem(unknown);
+
+        var (filter, errors) = InstrumentListFilter.Parse(request);
+        if (filter is null)
+            return Results.ValidationProblem(errors);
+
+        var page = await store.ListAsync(filter, cancellationToken);
+        return Results.Ok(page with
+        {
+            Items = page.Items
+                .Select(item => item with
+                {
+                    Href = links.GetPathByName(context, GetByIdRoute, new { instrumentId = item.InstrumentId }),
+                })
+                .ToList(),
+        });
     }
 
     private static async Task<IResult> GetByIdAsync(
@@ -78,7 +114,7 @@ public static class InstrumentEndpoints
         if (layout is null)
             return Results.StatusCode(StatusCodes.Status406NotAcceptable);
 
-        var type = ParseIdType(idType);
+        var type = EnumNames.Parse<IdentifierType>(idType);
         var value = string.IsNullOrWhiteSpace(idValue) ? null : AliasValue.Normalize(idValue);
         var requested = EnrichmentInclude.Parse(include, asOf, AudienceOf(context), types);
         if (type is null || value is null || requested.Error is not null)
@@ -104,17 +140,11 @@ public static class InstrumentEndpoints
         return FieldLayouts.Negotiate(context.Request.GetTypedHeaders().Accept);
     }
 
-    // Só aceita o nome do tipo. Enum.TryParse aceitaria "5" e o trataria como ISIN.
-    private static IdentifierType? ParseIdType(string? idType) =>
-        Enum.GetValues<IdentifierType>()
-            .Select(type => (IdentifierType?)type)
-            .FirstOrDefault(type => string.Equals(type.ToString(), idType?.Trim(), StringComparison.OrdinalIgnoreCase));
-
     private static Dictionary<string, string[]> ValidationErrors(IdentifierType? type, string? value, string? includeError)
     {
         var errors = new Dictionary<string, string[]>();
         if (type is null)
-            errors["idType"] = [$"Use um destes tipos: {string.Join(", ", Enum.GetNames<IdentifierType>())}."];
+            errors["idType"] = [EnumNames.Hint<IdentifierType>()];
         if (value is null)
             errors["idValue"] = ["Informe o valor do identificador."];
         if (includeError is not null)

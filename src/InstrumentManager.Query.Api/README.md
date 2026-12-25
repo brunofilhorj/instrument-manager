@@ -14,10 +14,11 @@ Não grave claim, não rode survivorship e não exponha tópico interno. Parceir
 
 ## Componentes
 
-Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrument_read_field` e `instrument_read_alias`, e sobre `EnrichmentReadStore`, que lê a `enrichment_read` do Enrichment. O Master grava as três primeiras na mesma transação do outbox. A connection string é `ConnectionStrings:Query`.
+Minimal API sobre `InstrumentSummaryStore` (listagem) e `InstrumentReadStore` (registro completo), que leem só `instrument_read`, `instrument_read_field` e `instrument_read_alias`, e sobre `EnrichmentReadStore`, que lê a `enrichment_read` do Enrichment. O Master grava as três primeiras na mesma transação do outbox. A connection string é `ConnectionStrings:Query`.
 
 | Rota | Parâmetros | Resposta |
 | --- | --- | --- |
+| `GET /instruments` | filtros, `limit` e `cursor`, todos opcionais | `200` com `items` (resumo) e `nextCursor`, `400` para parâmetro inválido |
 | `GET /instruments/{instrumentId}` | `asOf` opcional (`yyyy-MM-dd`), `include` opcional | `200` com o instrumento, `400` para `include` inválido, `404` se não existe ou não existia em `asOf`, `406` para `Accept` não servido |
 | `GET /instruments/by-alias` | `idType` (nome de `IdentifierType`), `idValue`, `asOf` e `include` opcionais | `200` com `instruments` e `isAmbiguous`, `400` (ProblemDetails) para parâmetro inválido, `404` sem resultado, `406` para `Accept` não servido |
 
@@ -41,6 +42,36 @@ Minimal API sobre `InstrumentReadStore`, que lê só `instrument_read`, `instrum
 - `isPending` marca instrumento novo com conflito crítico, ainda não publicado (`version` 0).
 - `heldFields` lista os caminhos cujo valor está segurado por divergência.
 - Com `asOf`, `fields` e `aliases` trazem o que valia no mercado naquela data (`ValidFrom/To`). Sem `asOf`, a visão vigente.
+
+### Listagem resumida
+
+`GET /instruments?kind=CDB&indexer=CDI&maturityTo=2027-12-31` devolve só o necessário para reconhecer cada instrumento. O registro completo está em `href`.
+
+```json
+{
+  "items": [
+    {
+      "instrumentId": "0190f0c0-7c3a-7c2a-8a11-6a2f0e5b9d10",
+      "kind": "CDB",
+      "status": "Active",
+      "version": 1,
+      "aliases": [{ "idType": "CETIP_CODE", "idValue": "CDBR260086U", "sourceSystem": "inoa" }],
+      "issuerCnpj": "05000005000138",
+      "issuerName": "RIOBM",
+      "indexer": "CDI",
+      "maturityDate": "2027-01-29",
+      "href": "/instruments/0190f0c0-7c3a-7c2a-8a11-6a2f0e5b9d10"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- Filtros, combinados com E: `kind`, `status`, `issuerCnpj` (com ou sem pontuação), `indexer`, `maturityFrom` e `maturityTo` (inclusivos). Sem `status`, Pending fica fora.
+- `limit` vai de 1 a 100; o padrão é 10. Para a próxima página, repita os filtros e envie o `nextCursor` recebido no parâmetro `cursor` (`&cursor=<nextCursor>`).
+- Parâmetro desconhecido devolve `400` com o nome dele. Só há a visão vigente, então `asOf` e `include` também são recusados aqui.
+- `version` igual não garante registro idêntico: `heldFields` e enriquecimentos mudam sem alterá-la.
+- Para carga completa, leia o tópico `im.instrument.state.v1`.
 
 ### Enriquecimento com `include`
 
