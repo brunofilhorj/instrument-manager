@@ -37,6 +37,33 @@ public class InoaScopeTests
         Assert.Equal("Sem mapeamento para derivativos.", result.Reason);
     }
 
+    /// <summary>
+    /// A forward carries the CFI of the stock it settles in. The market of an ETF or a bond can also read "TERMO", so
+    /// only the category tells a forward.
+    /// </summary>
+    [Fact]
+    public void Forward_is_refused_instead_of_becoming_the_stock()
+    {
+        var results = _mapper.Map(Envelope("2026-12-24/forwards.json"), Today).ToArray();
+
+        Assert.Equal(4, results.Length);
+        Assert.All(results, result =>
+        {
+            Assert.Null(result.ClaimSet);
+            Assert.Equal(MappingDiscard.Unmapped, result.Discard);
+            Assert.Equal("Sem mapeamento para derivativos.", result.Reason);
+        });
+    }
+
+    [Fact]
+    public void Stock_lines_of_the_same_sample_are_still_mapped()
+    {
+        var results = _mapper.Map(Envelope("2026-12-24/equities-petr4.json"), Today).ToArray();
+
+        Assert.Equal(6, results.Length);
+        Assert.All(results, result => Assert.Equal(InstrumentKind.Equity, result.ClaimSet?.Kind));
+    }
+
     private static RawEnvelope Envelope(string fileName) => new(
         KnownSources.Inoa,
         "batch",

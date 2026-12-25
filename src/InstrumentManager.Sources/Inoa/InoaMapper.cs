@@ -5,6 +5,7 @@ namespace InstrumentManager.Sources.Inoa;
 
 public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 {
+    private static readonly string[] DerivativeCategories = ["Option", "Future", "Forward"];
     private static readonly string[] BdrSuffixes = ["32", "33", "34", "35", "36", "39"];
 
     public string Format => InoaFormats.Json;
@@ -104,9 +105,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 
     private static bool IsDerivative(InoaFields fields)
     {
-        if (fields.Category is not null
-            && (fields.Category.Equals("Option", StringComparison.OrdinalIgnoreCase)
-                || fields.Category.Equals("Future", StringComparison.OrdinalIgnoreCase)))
+        // A forward has the CFI of its stock ('E'), so the category has to be read first.
+        if (DerivativeCategories.Contains(fields.Category, StringComparer.OrdinalIgnoreCase))
             return true;
 
         return fields.CfiCode is { Length: > 0 } && char.ToUpperInvariant(fields.CfiCode[0]) is 'O' or 'F';
