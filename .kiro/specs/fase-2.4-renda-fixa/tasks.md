@@ -63,7 +63,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-04 — Taxa e contagem de dias
+- [x] T-04 — Taxa e contagem de dias
 
 **Objetivo:** Prefixado e base 360 corretos.
 

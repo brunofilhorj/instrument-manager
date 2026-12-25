@@ -221,8 +221,10 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
     private static void AddFixedIncome(InoaClaimList claims, InoaFields fields, FixedIncomeType? type, DateOnly today)
     {
         claims.Text("fixedIncome.type", JsonSerializer.SerializeToElement(type).GetString());
-        claims.Text("fixedIncome.indexer", KnownIndexer(fields.Indexer));
-        claims.Number("fixedIncome.indexPercent", fields.IndexPercent);
+        var indexer = KnownIndexer(fields.Indexer);
+        claims.Text("fixedIncome.indexer", indexer);
+        // A fixed rate has no index to take a percentage of, but the source may still send 100.
+        claims.Number("fixedIncome.indexPercent", indexer == nameof(RateIndexer.PRE) ? null : fields.IndexPercent);
         claims.Number("fixedIncome.fixedRate", fields.FixedRate);
         claims.Object("fixedIncome.accrual", Accrual(fields.AccrualType, fields.AccrualDayCount));
         claims.Date("fixedIncome.issueDate", AcceptIssue(fields.IssueDate, today));
@@ -261,7 +263,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 
         return indexer.ToUpperInvariant() switch
         {
-            "PRE" or "CDI" or "IPCA" or "SELIC" => indexer.ToUpperInvariant(),
+            "PRE" or "PREFIXED" or "PREFIXADO" => nameof(RateIndexer.PRE),
+            "CDI" or "IPCA" or "SELIC" => indexer.ToUpperInvariant(),
             _ => null,
         };
     }
@@ -274,11 +277,13 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             "SIMPLE" => "Simple",
             _ => null,
         };
-        var knownDayCount = dayCount?.ToUpperInvariant() switch
+        // Plain calendar days say nothing about the base, so it stays out.
+        (string? knownDayCount, int? dayCountBase) = dayCount?.ToUpperInvariant() switch
         {
-            "BUSINESSDAYS" => "BusinessDays",
-            "CALENDARDAYS" => "CalendarDays",
-            _ => null,
+            "BUSINESSDAYS" => ("BusinessDays", AccrualConvention.BusinessDayBase),
+            "ACTUAL360" => ("CalendarDays", AccrualConvention.Actual360Base),
+            "CALENDARDAYS" => ("CalendarDays", null),
+            _ => ((string?)null, (int?)null),
         };
         if (knownCompounding is null && knownDayCount is null)
             return null;
@@ -288,8 +293,8 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
             payload["compounding"] = knownCompounding;
         if (knownDayCount is not null)
             payload["dayCount"] = knownDayCount;
-        if (knownDayCount == "BusinessDays")
-            payload["dayCountBase"] = AccrualConvention.BusinessDayBase;
+        if (dayCountBase is not null)
+            payload["dayCountBase"] = dayCountBase;
 
         return JsonSerializer.SerializeToElement(payload);
     }

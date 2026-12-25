@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json.Nodes;
 using InstrumentManager.Domain;
 using InstrumentManager.Sources;
 using InstrumentManager.Sources.Inoa;
@@ -9,17 +11,28 @@ namespace InstrumentManager.Integration.Tests;
 /// </summary>
 internal static class InoaSamples
 {
-    public static InstrumentClaimSet Map(string fileName, DateTimeOffset observedAt)
+    public static InstrumentClaimSet Map(string fileName, DateTimeOffset observedAt) =>
+        Map(File.ReadAllBytes(PathOf(fileName)), fileName, observedAt);
+
+    private static InstrumentClaimSet Map(byte[] payload, string fileName, DateTimeOffset observedAt)
     {
         var raw = new RawEnvelope(
             KnownSources.Inoa,
             "batch",
             InoaFormats.Json,
-            File.ReadAllBytes(PathOf(fileName)),
+            payload,
             observedAt,
             fileName,
             new Dictionary<string, string>());
         return Assert.Single(new InoaMapper().Map(raw, DateOnly.FromDateTime(observedAt.UtcDateTime)).ClaimSets());
+    }
+
+    /// <summary>One item of a sample that is a list, chosen by its symbol.</summary>
+    public static InstrumentClaimSet Map(string fileName, string symbol, DateTimeOffset observedAt)
+    {
+        var item = JsonNode.Parse(File.ReadAllBytes(PathOf(fileName)))!.AsArray()
+            .Single(node => node!["symbol"]!.GetValue<string>() == symbol)!;
+        return Map(Encoding.UTF8.GetBytes(item.ToJsonString()), fileName, observedAt);
     }
 
     public static string PathOf(string fileName) => Find("inoa", fileName);

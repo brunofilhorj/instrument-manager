@@ -46,6 +46,7 @@ public enum DayCount
 public sealed record AccrualConvention(Compounding Compounding, DayCount DayCount, int DayCountBase)
 {
     public const int BusinessDayBase = 252;
+    public const int Actual360Base = 360;
 
     public int DayCountBase
     {

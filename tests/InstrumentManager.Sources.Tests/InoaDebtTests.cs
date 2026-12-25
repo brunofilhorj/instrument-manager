@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using InstrumentManager.Domain;
 using InstrumentManager.Sources.Inoa;
@@ -130,6 +132,57 @@ public class InoaDebtTests
 
         Assert.Equal(["CDBX26019B8"], ValuesOf(set, IdentifierType.CETIP_CODE));
     }
+
+    [Theory]
+    [InlineData("BNWT81", "PRE", null, "1", "CalendarDays", 360)]
+    [InlineData("ADAG12", "PRE", null, "15.01", "BusinessDays", 252)]
+    [InlineData("LF0026004SG", "CDI", "100", "1.3", "BusinessDays", 252)]
+    [InlineData("26L00001427", "CDI", "112.21", null, "BusinessDays", 252)]
+    public void Rate_and_day_count_follow_the_index(
+        string symbol, string indexer, string? indexPercent, string? fixedRate, string dayCount, int dayCountBase)
+    {
+        var set = Assert.Single(Map(Item(symbol))).ClaimSet!;
+
+        Assert.Equal(indexer, ValueOf(set, "fixedIncome.indexer")?.GetString());
+        Assert.Equal(Number(indexPercent), ValueOf(set, "fixedIncome.indexPercent")?.GetDecimal());
+        Assert.Equal(Number(fixedRate), ValueOf(set, "fixedIncome.fixedRate")?.GetDecimal());
+        var accrual = ValueOf(set, "fixedIncome.accrual")!.Value;
+        Assert.Equal("Compound", accrual.GetProperty("compounding").GetString());
+        Assert.Equal(dayCount, accrual.GetProperty("dayCount").GetString());
+        Assert.Equal(dayCountBase, accrual.GetProperty("dayCountBase").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("NTN-B_760199@20261201")]
+    [InlineData("LFT_210100@20261204")]
+    public void Missing_index_is_not_deduced_from_the_product(string symbol)
+    {
+        var set = Assert.Single(Map(Item(symbol))).ClaimSet!;
+
+        foreach (var path in new[] { "indexer", "indexPercent", "fixedRate", "accrual" })
+            Assert.Null(ValueOf(set, "fixedIncome." + path));
+    }
+
+    [Fact]
+    public void Unknown_index_has_no_claim_and_plain_calendar_days_have_no_base()
+    {
+        var item = Item("26L00001427");
+        item["indexName"] = "IGPM";
+        item["accrualDayCount"] = "CalendarDays";
+
+        var set = Assert.Single(Map(item)).ClaimSet!;
+
+        Assert.Null(ValueOf(set, "fixedIncome.indexer"));
+        var accrual = ValueOf(set, "fixedIncome.accrual")!.Value;
+        Assert.Equal("CalendarDays", accrual.GetProperty("dayCount").GetString());
+        Assert.False(accrual.TryGetProperty("dayCountBase", out _));
+    }
+
+    private static JsonElement? ValueOf(InstrumentClaimSet set, string path) =>
+        set.Claims.SingleOrDefault(claim => claim.Path == path)?.Value;
+
+    private static decimal? Number(string? text) =>
+        text is null ? null : decimal.Parse(text, CultureInfo.InvariantCulture);
 
     private static IEnumerable<string> ValuesOf(InstrumentClaimSet set, IdentifierType type) =>
         set.Identifiers.Where(identifier => identifier.Type == type).Select(identifier => identifier.Value);
