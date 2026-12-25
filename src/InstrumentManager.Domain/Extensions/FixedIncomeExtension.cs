@@ -12,8 +12,12 @@ public enum FixedIncomeType
     Debenture,
     CRI,
     CRA,
-    Tesouro,
+    LCD,
     LF,
+    LFT,
+
+    [JsonStringEnumMemberName("NTN-B")]
+    NTNB,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RateIndexer>))]
@@ -109,5 +113,5 @@ public sealed record FixedIncomeExtension(
         init => field = Guard.NonNegativeOrNull(value, nameof(LiquidityDays));
     } = Guard.NonNegativeOrNull(LiquidityDays, nameof(LiquidityDays));
 
-    public override bool BelongsTo(InstrumentKind kind) => kind is InstrumentKind.CDB;
+    public override bool BelongsTo(InstrumentKind kind) => kind.IsFixedIncome();
 }

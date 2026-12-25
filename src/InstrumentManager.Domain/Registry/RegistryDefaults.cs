@@ -5,7 +5,7 @@ namespace InstrumentManager.Domain.Registry;
 
 /// <summary>
 /// Padrões do código, último degrau do fallback (Registry → última carregada → código).
-/// Inoa ativo nas seis classes da fase, com SLA de frescor de 26 h; a semente de política;
+/// Inoa ativo nas classes da fase, com SLA de frescor de 26 h; a semente de política;
 /// inbox de 7 dias; lotes 24 meses com mudança cadastral e 30 dias sem; outbox guardada sem limpeza;
 /// SLA de curadoria da tabela da Fase 1.
 /// </summary>
@@ -35,7 +35,7 @@ public static class RegistryDefaults
         InstrumentKind.BDR,
         InstrumentKind.FII,
         InstrumentKind.ETF,
-        InstrumentKind.CDB,
+        .. InstrumentKinds.FixedIncome,
     ];
 
     public static SourceProfile InoaProfile { get; } = new(

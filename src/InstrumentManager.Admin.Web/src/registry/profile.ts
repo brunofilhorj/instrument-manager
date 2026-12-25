@@ -2,7 +2,23 @@ import type { JsonValue } from '../curation/types';
 import type { SourceMode, SourceProfile, SourceTarget } from './types';
 
 /** `InstrumentKind` do Domain. */
-export const InstrumentKinds = ['Equity', 'Unit', 'BDR', 'FII', 'ETF', 'CDB', 'Fund'] as const;
+export const InstrumentKinds = [
+  'Equity',
+  'Unit',
+  'BDR',
+  'FII',
+  'ETF',
+  'CDB',
+  'LF',
+  'LCI',
+  'LCA',
+  'LCD',
+  'CRI',
+  'CRA',
+  'Debenture',
+  'GovernmentBond',
+  'Fund',
+] as const;
 export const SourceModes: readonly SourceMode[] = ['Active', 'Shadow', 'Off'];
 
 const ProfileFields = ['sourceId', 'canCreateInstruments', 'targets', 'freshnessSla', 'aliasTypes', 'pendingReferenceTtl'];

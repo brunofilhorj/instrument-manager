@@ -12,6 +12,11 @@ test('reads the profile in the shape the initial load stores', () => {
   expect(asSourceProfile(profile)).toEqual(profile);
 });
 
+test('reads a profile with the fixed income classes', () => {
+  const target = { kinds: ['LF', 'Debenture', 'GovernmentBond'], pathPrefixes: [], mode: 'Active' };
+  expect(asSourceProfile({ ...profile, targets: [target] })?.targets).toEqual([target]);
+});
+
 test('reads a target of enrichment types and does not show it as the whole record', () => {
   const target = { kinds: [], pathPrefixes: [], mode: 'Active', enrichmentTypes: ['analysis'], coversAllPaths: false };
   const parsed = asSourceProfile({ ...profile, targets: [target] });

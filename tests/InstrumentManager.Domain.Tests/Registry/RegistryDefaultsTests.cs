@@ -12,6 +12,9 @@ public class RegistryDefaultsTests
     [InlineData(InstrumentKind.FII)]
     [InlineData(InstrumentKind.ETF)]
     [InlineData(InstrumentKind.CDB)]
+    [InlineData(InstrumentKind.LF)]
+    [InlineData(InstrumentKind.Debenture)]
+    [InlineData(InstrumentKind.GovernmentBond)]
     public void InoaProfile_IsActiveForEveryPathOfThePhaseKinds(InstrumentKind kind)
     {
         Assert.Equal(SourceMode.Active, ScopeDecider.Decide(RegistryDefaults.InoaProfile, kind, "name"));

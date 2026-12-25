@@ -16,7 +16,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 1 — Classe
 
-- [ ] T-01 — Classes novas no Domain, na política e na Web
+- [x] T-01 — Classes novas no Domain, na política e na Web
 
 **Objetivo:** O sistema aceita as classes, ainda sem fonte que as produza.
 

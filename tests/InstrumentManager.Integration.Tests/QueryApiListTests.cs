@@ -76,6 +76,7 @@ public sealed class QueryApiListTests(PostgresFixture postgres)
     [Theory]
     [InlineData("kind=cdb", "CDI27,IPCA28")]
     [InlineData("kind=Equity", "STOCK")]
+    [InlineData("kind=GovernmentBond", "")]
     [InlineData("indexer=ipca", "IPCA28")]
     [InlineData("issuerCnpj=05.000.005%2F0001-38", "CDI27,IPCA28")]
     [InlineData("maturityFrom=2027-01-29&maturityTo=2027-01-29", "CDI27")]

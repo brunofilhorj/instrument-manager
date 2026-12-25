@@ -82,7 +82,7 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
                 claims.Text("sector", fields.SectorCode);
                 AddIssuer(claims, fields.Issuer, fund: true);
                 break;
-            case InstrumentKind.CDB:
+            case var _ when kind.IsFixedIncome():
                 AddFixedIncome(claims, fields, today);
                 AddIssuer(claims, fields.Issuer, fund: false);
                 break;
@@ -184,7 +184,7 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         claims.Text("status", fields.Status);
         claims.Text("segment", fields.Segment);
         claims.Text("marketClassification", fields.MarketClassification);
-        if (kind != InstrumentKind.CDB)
+        if (!kind.IsFixedIncome())
         {
             claims.Date("issueDate", AcceptIssue(fields.IssueDate, today));
             claims.Date("maturityDate", fields.MaturityDate);

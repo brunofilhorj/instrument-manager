@@ -77,7 +77,15 @@
     {
       "name": "FixedIncome",
       "kinds": [
-        "CDB"
+        "CDB",
+        "LF",
+        "LCI",
+        "LCA",
+        "LCD",
+        "CRI",
+        "CRA",
+        "Debenture",
+        "GovernmentBond"
       ],
       "fields": [
         {
