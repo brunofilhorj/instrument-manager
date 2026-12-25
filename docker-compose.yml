@@ -47,7 +47,7 @@ services:
 
   kafka:
     # Um broker em modo KRaft, sem ZooKeeper. Os contêineres usam kafka:29092; a máquina, localhost:9092.
-    image: apache/kafka:3.9.1
+    image: apache/kafka:4.4.0
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -74,7 +74,7 @@ services:
       retries: 30
 
   kafka-init:
-    image: apache/kafka:3.9.1
+    image: apache/kafka:4.4.0
     entrypoint: ["/bin/bash", "/ops/create-topics.sh"]
     environment:
       KAFKA_BOOTSTRAP: kafka:29092
