@@ -31,7 +31,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ---
 
-- [ ] T-02 — Classe pelo `type`
+- [x] T-02 — Classe pelo `type`
 
 **Objetivo:** `Debt` deixa de virar CDB por padrão.
 

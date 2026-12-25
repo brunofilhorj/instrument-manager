@@ -1,0 +1,129 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using InstrumentManager.Domain;
+using InstrumentManager.Sources.Inoa;
+
+namespace InstrumentManager.Sources.Tests;
+
+/// <summary>The class of each <c>Debt</c> item, over the certification sample.</summary>
+public class InoaDebtTests
+{
+    private static readonly DateTimeOffset ObservedAt = new(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 12, 24);
+
+    private static readonly JsonArray Sample =
+        JsonNode.Parse(File.ReadAllBytes(SamplePath("2026-12-24/debts.json")))!.AsArray();
+
+    [Theory]
+    [InlineData("NTN-B_760199@20261201", InstrumentKind.GovernmentBond, "NTN-B")]
+    [InlineData("NTN-B_760199@20261203", InstrumentKind.GovernmentBond, "NTN-B")]
+    [InlineData("LFT_210100@20261204", InstrumentKind.GovernmentBond, "LFT")]
+    [InlineData("CDBX26019B8", InstrumentKind.CDB, "CDB")]
+    [InlineData("LF0026004SG", InstrumentKind.LF, "LF")]
+    [InlineData("26L00001427", InstrumentKind.LCA, "LCA")]
+    [InlineData("26L0LCD80LO", InstrumentKind.LCD, "LCD")]
+    [InlineData("26K0018543", InstrumentKind.CRI, "CRI")]
+    [InlineData("CRA02600335", InstrumentKind.CRA, "CRA")]
+    [InlineData("BNWT81", InstrumentKind.Debenture, "Debenture")]
+    [InlineData("ADAG12", InstrumentKind.Debenture, "Debenture")]
+    public void Otc_and_government_bonds_get_the_class_of_their_product(string symbol, InstrumentKind kind, string type)
+    {
+        var set = Assert.Single(Map(Item(symbol))).ClaimSet;
+
+        Assert.NotNull(set);
+        Assert.Equal(kind, set.Kind);
+        Assert.Equal(type, TypeOf(set));
+        Assert.Contains(set.Claims, claim => claim.Path == "fixedIncome.maturityDate");
+        Assert.DoesNotContain(set.Claims, claim => claim.Path == "maturityDate");
+    }
+
+    [Fact]
+    public void The_whole_sample_has_eleven_bonds_two_etf_lines_and_five_refused_exchange_lines()
+    {
+        var results = Map([.. Sample.Select(item => item!.DeepClone())]);
+
+        var sets = results.Where(result => result.ClaimSet is not null).Select(result => result.ClaimSet!).ToArray();
+        Assert.Equal(11, sets.Count(set => set.Kind.IsFixedIncome()));
+        Assert.Equal(2, sets.Count(set => set.Kind == InstrumentKind.ETF));
+        Assert.Equal(13, sets.Length);
+
+        var refused = results.Where(result => result.ClaimSet is null).ToArray();
+        Assert.Equal(5, refused.Length);
+        Assert.All(refused, result =>
+        {
+            Assert.Equal(MappingDiscard.Unmapped, result.Discard);
+            Assert.Equal("Debt sem type (ausente ou Unset).", result.Reason);
+        });
+        Assert.Equal(5, Sample.Count(item => item!["symbol"]!.GetValue<string>().StartsWith("AGXY-", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Type_that_contradicts_the_category_goes_to_quarantine_naming_the_item()
+    {
+        var item = Item("LF0026004SG");
+        item["ipnCategory"] = "BankCd";
+
+        var result = Assert.Single(Map(item));
+
+        Assert.Null(result.ClaimSet);
+        Assert.Equal(MappingDiscard.Quarantined, result.Discard);
+        Assert.Equal("LF0026004SG: type LF contradiz ipnCategory BankCd.", result.Reason);
+    }
+
+    [Fact]
+    public void Unknown_type_is_refused_with_the_value_received()
+    {
+        var item = Item("LFT_210100@20261204");
+        item["type"] = "Ltn";
+
+        var result = Assert.Single(Map(item));
+
+        Assert.Equal(MappingDiscard.Unmapped, result.Discard);
+        Assert.Contains("Ltn", result.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>There is no LCI in the samples: this one is the LCA with the type changed.</summary>
+    [Fact]
+    public void Synthetic_lci_follows_the_lca_rule()
+    {
+        var item = Item("26L00001427");
+        item["type"] = "LCI";
+        item["bondTypeName"] = "LCI";
+
+        var set = Assert.Single(Map(item)).ClaimSet;
+
+        Assert.NotNull(set);
+        Assert.Equal(InstrumentKind.LCI, set.Kind);
+        Assert.Equal("LCI", TypeOf(set));
+    }
+
+    private static string? TypeOf(InstrumentClaimSet set) =>
+        Assert.Single(set.Claims, claim => claim.Path == "fixedIncome.type").Value.GetString();
+
+    private static JsonNode Item(string symbol) =>
+        Assert.Single(Sample, item => item!["symbol"]!.GetValue<string>() == symbol)!.DeepClone();
+
+    private static MappingResult[] Map(params JsonNode[] items) =>
+        new InoaMapper().Map(
+            new RawEnvelope(
+                KnownSources.Inoa,
+                "batch",
+                InoaFormats.Json,
+                Encoding.UTF8.GetBytes(new JsonArray(items).ToJsonString()),
+                ObservedAt,
+                null,
+                new Dictionary<string, string>()),
+            Today).ToArray();
+
+    private static string SamplePath(string fileName)
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "samples", "inoa", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        throw new FileNotFoundException($"Sample {fileName} not found from {AppContext.BaseDirectory}.");
+    }
+}

@@ -63,9 +63,10 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         if (IsDerivative(fields))
             return MappingResult.Discarded(MappingDiscard.Unmapped, "Sem mapeamento para derivativos.");
 
-        var resolution = KindResolver.Resolve(fields.CfiCode, fields.AssetCode, fields.Category);
+        var resolution = KindResolver.Resolve(
+            fields.CfiCode, fields.AssetCode, fields.Category, fields.DebtType, fields.DebtCategory);
         if (resolution.Kind is null)
-            return MappingResult.Discarded(MappingDiscard.Unmapped, resolution.Conflict ?? "Kind não resolvido.");
+            return Refused(resolution, fields.Symbol);
 
         var kind = Refine(resolution.Kind.Value, fields.Specification, fields.Symbol);
         var claims = new InoaClaimList();
@@ -83,13 +84,22 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
                 AddIssuer(claims, fields.Issuer, fund: true);
                 break;
             case var _ when kind.IsFixedIncome():
-                AddFixedIncome(claims, fields, today);
+                AddFixedIncome(claims, fields, resolution.FixedIncomeType, today);
                 AddIssuer(claims, fields.Issuer, fund: false);
                 break;
         }
 
         var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, fields.Issuer);
         return MappingResult.Mapped(claimSet);
+    }
+
+    // The quarantine keeps only the reason, so it has to name the item.
+    private static MappingResult Refused(KindResolution resolution, string? symbol)
+    {
+        var reason = resolution.Reason ?? "Kind não resolvido.";
+        return resolution.Outcome is KindOutcome.Contradiction
+            ? MappingResult.Discarded(MappingDiscard.Quarantined, $"{symbol ?? "Item sem símbolo"}: {reason}")
+            : MappingResult.Discarded(MappingDiscard.Unmapped, reason);
     }
 
     private static bool IsDerivative(InoaFields fields)
@@ -208,9 +218,9 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
         claims.Number("equity.pxDivisor", fields.PxDivisor);
     }
 
-    private static void AddFixedIncome(InoaClaimList claims, InoaFields fields, DateOnly today)
+    private static void AddFixedIncome(InoaClaimList claims, InoaFields fields, FixedIncomeType? type, DateOnly today)
     {
-        claims.Text("fixedIncome.type", fields.FixedIncomeType);
+        claims.Text("fixedIncome.type", JsonSerializer.SerializeToElement(type).GetString());
         claims.Text("fixedIncome.indexer", KnownIndexer(fields.Indexer));
         claims.Number("fixedIncome.indexPercent", fields.IndexPercent);
         claims.Number("fixedIncome.fixedRate", fields.FixedRate);
