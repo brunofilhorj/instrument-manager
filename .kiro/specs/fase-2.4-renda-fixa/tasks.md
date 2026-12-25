@@ -80,7 +80,7 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Grupo 3 — Fechamento
 
-- [ ] T-05 — Roteiro, documentação e critérios de saída
+- [x] T-05 — Roteiro, documentação e critérios de saída
 
 **Objetivo:** Provar de ponta a ponta.
 

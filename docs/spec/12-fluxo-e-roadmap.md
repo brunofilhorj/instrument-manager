@@ -79,7 +79,7 @@ Definição, produto, componente e oferta, para BTC, COE, opções flexíveis, t
 
 LF, LCI, LCA, LCD, CRI, CRA, debêntures de balcão, LFT e NTN-B do Inoa, cada produto na sua classe, e a identidade do Tesouro por código SELIC e vencimento. Antecipada da Fase 3, porque sem ela toda renda fixa entra como CDB. Depende só da 2.1.
 
-**Status:** especificada em `.kiro/specs/fase-2.4-renda-fixa`.
+**Status:** entregue (`.kiro/specs/fase-2.4-renda-fixa`). As amostras de certificação de balcão e Tesouro entram na classe certa pelo roteiro do README, do zero no compose, e os critérios de aceite têm teste. Não há amostra de LCI: a regra é testada com payload sintético.
 
 ### Adiado da Fase 2
 

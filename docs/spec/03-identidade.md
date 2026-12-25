@@ -26,6 +26,7 @@ Todo instrumento tem um identificador próprio (UUID v7, ordenado no tempo, com 
 
 9. **Referência de enriquecimento** (Fase 2.1, T-07). O item cita o instrumento só por identificadores, sem a classe. Vale a cascata padrão, sem criar instrumento, e os aliases permitidos pelo perfil são acrescentados. ISIN com mais de uma linha e sem ticker vai para a quarentena. Ticker desconhecido não casa só pelo ISIN: com ENBR3 cadastrada e ENBR3F não, o dado da ENBR3F espera em vez de cair na ENBR3.
 10. **Referência pendente** (Fase 2.1, T-08). O item sem instrumento fica em `pending_references`, um por fonte, tipo e chave; o mais novo substitui o anterior e herda o prazo dele. Gravar um alias marca, na mesma transação, os itens que citam aquele código, e o Normalizer os tenta de novo. O prazo é o `PendingReferenceTtl` do perfil (padrão 3 dias). Vencido, abre uma issue `PendingReference` e o item continua esperando: se o instrumento aparecer, ele segue e a issue se encerra sozinha (`dq.conflict-cleared`). O descarte pela curadoria apaga o item. Vale também para o candidate de fonte que não cria instrumento. A referência opcional vencida é só esquecida, porque o item já seguiu sem ela.
+11. **Código SELIC com vencimento** (Fase 2.4). O código SELIC se repete entre vencimentos do mesmo título, então o alias guarda `código@AAAAMMDD`. A composição fica em `SelicCode`, no Domain, para qualquer fonte. Sem vencimento não há alias SELIC, e quem cita o título só pelo código não o encontra: informa também o vencimento ou usa o ISIN.
 
 ## Pipeline de resolução
 
@@ -42,7 +43,7 @@ Quem executa: um módulo Identity Resolution dentro do Normalizer na Fase 0, don
 | --- | --- | --- | --- |
 | B3_SECURITY_ID | Global | Forte | Inoa (securityID) |
 | CETIP_CODE | Global | Forte | Inoa (cetipCode) |
-| SELIC_CODE | Global | Forte | Inoa (selicCode) |
+| SELIC_CODE | Global | Forte | Inoa (selicCode com maturityDate): `760199@20261201` |
 | CVM_CNPJ_SUBCLASS | Global | Forte | Fundos (CNPJ da classe ou subclasse) |
 | ANBIMA_CODE | Global | Forte | A definir |
 | ISIN | Global, identifica o papel | Forte | Inoa |
