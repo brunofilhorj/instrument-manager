@@ -69,6 +69,12 @@ Da Admin.Web, com Node 24:
 cd src/InstrumentManager.Admin.Web && npm ci && npm test && npm run build
 ```
 
+O CI (`.github/workflows/ci.yml`) roda isso em todo PR e na `main`, e também falha por formatação. Warning é erro no build (`Directory.Build.props`). Para corrigir a formatação antes do push:
+
+```bash
+dotnet format InstrumentManager.slnx
+```
+
 O teste que cobre os critérios de saída da Fase 0 com os samples reais é o `PhaseZeroExitCriteriaTests`:
 
 ```bash

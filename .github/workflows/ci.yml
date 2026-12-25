@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Push novo no PR cancela a execução anterior. Na main, cada commit termina a sua.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  dotnet:
+    name: .NET (build e testes sem Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore InstrumentManager.slnx
+      - run: dotnet build InstrumentManager.slnx -c Release --no-restore
+      - name: Formatação
+        run: dotnet format InstrumentManager.slnx --verify-no-changes --no-restore
+      - name: Testes
+        run: |
+          for project in Contracts Domain Sources; do
+            dotnet test "tests/InstrumentManager.$project.Tests" -c Release --no-build
+          done
+      # O comando sai com 0 mesmo quando encontra vulnerabilidade, por isso o jq.
+      - name: Pacotes NuGet vulneráveis (High e Critical)
+        run: |
+          dotnet list InstrumentManager.slnx package --vulnerable --include-transitive --format json > vulnerable.json
+          jq -r '[.projects[].frameworks[]? | (.topLevelPackages[]?, .transitivePackages[]?)
+                  | . as $package | .vulnerabilities[]?
+                  | select(.severity == "High" or .severity == "Critical")
+                  | "\($package.id) \($package.resolvedVersion) \(.severity) \(.advisoryurl)"]
+                 | unique[]' vulnerable.json > findings.txt
+          cat findings.txt
+          test ! -s findings.txt
+
+  integration:
+    name: Integração (Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Testes
+        run: >-
+          dotnet test tests/InstrumentManager.Integration.Tests -c Release
+          --logger "trx;LogFileName=integration.trx" --results-directory TestResults
+      - name: Guardar resultado da falha
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 7
+
+  admin-web:
+    name: Admin.Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/InstrumentManager.Admin.Web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/InstrumentManager.Admin.Web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
