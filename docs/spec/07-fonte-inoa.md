@@ -107,6 +107,7 @@ O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapp
 8. **Emissor de fundo listado.** No ETF e no FII o CNPJ e o nome vão para `fund.cnpj` e `fund.name`, porque o emissor é o próprio fundo. Em ações e CDB vão para `issuer.cnpj` e `issuer.name`.
 9. **Ticker de balcão.** O IDKAETF11 chega com exchange CETP e vira TICKER com venue CETP.
 10. **Reprocessamento.** O comando `reproject` relê o lote do Landing e usa a data do lote como o "hoje" do mapeador. A regra de emissão no futuro dá o mesmo resultado no replay, e rodar de novo não cria campo consolidado nem evento.
+11. **Formato de entrada.** O mapeador recebe um instrumento (objeto) ou uma lista de instrumentos, seja qual for o transporte. O envelope de consulta da API do Inoa (`request`, `response`, `summary`) não faz parte do contrato: se a integração for por API, o adaptador entrega só os itens de `response`.
 
 ## Para confirmar
 
