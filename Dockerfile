@@ -8,7 +8,7 @@ ARG PROJECT
 RUN dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release --no-restore -o /app
 
 # O runtime do ASP.NET também roda os workers, então uma imagem base serve para todos.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 ARG PROJECT
 ENV APP_DLL="${PROJECT}.dll"
 WORKDIR /app
