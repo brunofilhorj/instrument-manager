@@ -75,13 +75,19 @@ Definição, produto, componente e oferta, para BTC, COE, opções flexíveis, t
 
 **Status:** especificada em `.kiro/specs/fase-2.3-produtos-relacionados`.
 
+### Fase 2.4 — renda fixa: balcão e Tesouro
+
+LF, LCI, LCA, LCD, CRI, CRA, debêntures de balcão, LFT e NTN-B do Inoa, cada produto na sua classe, e a identidade do Tesouro por código SELIC e vencimento. Antecipada da Fase 3, porque sem ela toda renda fixa entra como CDB. Depende só da 2.1.
+
+**Status:** especificada em `.kiro/specs/fase-2.4-renda-fixa`.
+
 ### Adiado da Fase 2
 
 Sem fase definida: diferença entre preço de mercado e de modelo, fechamento derivado, calendário de pregão, Redis, throttle, retenção amostrada, estatística de BTC da B3 e snapshot que fecha produtos ausentes.
 
 ## Fase 3 — enriquecimento externo e renda fixa ampliada
 
-Pricing externo pela esteira (preço de modelo), debêntures, títulos públicos e fundos completos, enriquecedores de análise e Streaming Gateway opcional.
+Pricing externo pela esteira (preço de modelo), o que falta da renda fixa depois da 2.4 (linhas da B3, demais títulos públicos, fluxo de juros e amortização), fundos completos, enriquecedores de análise e Streaming Gateway opcional.
 
 **Critério de saída: congelar a base.** A `v1` dos contratos Avro e a `V001` de cada diário deixam de mudar no lugar. Saem os testes que exigem versão única e a seção "Antes da produção" do `AGENTS.md`; passam a valer versão nova, compatibilidade backward e expand/contract. O `SchemaRunner` recusa versão de banco que o código não conhece; com expand/contract, é preciso aceitar o banco à frente do código. Se antes disso surgir um ambiente com dado a preservar ou um consumidor externo, o congelamento é antecipado.
 
