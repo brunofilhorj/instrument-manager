@@ -28,7 +28,8 @@ internal static class ResolvedEvent
             outcome.ValidTo,
             outcome.TargetInstrumentId,
             issue.EnrichmentItemId,
-            outcome.Reason);
+            outcome.Reason,
+            issue.QuarantineId);
 
         return new OutboxMessage(
             NameBasedEventId.Create(Namespace, $"{issue.IssueId}:{outcome.Status}"),

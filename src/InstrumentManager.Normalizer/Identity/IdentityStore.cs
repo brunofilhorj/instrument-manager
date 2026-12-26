@@ -248,6 +248,10 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    /// <summary>
+    /// Põe a linha em quarentena e publica o conflito. A mesma linha reenviada continua na quarentena aberta, com o mesmo
+    /// id, para o reenvio não invalidar o que o curador está vendo.
+    /// </summary>
     public async Task<Guid> QuarantineAsync(
         SourceProfile source,
         string reason,
@@ -257,21 +261,32 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken,
         bool canCreateInstrument = false)
     {
-        var quarantineId = Guid.CreateVersion7();
         var parties = instrumentIds.Distinct().ToArray();
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await InsertQuarantineAsync(
-            connection,
-            transaction,
-            quarantineId,
-            source,
-            reason,
-            parties,
-            recordedAt,
-            line.Identifiers,
-            cancellationToken);
+        var open = await FindSameLineAsync(
+            connection, transaction, source, reason, parties, line.Identifiers, cancellationToken);
+        var quarantineId = open?.QuarantineId ?? Guid.CreateVersion7();
+        if (open is null)
+        {
+            await InsertQuarantineAsync(
+                connection,
+                transaction,
+                quarantineId,
+                source,
+                reason,
+                parties,
+                recordedAt,
+                line.Identifiers,
+                cancellationToken);
+        }
+        else
+        {
+            // The first instrument is the key of the issue: keep the order of the first conflict.
+            parties = open.InstrumentIds;
+        }
+
         var (subject, conflict) = IdentityConflict.Create(
             quarantineId,
             source,
@@ -322,7 +337,8 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
-    /// Aplica <c>dq.resolved</c> de identidade: reatribui os aliases da quarentena ou só encerra o item. A decisão de
+    /// Aplica <c>dq.resolved</c> de identidade à quarentena que o curador viu, e só a ela: reatribui os aliases ou só
+    /// encerra o item. As outras quarentenas do instrumento continuam abertas até a fonte reenviar a linha. A decisão de
     /// que é outro instrumento fica na quarentena, e o próximo lote da fonte o cria.
     /// O descarte de uma referência pendente apaga o item que esperava. As outras categorias não mudam nada. A reentrega do mesmo <c>EventId</c> não aplica de novo.
     /// </summary>
@@ -354,9 +370,8 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         }
 
         _ = Required(resolved.IssueId, nameof(resolved.IssueId));
-        var quarantine = await LockOpenQuarantineAsync(connection, transaction, resolved.InstrumentId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Quarentena aberta não encontrada para o instrumento '{resolved.InstrumentId}'.");
+        var quarantine = await LockQuarantineAsync(connection, transaction, resolved.QuarantineId, cancellationToken)
+            ?? throw new InvalidOperationException($"Quarentena '{resolved.QuarantineId}' não encontrada.");
 
         IReadOnlyList<NormalizedIdentifier> touched = [];
         if (IsAssign(resolved.Decision))
@@ -516,33 +531,83 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    private static async Task<OpenQuarantine?> LockOpenQuarantineAsync(
+    /// <summary>
+    /// The open quarantine of the same line. A mapping that did not reach a line has no identifiers to compare, so it
+    /// is never the same.
+    /// </summary>
+    private static async Task<QuarantineRow?> FindSameLineAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        string instrumentId,
+        SourceProfile source,
+        string reason,
+        Guid[] instrumentIds,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(instrumentId, out var key))
-            throw new InvalidOperationException($"InstrumentId '{instrumentId}' não é um UUID.");
+        if (identifiers.Count == 0)
+            return null;
 
         await using var command = new NpgsqlCommand(
             """
             SELECT quarantine_id, source_system, instrument_ids, identifiers::text
             FROM quarantine
             WHERE resolved_at IS NULL
-              AND (quarantine_id = @key OR @key = ANY (instrument_ids))
-            ORDER BY recorded_at DESC
+              AND source_system = @source_system
+              AND reason = @reason
+              AND instrument_ids @> @instrument_ids AND instrument_ids <@ @instrument_ids
+              AND identifiers = @identifiers
+            ORDER BY recorded_at
             LIMIT 1
             FOR UPDATE
             """,
             connection,
             transaction);
+        command.Parameters.AddWithValue("source_system", source.SourceId);
+        command.Parameters.AddWithValue("reason", reason);
+        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+        {
+            Value = instrumentIds,
+        });
+        command.Parameters.Add(new NpgsqlParameter("identifiers", NpgsqlDbType.Jsonb)
+        {
+            Value = SerializeIdentifiers(identifiers),
+        });
+        return await ReadQuarantineAsync(command, cancellationToken);
+    }
+
+    /// <summary>
+    /// A closed quarantine is accepted: when the source resends the line before the decision gets here, the issue
+    /// reopens on the same quarantine, and the last decision of the curator is the one that holds.
+    /// </summary>
+    private static async Task<QuarantineRow?> LockQuarantineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string? quarantineId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(quarantineId, out var key))
+            throw new InvalidOperationException($"QuarantineId '{quarantineId}' não é um UUID.");
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT quarantine_id, source_system, instrument_ids, identifiers::text
+            FROM quarantine
+            WHERE quarantine_id = @key
+            FOR UPDATE
+            """,
+            connection,
+            transaction);
         command.Parameters.AddWithValue("key", key);
+        return await ReadQuarantineAsync(command, cancellationToken);
+    }
+
+    private static async Task<QuarantineRow?> ReadQuarantineAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        return new OpenQuarantine(
+        return new QuarantineRow(
             reader.GetGuid(0),
             reader.GetString(1),
             reader.GetFieldValue<Guid[]>(2),
@@ -653,7 +718,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 issue_id = @issue_id,
                 decision = @decision,
                 target_instrument_id = @target_instrument_id
-            WHERE quarantine_id = @quarantine_id AND resolved_at IS NULL
+            WHERE quarantine_id = @quarantine_id
             """,
             connection,
             transaction);
@@ -662,8 +727,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("issue_id", (object?)BlankToNull(resolved.IssueId) ?? DBNull.Value);
         command.Parameters.AddWithValue("decision", resolved.Decision);
         command.Parameters.AddWithValue("target_instrument_id", (object?)targetInstrumentId ?? DBNull.Value);
-        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
-            throw new InvalidOperationException($"Quarentena '{quarantineId}' já estava resolvida.");
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static bool IsAssign(string decision) =>
@@ -714,7 +778,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             .ToArray();
     }
 
-    private sealed record OpenQuarantine(
+    private sealed record QuarantineRow(
         Guid QuarantineId,
         string SourceSystem,
         Guid[] InstrumentIds,

@@ -66,16 +66,16 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
             CancellationToken.None));
         Assert.Equal(IssueError.NotAssignedCode, (await issues.DecideAsync(
             issue.IssueId,
-            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString()),
+            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString(), QuarantineId: issue.QuarantineId),
             CancellationToken.None)).Error!.Code);
         Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
         Assert.False((await issues.DecideAsync(
             issue.IssueId,
-            new CurationChoice("bruno", null, null, null, null, DqResolved.CreateInstrument),
+            new CurationChoice("bruno", null, null, null, null, DqResolved.CreateInstrument, QuarantineId: issue.QuarantineId),
             CancellationToken.None)).IsSuccess);
         var decided = await issues.DecideAsync(
             issue.IssueId,
-            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString()),
+            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString(), QuarantineId: issue.QuarantineId),
             CancellationToken.None);
         Assert.True(decided.IsSuccess);
 
@@ -150,7 +150,7 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
             new IssueFilter(null, DqCategory.Identity, null, conflict.InstrumentId, DqConflictDetected.IdentityPath, null),
             CancellationToken.None));
         Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
-        Assert.True((await issues.DismissAsync(issue.IssueId, "bruno", CancellationToken.None)).IsSuccess);
+        Assert.True((await issues.DismissAsync(issue.IssueId, "bruno", issue.QuarantineId, CancellationToken.None)).IsSuccess);
 
         var resolved = await ResolvedAsync(connection, conflict.InstrumentId);
         Assert.Equal("Dismiss", resolved.Resolved.Decision);
@@ -166,6 +166,104 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
             ("id", clash.QuarantineId)));
         Assert.IsType<IdentityDecision.Quarantined>(
             await resolver.ResolveAsync(Clash("CDB-DESCARTE", "SEC-DESCARTE", "DESC3")));
+    }
+
+    /// <summary>
+    /// A linha B conflita com o mesmo instrumento antes de a decisão sobre a A chegar ao Normalizer. A decisão vale só
+    /// para a A, e a quarentena da B continua aberta.
+    /// </summary>
+    [Fact]
+    public async Task Decision_applies_only_the_quarantine_the_curator_saw()
+    {
+        var observedAt = new DateTimeOffset(2026, 12, 20, 17, 0, 0, TimeSpan.Zero);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        await using var dataSource = NpgsqlDataSource.Create(_connectionString);
+        await QualitySchema.ApplyAsync(dataSource);
+
+        var cache = new InMemoryAliasCache();
+        var resolver = new IdentityResolver(dataSource, cache, new FixedTime(observedAt));
+        var cetip = Assert.IsType<IdentityDecision.Resolved>(await resolver.ResolveAsync(Cdb("CDB-VISTA")));
+        Assert.IsType<IdentityDecision.Resolved>(await resolver.ResolveAsync(Line("VIST3", "SEC-VISTA")));
+        var seen = Assert.IsType<IdentityDecision.Quarantined>(
+            await resolver.ResolveAsync(Clash("CDB-VISTA", "SEC-VISTA", "VIST3")));
+
+        await using var connection = await OpenAsync();
+        var conflict = await ConflictAsync(connection);
+        var clock = new FixedTime(observedAt.AddHours(1));
+        var issues = new IssueStore(dataSource, clock);
+        var handler = new DqEventHandler(issues, new ShadowReportStore(dataSource, clock), new ConsumedEventStore(dataSource, clock));
+        await handler.HandleAsync(
+            new EventEnvelope<object>(
+                "conflict-" + seen.QuarantineId.ToString("N"),
+                EventTypes.DqConflictDetected,
+                2,
+                conflict.InstrumentId,
+                observedAt,
+                null,
+                null,
+                conflict),
+            CancellationToken.None);
+        var issue = Assert.Single(await issues.ListAsync(
+            new IssueFilter(null, DqCategory.Identity, null, conflict.InstrumentId, null, null), CancellationToken.None));
+        Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
+
+        // A mesma linha reenviada continua na mesma quarentena.
+        var later = new IdentityResolver(dataSource, cache, new FixedTime(observedAt.AddMinutes(30)));
+        Assert.Equal(seen.QuarantineId, Assert.IsType<IdentityDecision.Quarantined>(
+            await later.ResolveAsync(Clash("CDB-VISTA", "SEC-VISTA", "VIST3"))).QuarantineId);
+        var unseen = Assert.IsType<IdentityDecision.Quarantined>(
+            await later.ResolveAsync(Clash("CDB-VISTA", "SEC-NAO-VISTA", "VIST3")));
+
+        Assert.True((await issues.DecideAsync(
+            issue.IssueId,
+            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString(), QuarantineId: issue.QuarantineId),
+            CancellationToken.None)).IsSuccess);
+        var resolved = await ResolvedAsync(connection, conflict.InstrumentId);
+        await new IdentityDecisionApplier(dataSource, cache, clock).ApplyAsync(resolved.Envelope);
+
+        Assert.Equal(0, await CountAsync(
+            connection, "SELECT COUNT(*) FROM instrument_aliases WHERE id_value = 'SEC-NAO-VISTA'"));
+        Assert.Equal(cetip.InstrumentId, await OwnerAsync(connection, IdentifierType.B3_SECURITY_ID, "SEC-VISTA"));
+        Assert.Equal(unseen.QuarantineId, await ScalarAsync(
+            connection, "SELECT quarantine_id FROM quarantine WHERE resolved_at IS NULL"));
+    }
+
+    /// <summary>
+    /// A fonte reenvia a linha antes de o descarte chegar ao Normalizer: a issue reabre na mesma quarentena, e a última
+    /// decisão é a que vale.
+    /// </summary>
+    [Fact]
+    public async Task Last_decision_holds_when_the_line_came_back_before_the_first_one_was_applied()
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 18, 0, 0, TimeSpan.Zero);
+        await IdentitySchema.ApplyAsync(_connectionString);
+        await using var dataSource = NpgsqlDataSource.Create(_connectionString);
+        var cache = new InMemoryAliasCache();
+        var resolver = new IdentityResolver(dataSource, cache, new FixedTime(now));
+        var cetip = Assert.IsType<IdentityDecision.Resolved>(await resolver.ResolveAsync(Cdb("CDB-VOLTA")));
+        Assert.IsType<IdentityDecision.Resolved>(await resolver.ResolveAsync(Line("VOLT3", "SEC-VOLTA")));
+        var clash = Assert.IsType<IdentityDecision.Quarantined>(
+            await resolver.ResolveAsync(Clash("CDB-VOLTA", "SEC-VOLTA", "VOLT3")));
+        var applier = new IdentityDecisionApplier(dataSource, cache, new FixedTime(now));
+        EventEnvelope<DqResolved> Decision(string eventId, string decision, string? target) => new(
+            eventId, EventTypes.DqResolved, 1, cetip.InstrumentId.ToString(), now, null, null,
+            new DqResolved(
+                cetip.InstrumentId.ToString(),
+                DqConflictDetected.IdentityPath,
+                decision,
+                "",
+                "bruno",
+                DqCategory.Identity,
+                "issue-" + eventId,
+                TargetInstrumentId: target,
+                QuarantineId: clash.QuarantineId.ToString()));
+
+        await applier.ApplyAsync(Decision("1", "Dismiss", null));
+        await applier.ApplyAsync(Decision("2", DqResolved.AssignInstrument, cetip.InstrumentId.ToString()));
+
+        await using var connection = await OpenAsync();
+        Assert.Equal(cetip.InstrumentId, await OwnerAsync(connection, IdentifierType.B3_SECURITY_ID, "SEC-VOLTA"));
+        Assert.Equal("issue-2", await ScalarAsync(connection, "SELECT issue_id FROM quarantine"));
     }
 
     private async Task<NpgsqlConnection> OpenAsync()

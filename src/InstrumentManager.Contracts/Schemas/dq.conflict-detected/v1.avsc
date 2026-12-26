@@ -120,6 +120,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "JSON do que a fonte mandou, em conflito de identidade: nome, classe, mercado, segmento e identificadores."
+          },
+          {
+            "name": "quarantineId",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Linha em quarentena, quando category é Identity."
           }
         ]
       }

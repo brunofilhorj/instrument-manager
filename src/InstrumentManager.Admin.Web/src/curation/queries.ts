@@ -29,7 +29,7 @@ export function useIssue(issueId: string) {
 export type IssueCommand =
   | { type: 'assign'; assignee: string }
   | { type: 'decide'; decision: IssueDecision }
-  | { type: 'dismiss' };
+  | { type: 'dismiss'; quarantineId?: string };
 
 /** Atribuir, decidir ou descartar. A API devolve o detalhe novo, que já entra no cache. */
 export function useIssueCommand(issueId: string) {
@@ -40,13 +40,13 @@ export function useIssueCommand(issueId: string) {
       const url = `/issues/${encodeURIComponent(issueId)}/${command.type}`;
       if (command.type === 'assign') return quality.post<IssueDetail>(url, { assignee: command.assignee });
       if (command.type === 'decide') return quality.post<IssueDetail>(url, command.decision);
-      return quality.post<IssueDetail>(url);
+      return quality.post<IssueDetail>(url, command.quarantineId ? { quarantineId: command.quarantineId } : undefined);
     },
     onSuccess: (detail) => {
       queries.setQueryData([IssuesKey, 'detail', issueId], detail);
       return queries.invalidateQueries({ queryKey: [IssuesKey, 'list'] });
     },
-    // 409: outra pessoa decidiu antes. A tela passa a mostrar o estado atual.
+    // 409: outra pessoa decidiu antes, ou a fonte mandou outro conteúdo. A tela passa a mostrar o estado atual.
     onError: () => queries.invalidateQueries({ queryKey: [IssuesKey] }),
   });
 }

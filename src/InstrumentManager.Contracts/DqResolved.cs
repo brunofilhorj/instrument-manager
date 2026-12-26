@@ -5,6 +5,7 @@ namespace InstrumentManager.Contracts;
 
 /// <param name="EnrichmentItemId">The item the curator saw, so that a decision about a replaced item is refused.</param>
 /// <param name="Reason">Why the curator refused the item.</param>
+/// <param name="QuarantineId">The quarantined line the curator saw: the identity decision applies to it only.</param>
 public sealed record DqResolved(
     string InstrumentId,
     string Path,
@@ -17,7 +18,8 @@ public sealed record DqResolved(
     DateOnly? ValidTo = null,
     string? TargetInstrumentId = null,
     string? EnrichmentItemId = null,
-    string? Reason = null)
+    string? Reason = null,
+    string? QuarantineId = null)
 {
     /// <summary>The quarantined line belongs to the target instrument, and so does its ticker.</summary>
     public const string AssignInstrument = "AssignInstrument";

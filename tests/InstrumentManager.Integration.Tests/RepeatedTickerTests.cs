@@ -337,7 +337,8 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Identity, null, instrumentId, null, null), CancellationToken.None));
         Assert.True((await issues.AssignAsync(issue.IssueId, choice.Actor, choice.Actor, CancellationToken.None)).IsSuccess);
-        Assert.True((await issues.DecideAsync(issue.IssueId, choice, CancellationToken.None)).IsSuccess);
+        Assert.True((await issues.DecideAsync(
+            issue.IssueId, choice with { QuarantineId = issue.QuarantineId }, CancellationToken.None)).IsSuccess);
 
         var resolved = JsonSerializer.Deserialize<DqResolved>(await TextAsync("SELECT payload::text FROM quality_outbox"))!;
         await new IdentityDecisionApplier(dataSource, new InMemoryAliasCache(), new ManualTime(_recordedAt)).ApplyAsync(

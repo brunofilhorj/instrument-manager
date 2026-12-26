@@ -4,6 +4,8 @@
 # Os IDs vêm da resposta de GET /issues; troque antes de enviar.
 @issueId = 00000000-0000-0000-0000-000000000000
 @enrichmentItemId = 00000000-0000-0000-0000-000000000000
+@quarantineId = 00000000-0000-0000-0000-000000000000
+@instrumentId = 00000000-0000-0000-0000-000000000000
 @claimId = 00000000-0000-0000-0000-000000000000
 @notificationId = 00000000-0000-0000-0000-000000000000
 
@@ -52,6 +54,13 @@ Authorization: Bearer {{login.response.body.access_token}}
 
 { "value": 110, "validTo": "2027-06-30" }
 
+### Decidir de quem é a linha em conflito de identidade; quarantineId vem da issue
+POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/decide
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{ "targetInstrumentId": "{{instrumentId}}", "quarantineId": "{{quarantineId}}" }
+
 ### Aprovar um item de enriquecimento; enrichmentItemId vem da issue
 POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/decide
 Content-Type: application/json
@@ -66,7 +75,7 @@ Authorization: Bearer {{login.response.body.access_token}}
 
 { "decision": "Decline", "reason": "Fora do escopo.", "items": [{ "issueId": "{{issueId}}", "enrichmentItemId": "{{enrichmentItemId}}" }] }
 
-### Descartar (ex.: issue de frescor na subida, ou conflito já resolvido pela política)
+### Descartar (ex.: issue de frescor na subida). Conflito de identidade pede o corpo { "quarantineId": "..." }
 POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/dismiss
 Authorization: Bearer {{login.response.body.access_token}}
 

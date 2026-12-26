@@ -15,7 +15,8 @@ internal static class IssueSql
         issue_id, instrument_id, path, category, status, criticality, instrument_kind,
         reason, claims::text, assignee, opened_at, updated_at, cause_event_id, correlation_id,
         decided_by, decision, winning_claim_id, decision_value::text, valid_to, target_instrument_id,
-        sla_stage, instrument_name, enrichment_item_id, decision_reason, can_create_instrument, incoming::text
+        sla_stage, instrument_name, enrichment_item_id, decision_reason, can_create_instrument, incoming::text,
+        quarantine_id
         """;
 
     public static async Task<Issue?> LockOpenAsync(
@@ -65,12 +66,14 @@ internal static class IssueSql
                 issue_id, instrument_id, path, category, status, criticality, instrument_kind,
                 reason, claims, assignee, opened_at, updated_at, cause_event_id, correlation_id,
                 decided_by, decision, winning_claim_id, decision_value, valid_to, target_instrument_id,
-                sla_stage, instrument_name, enrichment_item_id, decision_reason, can_create_instrument, incoming)
+                sla_stage, instrument_name, enrichment_item_id, decision_reason, can_create_instrument, incoming,
+                quarantine_id)
             VALUES (
                 @issueId, @instrumentId, @path, @category, @status, @criticality, @instrumentKind,
                 @reason, @claims, @assignee, @openedAt, @updatedAt, @causeEventId, @correlationId,
                 @decidedBy, @decision, @winningClaimId, @decisionValue, @validTo, @targetInstrumentId,
-                @slaStage, @instrumentName, @enrichmentItemId, @decisionReason, @canCreateInstrument, @incoming)
+                @slaStage, @instrumentName, @enrichmentItemId, @decisionReason, @canCreateInstrument, @incoming,
+                @quarantineId)
             """,
             connection,
             transaction);
@@ -96,6 +99,7 @@ internal static class IssueSql
                 enrichment_item_id = @enrichmentItemId,
                 can_create_instrument = @canCreateInstrument,
                 incoming = @incoming,
+                quarantine_id = @quarantineId,
                 updated_at = @updatedAt
             WHERE issue_id = @issueId
             """,
@@ -109,6 +113,7 @@ internal static class IssueSql
         command.Parameters.AddWithValue("enrichmentItemId", DbValue(issue.EnrichmentItemId));
         command.Parameters.AddWithValue("canCreateInstrument", issue.CanCreateInstrument);
         command.Parameters.Add(JsonParameter("incoming", issue.Incoming?.GetRawText()));
+        command.Parameters.AddWithValue("quarantineId", DbValue(issue.QuarantineId));
         command.Parameters.AddWithValue("reason", issue.Reason);
         command.Parameters.Add(JsonParameter("claims", ClaimsJson(issue.Claims)));
         command.Parameters.AddWithValue("updatedAt", issue.UpdatedAt);
@@ -395,6 +400,7 @@ internal static class IssueSql
         command.Parameters.AddWithValue("enrichmentItemId", DbValue(issue.EnrichmentItemId));
         command.Parameters.AddWithValue("canCreateInstrument", issue.CanCreateInstrument);
         command.Parameters.Add(JsonParameter("incoming", issue.Incoming?.GetRawText()));
+        command.Parameters.AddWithValue("quarantineId", DbValue(issue.QuarantineId));
         command.Parameters.AddWithValue("decisionReason", DbValue(issue.DecisionReason));
     }
 
@@ -433,7 +439,8 @@ internal static class IssueSql
             reader.IsDBNull(22) ? null : reader.GetString(22),
             reader.IsDBNull(23) ? null : reader.GetString(23),
             reader.GetBoolean(24),
-            reader.IsDBNull(25) ? null : ParseJson(reader.GetString(25)));
+            reader.IsDBNull(25) ? null : ParseJson(reader.GetString(25)),
+            reader.IsDBNull(26) ? null : reader.GetString(26));
 
     private static IssueEvent ReadEvent(NpgsqlDataReader reader) =>
         new(

@@ -44,7 +44,8 @@ public static class IssueWorkflow
     /// Descartar encerra a issue. Só o conflito de identidade e a referência pendente publicam <c>dq.resolved</c>:
     /// o Normalizer precisa saber que a quarentena foi dispensada, ou que o item não espera mais o instrumento.
     /// </summary>
-    public static IssueWorkflowResult Dismiss(Issue issue, string? actor)
+    /// <param name="quarantineId">A linha que o curador viu; obrigatória em conflito de identidade.</param>
+    public static IssueWorkflowResult Dismiss(Issue issue, string? actor, string? quarantineId = null)
     {
         ArgumentNullException.ThrowIfNull(issue);
         if (string.IsNullOrWhiteSpace(actor))
@@ -55,6 +56,8 @@ public static class IssueWorkflow
             return IssueWorkflowResult.Fail(IssueError.NotAssigned(issue.Assignee));
         if (issue.Category is DqCategory.EnrichmentApproval)
             return IssueWorkflowResult.Fail(IssueError.InvalidDecision("Item em aprovação é aprovado ou recusado, não descartado."));
+        if (issue.Category is DqCategory.Identity && CheckLine(issue, quarantineId) is { } replaced)
+            return IssueWorkflowResult.Fail(replaced);
 
         return IssueWorkflowResult.Ok(new CurationOutcome(
             IssueStatus.Dismissed,
@@ -100,6 +103,9 @@ public static class IssueWorkflow
         if (BlankToNull(choice.ClaimId) is not null || CopyValue(choice.Value) is not null || choice.ValidTo is not null)
             return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
                 "Conflito de identidade escolhe o instrumento alvo."));
+
+        if (CheckLine(issue, choice.QuarantineId) is { } replaced)
+            return IssueWorkflowResult.Fail(replaced);
 
         var target = BlankToNull(choice.TargetInstrumentId);
         if (choice.Decision == IssueDecisions.CreateInstrument)
@@ -164,6 +170,16 @@ public static class IssueWorkflow
             reason));
     }
 
+    /// <summary>A issue acompanha o conflito mais recente do instrumento: a decisão só vale para a linha que o curador viu.</summary>
+    private static IssueError? CheckLine(Issue issue, string? quarantineId)
+    {
+        var seen = BlankToNull(quarantineId);
+        if (seen is null)
+            return IssueError.MissingField(nameof(CurationChoice.QuarantineId));
+
+        return seen == issue.QuarantineId ? null : IssueError.LineReplaced();
+    }
+
     private static bool IsAssignee(Issue issue, string actor) =>
         string.Equals(issue.Assignee, actor.Trim(), StringComparison.Ordinal);
 
@@ -186,6 +202,7 @@ public static class IssueWorkflow
 
 /// <param name="Decision">Para item em aprovação e para dizer que a linha é outro instrumento; no resto os demais campos dizem a decisão.</param>
 /// <param name="EnrichmentItemId">O item que o curador viu.</param>
+/// <param name="QuarantineId">A linha em quarentena que o curador viu, em conflito de identidade.</param>
 public sealed record CurationChoice(
     string? Actor,
     string? ClaimId,
@@ -194,7 +211,8 @@ public sealed record CurationChoice(
     string? TargetInstrumentId,
     string? Decision = null,
     string? EnrichmentItemId = null,
-    string? Reason = null);
+    string? Reason = null,
+    string? QuarantineId = null);
 
 public sealed record CurationOutcome(
     IssueStatus Status,

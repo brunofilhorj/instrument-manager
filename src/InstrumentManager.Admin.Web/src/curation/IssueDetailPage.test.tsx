@@ -84,7 +84,7 @@ test('the queue and the detail show the instrument name', async () => {
 
 test('an identity conflict chooses the target instrument, without value or validity', async () => {
   const calls = stubIssue(
-    { category: 'Identity', path: 'identity', claims: [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }] },
+    { category: 'Identity', path: 'identity', quarantineId: 'line-1', claims: [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }] },
     { decide: () => detail({ category: 'Identity', status: 'Resolved', decision: 'AssignInstrument', targetInstrumentId: 'instrument-a' }) },
   );
   renderApp('/issues/issue-1', 'curator');
@@ -96,13 +96,13 @@ test('an identity conflict chooses the target instrument, without value or valid
   await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
 
   await screen.findByRole('status');
-  expect(bodyOf(calls, 'decide')).toEqual({ targetInstrumentId: 'instrument-a' });
+  expect(bodyOf(calls, 'decide')).toEqual({ targetInstrumentId: 'instrument-a', quarantineId: 'line-1' });
 });
 
 test('an identity conflict offers another instrument only when the line can be one', async () => {
   const claims = [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }];
   const calls = stubIssue(
-    { category: 'Identity', path: 'identity', claims, canCreateInstrument: true },
+    { category: 'Identity', path: 'identity', quarantineId: 'line-1', claims, canCreateInstrument: true },
     { decide: () => detail({ category: 'Identity', status: 'Resolved', decision: 'CreateInstrument', decidedBy: 'curator' }) },
   );
   renderApp('/issues/issue-1', 'curator');
@@ -111,7 +111,7 @@ test('an identity conflict offers another instrument only when the line can be o
   await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
 
   expect(await screen.findByRole('status')).toHaveTextContent('É outro instrumento por curator');
-  expect(bodyOf(calls, 'decide')).toEqual({ decision: 'CreateInstrument' });
+  expect(bodyOf(calls, 'decide')).toEqual({ decision: 'CreateInstrument', quarantineId: 'line-1' });
 });
 
 test('a late source can only be dismissed, after confirmation', async () => {
@@ -168,6 +168,55 @@ test('an identity conflict compares the line received with the instrument and sa
   expect(dispute.getByRole('row', { name: 'securityID (B3) 200 e mais 1 diferente 999' })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: /É PETROBRAS PN Passa a ter também: securityID \(B3\) 999\./ })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Conflito de identidade' })).toBeInTheDocument();
+});
+
+test.each([
+  ['decide', { targetInstrumentId: 'instrument-a' }],
+  ['dismiss', {}],
+])('when another line replaced the one on screen, %s is refused until the current line is checked', async (command, choice) => {
+  const line = (quarantineId: string, securityId: string): Partial<Issue> => ({
+    ...Mine,
+    category: 'Identity',
+    path: 'identity',
+    quarantineId,
+    claims: [{ claimId: 'instrument-a', sourceId: 'inoa', value: party() }],
+    incoming: party({ identifiers: [{ type: 'B3_SECURITY_ID', value: securityId }] }),
+  });
+  let current = line('line-1', '111');
+  const calls = stubApi({
+    [`GET ${Url}`]: () => detail(current),
+    [`POST ${Url}/${command}`]: () => {
+      if (current.quarantineId === 'line-2') return detail({ ...current, status: 'Resolved', decision: 'Dismiss', decidedBy: 'curator' });
+      current = line('line-2', '222');
+      return problem(409, 'A fonte enviou outra linha.', 'issue.item-replaced');
+    },
+  });
+  const act = async () => {
+    if (command === 'decide') {
+      await userEvent.click(await screen.findByRole('radio', { name: /PETROBRAS PN/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+    } else {
+      await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar descarte' }));
+    }
+  };
+  renderApp('/issues/issue-1', 'curator');
+
+  await act();
+
+  expect(await screen.findByRole('row', { name: /222/ })).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('A fonte enviou outra linha.');
+  expect(screen.queryByRole('button', { name: 'Decidir' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Conferi a linha atual' }));
+  if (command === 'decide') expect(screen.getByRole('radio', { name: /PETROBRAS PN/ })).not.toBeChecked();
+  await act();
+
+  expect(await screen.findByText(/Descartada por curator/)).toBeInTheDocument();
+  expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+    { ...choice, quarantineId: 'line-1' },
+    { ...choice, quarantineId: 'line-2' },
+  ]);
 });
 
 test('assigns the issue to the signed-in curator', async () => {

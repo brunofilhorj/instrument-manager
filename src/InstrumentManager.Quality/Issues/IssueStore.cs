@@ -143,10 +143,14 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         }, cancellationToken);
     }
 
-    public Task<IssueCommandResult> DismissAsync(Guid issueId, string? actor, CancellationToken cancellationToken) =>
+    public Task<IssueCommandResult> DismissAsync(
+        Guid issueId,
+        string? actor,
+        string? quarantineId,
+        CancellationToken cancellationToken) =>
         ChangeAsync(issueId, issue =>
         {
-            var result = IssueWorkflow.Dismiss(issue, actor);
+            var result = IssueWorkflow.Dismiss(issue, actor, quarantineId);
             return result.IsSuccess
                 ? ChangeStep.Close(actor!.Trim(), result.Outcome!, IssueActions.Dismissed)
                 : ChangeStep.Fail(result.Error!);
@@ -243,7 +247,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             incoming.InstrumentName,
             incoming.EnrichmentItemId,
             CanCreateInstrument: incoming.CanCreateInstrument,
-            Incoming: incoming.Incoming);
+            Incoming: incoming.Incoming,
+            QuarantineId: incoming.QuarantineId);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -269,6 +274,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             EnrichmentItemId = incoming.EnrichmentItemId,
             CanCreateInstrument = incoming.CanCreateInstrument,
             Incoming = incoming.Incoming,
+            QuarantineId = incoming.QuarantineId,
             UpdatedAt = now,
         };
         await IssueSql.UpdateObservationAsync(connection, transaction, observed, cancellationToken);
@@ -325,7 +331,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             BlankToNull(conflict.InstrumentName),
             BlankToNull(conflict.EnrichmentItemId),
             conflict.CanCreateInstrument,
-            conflict.Incoming);
+            conflict.Incoming,
+            BlankToNull(conflict.QuarantineId));
     }
 
     private static string Required(string? value, string name)
@@ -353,7 +360,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         string? InstrumentName,
         string? EnrichmentItemId,
         bool CanCreateInstrument,
-        JsonElement? Incoming);
+        JsonElement? Incoming,
+        string? QuarantineId);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {
