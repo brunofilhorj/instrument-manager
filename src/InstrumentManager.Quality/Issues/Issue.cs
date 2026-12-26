@@ -30,7 +30,8 @@ public sealed record Issue(
     string? InstrumentName = null,
     string? EnrichmentItemId = null,
     string? DecisionReason = null,
-    bool CanCreateInstrument = false);
+    bool CanCreateInstrument = false,
+    JsonElement? Incoming = null);
 
 /// <summary>Quem fez o quê na issue, na ordem em que aconteceu.</summary>
 public sealed record IssueEvent(

@@ -1,14 +1,15 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import { detail, issue } from '../test/issues';
+import { detail, issue, Mine, party } from '../test/issues';
 import { problem, renderApp, stubApi, type RecordedCall } from '../test/renderApp';
 import type { Issue } from './types';
 
 const Url = '/api/quality/issues/issue-1';
 
-/** API de uma issue: cada comando devolve o detalhe com a mudança indicada. */
-function stubIssue(initial: Partial<Issue>, commands: Record<string, (call: RecordedCall) => unknown> = {}) {
+/** API de uma issue, já com o curador: cada comando devolve o detalhe com a mudança indicada. */
+function stubIssue(overrides: Partial<Issue>, commands: Record<string, (call: RecordedCall) => unknown> = {}) {
+  const initial = { ...Mine, ...overrides };
   return stubApi({
     [`GET ${Url}`]: () => detail(initial),
     'GET /api/quality/issues': () => [issue(initial)],
@@ -128,8 +129,49 @@ test('a late source can only be dismissed, after confirmation', async () => {
   expect(await screen.findByRole('status')).toHaveTextContent('Descartada por curator');
 });
 
+test.each([
+  [null, 'Atribua a issue a você para decidir.', 'Atribuir a mim'],
+  ['ana', 'Esta issue está com ana. Assuma-a para decidir.', 'Assumir a issue'],
+])('an issue assigned to %s only shows the dispute until the curator takes it', async (assignee, text, button) => {
+  const calls = stubIssue({ assignee, status: assignee ? 'Assigned' : 'Open' }, { assign: () => detail(Mine) });
+  renderApp('/issues/issue-1', 'curator');
+
+  expect(await screen.findByText('110')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Responsável' })).toHaveTextContent(text);
+  expect(screen.queryByRole('button', { name: 'Decidir' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: button }));
+
+  expect(await screen.findByRole('button', { name: 'Decidir' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Descartar' })).toBeInTheDocument();
+  expect(bodyOf(calls, 'assign')).toEqual({ assignee: 'curator' });
+});
+
+test('an identity conflict compares the line received with the instrument and says what choosing it does', async () => {
+  const code = (type: string, value: string) => ({ type, value });
+  stubIssue({
+    category: 'Identity',
+    path: 'identity',
+    instrumentName: 'PETROBRAS PN',
+    claims: [{
+      claimId: 'instrument-a',
+      sourceId: 'inoa',
+      value: party({ currentLineId: '200', identifiers: [code('B3_SECURITY_ID', '300'), code('B3_SECURITY_ID', '200'), code('TICKER', 'PETR4')] }),
+    }],
+    incoming: party({ name: 'PETR4 TERMO', market: 'EquityForward', identifiers: [code('B3_SECURITY_ID', '999'), code('TICKER', 'PETR4')] }),
+  });
+  renderApp('/issues/issue-1', 'curator');
+
+  const dispute = within(await screen.findByRole('region', { name: 'O que está em disputa' }));
+  expect(dispute.getByRole('row', { name: 'Mercado Cash diferente EquityForward' })).toBeInTheDocument();
+  expect(dispute.getByRole('row', { name: 'Ticker PETR4 igual PETR4' })).toBeInTheDocument();
+  expect(dispute.getByRole('row', { name: 'securityID (B3) 200 e mais 1 diferente 999' })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: /É PETROBRAS PN Passa a ter também: securityID \(B3\) 999\./ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Conflito de identidade' })).toBeInTheDocument();
+});
+
 test('assigns the issue to the signed-in curator', async () => {
-  const calls = stubIssue({}, { assign: () => detail({ status: 'Assigned', assignee: 'curator' }) });
+  const calls = stubIssue({ status: 'Open', assignee: null }, { assign: () => detail(Mine) });
   renderApp('/issues/issue-1', 'curator');
 
   await userEvent.click(await screen.findByRole('button', { name: 'Atribuir a mim' }));
@@ -142,7 +184,7 @@ test('assigns the issue to the signed-in curator', async () => {
 test('when someone else decided first, shows the reason and the current state', async () => {
   let decided = false;
   stubApi({
-    [`GET ${Url}`]: () => detail(decided ? { status: 'Resolved', decision: 'ChooseClaim', decidedBy: 'ana', winningClaimId: 'claim-112' } : {}),
+    [`GET ${Url}`]: () => detail(decided ? { status: 'Resolved', decision: 'ChooseClaim', decidedBy: 'ana', winningClaimId: 'claim-112' } : Mine),
     [`POST ${Url}/decide`]: () => {
       decided = true;
       return problem(409, 'Transição de Resolved para Resolved não é permitida.', 'issue.invalid-transition');

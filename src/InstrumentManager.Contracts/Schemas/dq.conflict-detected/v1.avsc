@@ -114,6 +114,12 @@
             "type": "boolean",
             "default": false,
             "doc": "O curador pode dizer que a linha em quarentena é outro instrumento."
+          },
+          {
+            "name": "incoming",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "JSON do que a fonte mandou, em conflito de identidade: nome, classe, mercado, segmento e identificadores."
           }
         ]
       }

@@ -136,7 +136,8 @@ internal static class SampleEvents
             "CDB",
             "CDBR260086U",
             "item-1",
-            CanCreateInstrument: true);
+            CanCreateInstrument: true,
+            Incoming: Json("""{"name":"PETROBRAS PN"}"""));
 
     private static JsonElement Json(string json)
     {

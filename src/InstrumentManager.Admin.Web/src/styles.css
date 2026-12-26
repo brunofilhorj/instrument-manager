@@ -210,6 +210,7 @@ td button { margin-top: 0.4rem; }
   overflow-wrap: anywhere;
 }
 .option input { grid-row: span 2; }
+.option:has(.mono) input { grid-row: span 3; }
 .option strong { font-size: 1.25rem; }
 .option span { grid-column: 2; color: var(--muted); font-size: 0.9rem; }
 .option.free { border-style: dashed; }
@@ -221,6 +222,12 @@ div.option strong, div.option span { grid-column: 1 / -1; }
 div.option:hover { border-color: var(--gray); }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; }
+
+/* Comparação do conflito de identidade: a cor marca a diferença, e o texto diz qual é. */
+.identity td { overflow-wrap: anywhere; min-width: 9rem; }
+.identity td.differs { background: var(--chip); color: var(--chip-ink); }
+.identity .verdict { color: var(--muted); }
+.identity .differs .verdict { color: inherit; font-weight: 600; }
 
 /* Linha do tempo */
 .history { list-style: none; margin: 0; padding: 0; }

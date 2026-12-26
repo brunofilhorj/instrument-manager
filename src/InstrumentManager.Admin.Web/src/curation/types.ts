@@ -5,7 +5,7 @@ export type SlaStage = 'Warning' | 'Owner' | 'Alert';
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-/** Em conflito de identidade, `claimId` é o instrumento candidato. */
+/** Em conflito de identidade, `claimId` é o instrumento candidato e `value` é o retrato dele (`IdentityParty`). */
 export interface DisputedClaim {
   claimId: string;
   sourceId: string;
@@ -40,6 +40,8 @@ export interface Issue {
   decisionReason?: string | null;
   /** Conflito de identidade em que a linha pode ser outro instrumento. */
   canCreateInstrument?: boolean;
+  /** O que a fonte mandou, em conflito de identidade (`IdentityParty`). */
+  incoming?: JsonValue;
 }
 
 export interface IssueEvent {

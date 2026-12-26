@@ -152,6 +152,16 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(0, await IngestAsync("b2", [other]));
 
         Assert.Contains("outro mercado", await TextAsync("SELECT reason FROM quarantine"), StringComparison.Ordinal);
+        var conflict = JsonSerializer.Deserialize<DqConflictDetected>(
+            await TextAsync("SELECT payload::text FROM normalizer_outbox WHERE type = 'dq.conflict-detected'"))!;
+        var known = conflict.Claims[0].Value.Deserialize<IdentityParty>(JsonSerializerOptions.Web)!;
+        var incoming = conflict.Incoming!.Value.Deserialize<IdentityParty>(JsonSerializerOptions.Web)!;
+        Assert.Equal(known.Name, conflict.InstrumentName);
+        Assert.Equal(("Cash", Previous), (known.Market, known.CurrentLineId));
+        Assert.Contains(new IdentityCode("B3_SECURITY_ID", Previous), known.Identifiers);
+        Assert.Contains(new IdentityCode("TICKER", "PETR4"), known.Identifiers);
+        Assert.Equal(("OddLot", null), (incoming.Market, incoming.CurrentLineId));
+        Assert.Contains(new IdentityCode("B3_SECURITY_ID", Current), incoming.Identifiers);
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument"));
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument_aliases WHERE id_type = 'B3_SECURITY_ID'"));
         Assert.Equal(Previous, await ResolvedAsync("identifiers.B3_SECURITY_ID"));
@@ -326,6 +336,7 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
             CancellationToken.None);
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Identity, null, instrumentId, null, null), CancellationToken.None));
+        Assert.True((await issues.AssignAsync(issue.IssueId, choice.Actor, choice.Actor, CancellationToken.None)).IsSuccess);
         Assert.True((await issues.DecideAsync(issue.IssueId, choice, CancellationToken.None)).IsSuccess);
 
         var resolved = JsonSerializer.Deserialize<DqResolved>(await TextAsync("SELECT payload::text FROM quality_outbox"))!;

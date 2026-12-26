@@ -64,6 +64,11 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Identity, null, conflict.InstrumentId, DqConflictDetected.IdentityPath, null),
             CancellationToken.None));
+        Assert.Equal(IssueError.NotAssignedCode, (await issues.DecideAsync(
+            issue.IssueId,
+            new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString()),
+            CancellationToken.None)).Error!.Code);
+        Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
         Assert.False((await issues.DecideAsync(
             issue.IssueId,
             new CurationChoice("bruno", null, null, null, null, DqResolved.CreateInstrument),
@@ -144,6 +149,7 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Identity, null, conflict.InstrumentId, DqConflictDetected.IdentityPath, null),
             CancellationToken.None));
+        Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
         Assert.True((await issues.DismissAsync(issue.IssueId, "bruno", CancellationToken.None)).IsSuccess);
 
         var resolved = await ResolvedAsync(connection, conflict.InstrumentId);

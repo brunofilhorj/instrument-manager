@@ -16,6 +16,9 @@ public sealed record IssueError(string Code, string Message)
     /// <summary>A issue passou a tratar de outro item depois que o curador a abriu.</summary>
     public const string ItemReplacedCode = "issue.item-replaced";
 
+    /// <summary>Quem decide ou descarta não é o responsável pela issue.</summary>
+    public const string NotAssignedCode = "issue.not-assigned";
+
     public static IssueError NotFound(Guid issueId) =>
         new(NotFoundCode, $"Issue '{issueId}' não encontrada.");
 
@@ -24,6 +27,11 @@ public sealed record IssueError(string Code, string Message)
 
     public static IssueError ItemReplaced() =>
         new(ItemReplacedCode, "A fonte enviou outro conteúdo depois que você abriu este item. Confira o atual antes de decidir.");
+
+    public static IssueError NotAssigned(string? assignee) =>
+        new(NotAssignedCode, assignee is null
+            ? "Atribua a issue a você antes de decidir ou descartar."
+            : $"A issue está com {assignee}. Assuma-a antes de decidir ou descartar.");
 
     public static IssueError InvalidDecision(string detail) =>
         new(InvalidDecisionCode, detail);

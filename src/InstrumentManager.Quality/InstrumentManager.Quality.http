@@ -31,7 +31,7 @@ GET {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}
 Accept: application/json
 Authorization: Bearer {{login.response.body.access_token}}
 
-### Atribuir a issue
+### Atribuir a issue. Só o responsável decide ou descarta
 POST {{InstrumentManager.Quality_HostAddress}}/issues/{{issueId}}/assign
 Content-Type: application/json
 Authorization: Bearer {{login.response.body.access_token}}

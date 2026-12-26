@@ -30,6 +30,20 @@ export function issue(overrides: Partial<Issue> = {}): Issue {
   };
 }
 
+/** Issue that the signed-in curator already took, so that the page lets them decide. */
+export const Mine: Partial<Issue> = { status: 'Assigned', assignee: 'curator' };
+
+/** One side of an identity conflict, as the event carries it. */
+export const party = (overrides: { [key: string]: JsonValue } = {}): JsonValue => ({
+  name: 'PETROBRAS PN',
+  kind: 'Equity',
+  market: 'Cash',
+  segment: 'EquityCash',
+  currentLineId: null,
+  identifiers: [],
+  ...overrides,
+});
+
 export const detail = (overrides: Partial<Issue> = {}): IssueDetail => ({
   issue: issue(overrides),
   events: [{ issueEventId: 1, action: 'Opened', actor: 'system', recordedAt: '2026-12-12T15:00:00+00:00' }],

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Enrichment.Pipeline;
@@ -99,7 +101,7 @@ public sealed class EnrichmentApprovalTests(PostgresFixture postgres) : Enrichme
         await SendAsync(Item(2, minutes: 1));
 
         await AssertProblemAsync(await DecideAsync(seen, "Approve"), HttpStatusCode.Conflict, IssueError.ItemReplacedCode);
-        var current = Assert.Single(await IssuesAsync());
+        var current = Assert.Single(await IssuesAsync("Assigned"));
         Assert.Equal(seen.IssueId, current.IssueId);
         Assert.NotEqual(seen.EnrichmentItemId, current.EnrichmentItemId);
     }
@@ -179,11 +181,36 @@ public sealed class EnrichmentApprovalTests(PostgresFixture postgres) : Enrichme
     }
 
     [Fact]
+    public async Task Selection_takes_the_free_item_and_refuses_the_one_of_somebody_else()
+    {
+        Policy(ApprovalMode.Manual);
+        await SendAsync(Item(1, key: "a"));
+        await SendAsync(Item(2, key: "b", instruments: "instr-2"));
+        var issues = await IssuesAsync();
+        await AssignAsync(issues[1], "ana");
+
+        using var response = await Curator.PostAsJsonAsync("/issues/approvals/decide", new
+        {
+            decision = "Approve",
+            items = issues.Select(issue => new { issueId = issue.IssueId, enrichmentItemId = issue.EnrichmentItemId }),
+        });
+        var results = (await response.Content.ReadFromJsonAsync<ApprovalResult[]>())!;
+
+        Assert.Equal([null, IssueError.NotAssignedCode], results.Select(result => result.Code));
+        Assert.Equal(LocalUsers.Curator, Assert.Single(await IssuesAsync("Resolved")).Assignee);
+        var detail = await Curator.GetFromJsonAsync<JsonElement>($"/issues/{issues[0].IssueId}");
+        Assert.Equal(
+            ["Opened", "Assigned", "Resolved"],
+            detail.GetProperty("events").EnumerateArray().Select(item => item.GetProperty("action").GetString()));
+    }
+
+    [Fact]
     public async Task Approval_is_neither_dismissed_nor_decided_as_a_field()
     {
         Policy(ApprovalMode.Manual);
         await SendAsync(Item(1));
         var issue = Assert.Single(await IssuesAsync());
+        await AssignAsync(issue);
 
         await AssertProblemAsync(
             await Curator.PostAsync($"/issues/{issue.IssueId}/dismiss", null), HttpStatusCode.BadRequest, IssueError.InvalidDecisionCode);

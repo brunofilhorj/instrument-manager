@@ -4,7 +4,7 @@ import { formatDateTime } from '../format';
 import { PageHeader } from '../layout/PageHeader';
 import { ApprovalBatch } from './ApprovalBatch';
 import { describeChange, waitingItem } from './enrichmentItem';
-import { CategoryLabels, CriticalityLabels, SlaStageLabels, StatusLabels } from './labels';
+import { CategoryLabels, CriticalityLabels, SlaStageLabels, StatusLabels, titleOf } from './labels';
 import { useIssues } from './queries';
 import { isPendingDecision, type Issue } from './types';
 
@@ -169,7 +169,7 @@ function IssueTable({ issues, selected, onSelect }: IssueTableProps) {
                 </td>
               )}
               <td>
-                <Link to={`/issues/${issue.issueId}`}>{issue.path}</Link>
+                <Link to={`/issues/${issue.issueId}`}>{titleOf(issue)}</Link>
                 {issue.category === 'EnrichmentApproval' && (
                   <>
                     <small>{describeChange(issue)} · {issue.claims[0]?.sourceId}</small>

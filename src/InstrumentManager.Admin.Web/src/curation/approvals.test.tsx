@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import { approval, issue } from '../test/issues';
+import { approval, issue, Mine } from '../test/issues';
 import { problem, renderApp, stubApi } from '../test/renderApp';
 import type { Issue } from './types';
 
@@ -9,7 +9,7 @@ const Url = '/api/quality/issues/issue-1';
 const detailOf = (current: Issue) => ({ issue: current, events: [] });
 
 test('approves the item on the screen after showing what changes', async () => {
-  const waiting = approval({}, { rating: 'Buy', horizon: 12 }, { rating: 'Hold', horizon: 12 });
+  const waiting = approval(Mine, { rating: 'Buy', horizon: 12 }, { rating: 'Hold', horizon: 12 });
   const calls = stubApi({
     [`GET ${Url}`]: () => detailOf(waiting),
     [`POST ${Url}/decide`]: () => detailOf({ ...waiting, status: 'Resolved', decision: 'Approve', decidedBy: 'curator' }),
@@ -28,7 +28,7 @@ test('approves the item on the screen after showing what changes', async () => {
 });
 
 test('declining needs a reason', async () => {
-  const waiting = approval({}, { rating: 'Buy' });
+  const waiting = approval(Mine, { rating: 'Buy' });
   const calls = stubApi({
     [`GET ${Url}`]: () => detailOf(waiting),
     [`POST ${Url}/decide`]: () =>
@@ -50,12 +50,12 @@ test('declining needs a reason', async () => {
 });
 
 test('when the source sent other content meanwhile, warns, reloads and asks to check it', async () => {
-  let current = approval({}, { rating: 'Buy' });
+  let current = approval(Mine, { rating: 'Buy' });
   const calls = stubApi({
     [`GET ${Url}`]: () => detailOf(current),
     [`POST ${Url}/decide`]: () => {
       if (current.enrichmentItemId === 'item-2') return detailOf({ ...current, status: 'Resolved', decision: 'Approve', decidedBy: 'curator' });
-      current = approval({ enrichmentItemId: 'item-2' }, { rating: 'Sell' });
+      current = approval({ ...Mine, enrichmentItemId: 'item-2' }, { rating: 'Sell' });
       return problem(409, 'A fonte enviou outro conteúdo.', 'issue.item-replaced');
     },
   });
@@ -118,6 +118,7 @@ test('a pending reference shows what was not found and can only be dismissed', a
     [`GET ${Url}`]: () =>
       detailOf(
         issue({
+          ...Mine,
           category: 'PendingReference',
           path: 'reference',
           instrumentId: 'parceiro:analystNote:N-1',

@@ -1,6 +1,4 @@
-using System.Text.Json;
 using InstrumentManager.Contracts;
-using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 
 namespace InstrumentManager.Normalizer.Identity;
@@ -11,19 +9,19 @@ namespace InstrumentManager.Normalizer.Identity;
 /// </summary>
 internal static class IdentityConflict
 {
+    /// <param name="parties">Os instrumentos em disputa, na ordem da quarentena.</param>
+    /// <param name="incoming">O que a fonte mandou; nulo quando o mapeamento não chegou a uma linha.</param>
     public static (string Subject, DqConflictDetected Event) Create(
         Guid quarantineId,
         SourceProfile source,
         string reason,
-        IReadOnlyList<Guid> instrumentIds,
-        InstrumentKind? kind,
-        string? instrumentName = null,
+        IReadOnlyList<(Guid InstrumentId, IdentityParty Party)> parties,
+        IdentityParty? incoming,
         bool canCreateInstrument = false)
     {
-        var parties = instrumentIds.Distinct().ToArray();
-        var subject = parties.Length == 0 ? quarantineId.ToString() : parties[0].ToString();
+        var subject = parties.Count == 0 ? quarantineId.ToString() : parties[0].InstrumentId.ToString();
         var claims = parties
-            .Select(id => new DisputedClaim(id.ToString(), source.SourceId, JsonSerializer.SerializeToElement(id.ToString())))
+            .Select(party => new DisputedClaim(party.InstrumentId.ToString(), source.SourceId, party.Party.ToJson()))
             .ToArray();
 
         return (subject, new DqConflictDetected(
@@ -33,8 +31,10 @@ internal static class IdentityConflict
             reason,
             DqCategory.Identity,
             Criticality: null,
-            kind?.ToString(),
-            instrumentName,
-            CanCreateInstrument: canCreateInstrument));
+            incoming?.Kind,
+            // The issue is keyed by the instrument, so it carries the name of the instrument and not of the line.
+            parties.Count == 0 ? incoming?.Name : parties[0].Party.Name,
+            CanCreateInstrument: canCreateInstrument,
+            Incoming: incoming?.ToJson()));
     }
 }

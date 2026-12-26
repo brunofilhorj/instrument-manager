@@ -63,7 +63,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             CancellationToken.None);
         var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
 
-        await PostAsync($"/issues/{issueId}/assign", new { actor = "ana", assignee = "bruno" });
+        await PostAsync($"/issues/{issueId}/assign", new { assignee = "curator" });
         var decided = await PostAsync($"/issues/{issueId}/decide", new { actor = "bruno", claimId = "claim-110", validTo = "2027-06-30" });
 
         Assert.Equal("Resolved", decided.GetProperty("issue").GetProperty("status").GetString());
@@ -91,6 +91,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             Conflict("evt-value", informed, "fixedIncome.indexRate", "Conflito.", Claim("a", "110%"), Claim("b", "112%")),
             CancellationToken.None);
         var informedId = (await GetAsync($"/issues?instrumentId={informed}"))[0].GetProperty("issueId").GetGuid();
+        await AssignAsync(informedId);
         await PostAsync($"/issues/{informedId}/decide", new { actor = "bruno", value = Json("\"110%\""), validTo = "2027-01-01" });
 
         var informedPayload = await OutboxPayloadAsync(informed);
@@ -103,6 +104,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             Conflict("evt-dismiss", dismissed, "fixedIncome.indexRate", "Conflito.", Claim("a", "110%"), Claim("b", "112%")),
             CancellationToken.None);
         var dismissedId = (await GetAsync($"/issues?instrumentId={dismissed}"))[0].GetProperty("issueId").GetGuid();
+        await AssignAsync(dismissedId);
         var detail = await PostAsync($"/issues/{dismissedId}/dismiss", new { actor = "bruno" });
 
         Assert.Equal("Dismissed", detail.GetProperty("issue").GetProperty("status").GetString());
@@ -131,6 +133,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             CancellationToken.None);
         var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}&category=Identity"))[0].GetProperty("issueId").GetGuid();
 
+        await AssignAsync(issueId);
         await PostAsync($"/issues/{issueId}/dismiss", new { actor = "bruno" });
 
         var payload = await OutboxPayloadAsync(instrumentId);
@@ -152,6 +155,7 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
                 conflict with { Data = (DqConflictDetected)conflict.Data with { Category = DqCategory.PendingReference } }, CancellationToken.None);
         }
 
+        await AssignAsync(await IssueIdAsync(dismissed));
         await PostAsync($"/issues/{await IssueIdAsync(dismissed)}/dismiss", new { });
         await Handler.HandleAsync(Cleared("evt-other", cleared, path, DqCategory.Field), CancellationToken.None);
         Assert.Equal("Open", (await GetAsync($"/issues?instrumentId={cleared}"))[0].GetProperty("status").GetString());
@@ -175,12 +179,19 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             CancellationToken.None);
         var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}"))[0].GetProperty("issueId").GetGuid();
 
+        using var unassigned = await _client.PostAsJsonAsync($"/issues/{issueId}/decide", new { claimId = "a" });
+        using var unassignedDismiss = await _client.PostAsync($"/issues/{issueId}/dismiss", null);
+        await AssignAsync(issueId, "ana");
+        using var ofSomebodyElse = await _client.PostAsJsonAsync($"/issues/{issueId}/decide", new { claimId = "a" });
+        await AssignAsync(issueId);
         using var missingChoice = await _client.PostAsJsonAsync($"/issues/{issueId}/decide", new { actor = "bruno" });
         using var unknown = await _client.PostAsJsonAsync($"/issues/{Guid.CreateVersion7()}/assign", new { actor = "ana", assignee = "bruno" });
         using var badFilter = await _client.GetAsync("/issues?status=waiting");
         await PostAsync($"/issues/{issueId}/decide", new { actor = "bruno", claimId = "a" });
         using var again = await _client.PostAsJsonAsync($"/issues/{issueId}/decide", new { actor = "bruno", claimId = "b" });
 
+        foreach (var refused in new[] { unassigned, unassignedDismiss, ofSomebodyElse })
+            await AssertProblemAsync(refused, HttpStatusCode.Conflict, IssueError.NotAssignedCode);
         await AssertProblemAsync(missingChoice, HttpStatusCode.BadRequest, IssueError.InvalidDecisionCode);
         await AssertProblemAsync(unknown, HttpStatusCode.NotFound, IssueError.NotFoundCode);
         await AssertProblemAsync(badFilter, HttpStatusCode.BadRequest, IssueError.InvalidFilterCode);
@@ -251,6 +262,9 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Equal(marked.GetProperty("readAt").GetString(), again.GetProperty("readAt").GetString());
         await AssertProblemAsync(unknown, HttpStatusCode.NotFound, NotificationError.NotFoundCode);
     }
+
+    private Task AssignAsync(Guid issueId, string assignee = "curator") =>
+        PostAsync($"/issues/{issueId}/assign", new { assignee });
 
     private DqEventHandler Handler => _api.Services.GetRequiredService<DqEventHandler>();
 
