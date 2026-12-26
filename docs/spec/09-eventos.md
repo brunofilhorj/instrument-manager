@@ -19,7 +19,7 @@
 | `raw.stored` | Landing | im.raw.stored.v1; SourceId:BatchId | Normalizer | URI do objeto, hash, tamanho, formato |
 | `ingest.batch-normalized` | Normalizer | im.ingest.v1; SourceId:BatchId | Admin.Api (diário de eventos) | Fonte, lote, formato, candidates e itens de enriquecimento gerados, versão do perfil e itens não publicados agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`, `SupersededLine`) e classe, com quantidade e até cinco exemplos |
 | `instrument.candidate` | Normalizer | im.instrument.candidate.v1; identificador preferencial | Master | Claims, identificadores, matchScore |
-| `dq.conflict-detected` | Master (campo), Normalizer (identidade e referência pendente), Enrichment (aprovação) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId`, `CanCreateInstrument` |
+| `dq.conflict-detected` | Master (campo), Normalizer (identidade e referência pendente), Enrichment (aprovação) | im.dq.v1; InstrumentId | Quality | Caminho, claims em disputa, motivo, `Category` (`Field`, `Identity`, `SourceFreshness`, `EnrichmentApproval`, `PendingReference`), `Criticality`, `InstrumentKind`, `InstrumentName`, `EnrichmentItemId`, `CanCreateInstrument`, `Incoming` |
 | `dq.shadow-divergence-detected` | Master | im.dq.v1; InstrumentId | Quality | Caminho, fonte Shadow, valor Active, valor Shadow, outcome que resultaria |
 | `dq.conflict-cleared` | Quem abriu o conflito (Normalizer, Enrichment) | im.dq.v1; InstrumentId | Quality | Caminho, `Category` e motivo. Encerra a issue aberta, com ator `system` |
 | `dq.resolved` | Quality | im.dq.v1; InstrumentId | Master (campo), Normalizer (identidade), Enrichment (aprovação) | Caminho, decisão, claim vencedor (vazio quando o curador informa `Value`), quem decidiu, `Category`, `IssueId`, `Value`, `ValidTo`, `TargetInstrumentId`, `EnrichmentItemId`, `Reason` |
@@ -38,7 +38,7 @@
 
 ### Campos de `dq.conflict-detected` e `dq.resolved`
 
-`Category` é obrigatória nos dois (Fase 2.0). `InstrumentName` é opcional: o Master grava o nome do instrumento e o Normalizer o nome do item em quarentena, e a Quality o guarda na issue para a fila de curadoria.
+`Category` é obrigatória nos dois (Fase 2.0). `InstrumentName` é opcional: o Master e o Normalizer gravam o nome do instrumento (na quarentena sem instrumento, o nome do item recebido), e a Quality o guarda na issue para a fila de curadoria.
 
 `EnrichmentItemId` acompanha `EnrichmentApproval`: no conflito, é o item em aprovação; na decisão, o item que o curador viu.
 
@@ -48,7 +48,7 @@ O Master grava `Category = Field`, a criticidade da política do caminho e a cla
 
 Referência pendente: `InstrumentId` é a chave do item (`SourceId:Type:ItemKey`), `Path` é `pendingReference` e `Claims` lista os identificadores que não acharam instrumento. A criticidade é a do tipo de enriquecimento; candidate sai sem ela.
 
-Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims` lista os instrumentos em disputa — `claimId` e o valor JSON são o `instrument_id`, `sourceId` é a fonte. A chave é o primeiro instrumento dessa lista. Quarentena sem instrumento (mapeamento que não chegou a uma linha) usa o id da quarentena como chave. `InstrumentKind` vem do pedido de resolução quando ele existe.
+Conflito de identidade: `Path` é `identity` (não é caminho de campo). `Claims` lista os instrumentos em disputa: `claimId` é o `instrument_id`, `sourceId` é a fonte e o valor é o retrato do instrumento. `Incoming` é o que a fonte mandou, no mesmo formato (`IdentityParty`: `{ name, kind, market, segment, currentLineId, identifiers: [{ type, value }] }`), para o curador comparar os dois lados. O retrato é o que o Normalizer conhece no momento do conflito: nome e mercado da criação do instrumento, e os códigos vigentes, sem os de escopo de outra fonte. `Incoming` fica ausente quando o mapeamento não chegou a uma linha. A chave é o primeiro instrumento dessa lista. Quarentena sem instrumento (mapeamento que não chegou a uma linha) usa o id da quarentena como chave. `InstrumentKind` vem do pedido de resolução quando ele existe.
 
 `Value` em `dq.resolved` é o JSON informado pelo curador quando não escolhe um claim; nesse caso `WinningClaimId` vai vazio. `ValidTo` é a data de calendário em que o override expira. `TargetInstrumentId` é o instrumento escolhido numa decisão de identidade (`AssignInstrument`). Com `CanCreateInstrument` no conflito, o curador também pode decidir `CreateInstrument`, sem alvo: a linha é outro instrumento, e o próximo lote da fonte o cria (`03-identidade.md`, ajuste 13).
 

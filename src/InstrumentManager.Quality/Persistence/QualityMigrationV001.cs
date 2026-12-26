@@ -38,6 +38,8 @@ public static class QualityMigrationV001
             enrichment_item_id text NULL,
             decision_reason text NULL,
             can_create_instrument boolean NOT NULL DEFAULT false,
+            -- O que a fonte mandou, em conflito de identidade, para comparar com os instrumentos de claims.
+            incoming jsonb NULL,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
             CONSTRAINT ck_issue_category CHECK (category IN (

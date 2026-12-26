@@ -90,7 +90,7 @@ Tomadas com o usuário ao abrir a fase. O desenho detalhado está em `design.md`
 
 5.1. O serviço Quality mantém as issues de curadoria: conflito de campo (`dq.conflict-detected` do Master), conflito de identidade (quarentena do Normalizer) e fonte atrasada (SLA de frescor).
 
-5.2. Issue tem ciclo Open → Assigned → Resolved ou Dismissed, com histórico de quem fez o quê.
+5.2. Issue tem ciclo Open → Assigned → Resolved ou Dismissed, com histórico de quem fez o quê. Só o responsável decide ou descarta; na aprovação em lote, o item sem responsável é assumido por quem decide.
 
 5.3. O SLA vem do Registry, por criticidade e classe, com etapas de escalonamento (aviso, responsável, alerta). Cada etapa gera notificação para os usuários ou papéis do Registry, vista na Admin.Web; a etapa de alerta e a fonte atrasada também disparam alerta no Grafana. Não há chat nem e-mail nesta fase.
 

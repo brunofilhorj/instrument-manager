@@ -51,6 +51,7 @@ Fonte da verdade do instrumento: ID interno imutável, tipo, emissor, termos con
 Regras de validação, detecção de conflito entre fontes, SLA de frescor, fila de revisão manual e overrides auditados.
 
 - **Dados próprios:** Regras, issues, decisões de curadoria
+- **Responsável pela issue:** só ele decide ou descarta, e a API recusa os demais. Qualquer curador pode assumir a issue de outro, e a troca fica no histórico. Na aprovação em lote, o item sem responsável é assumido por quem decide, e o que está com outra pessoa é recusado.
 - **Publica:** `dq.conflict-detected, dq.resolved`
 - **Consome:** `instrument.candidate`
 - **Tecnologia sugerida:** Motor de regras + UI de curadoria

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using InstrumentManager.Contracts;
 using InstrumentManager.Quality.Outbox;
 using InstrumentManager.Quality.Persistence;
@@ -121,6 +122,27 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// One item of a batch approval. An item nobody took is assigned to who decides it, in the same transaction; one
+    /// that is with somebody else is refused.
+    /// </summary>
+    public Task<IssueCommandResult> DecideInBatchAsync(Guid issueId, CurationChoice choice, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(choice);
+        return ChangeAsync(issueId, issue =>
+        {
+            var takes = issue.Status is IssueStatus.Open && !string.IsNullOrWhiteSpace(choice.Actor);
+            var actor = choice.Actor?.Trim();
+            var result = IssueWorkflow.Decide(
+                takes ? issue with { Status = IssueStatus.Assigned, Assignee = actor } : issue, choice);
+            if (!result.IsSuccess)
+                return ChangeStep.Fail(result.Error!);
+
+            var step = ChangeStep.Close(actor!, result.Outcome!, IssueActions.Resolved);
+            return takes ? step with { Assignee = actor } : step;
+        }, cancellationToken);
+    }
+
     public Task<IssueCommandResult> DismissAsync(Guid issueId, string? actor, CancellationToken cancellationToken) =>
         ChangeAsync(issueId, issue =>
         {
@@ -149,7 +171,12 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         if (step.Assignee is not null)
             await IssueSql.UpdateAssignmentAsync(connection, transaction, issueId, step.Assignee, now, cancellationToken);
         if (step.Outcome is not null)
+        {
+            if (step.Assignee is not null)
+                await IssueSql.InsertEventAsync(
+                    connection, transaction, issueId, eventId: null, IssueActions.Assigned, step.Actor!, now, cancellationToken);
             await CloseAsync(connection, transaction, issue, step.Actor!, step.Outcome, now, cancellationToken);
+        }
 
         await IssueSql.InsertEventAsync(
             connection, transaction, issueId, eventId: null, step.Action!, step.Actor!, now, cancellationToken);
@@ -215,7 +242,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             SlaStage: null,
             incoming.InstrumentName,
             incoming.EnrichmentItemId,
-            CanCreateInstrument: incoming.CanCreateInstrument);
+            CanCreateInstrument: incoming.CanCreateInstrument,
+            Incoming: incoming.Incoming);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -240,6 +268,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             Claims = incoming.Claims,
             EnrichmentItemId = incoming.EnrichmentItemId,
             CanCreateInstrument = incoming.CanCreateInstrument,
+            Incoming = incoming.Incoming,
             UpdatedAt = now,
         };
         await IssueSql.UpdateObservationAsync(connection, transaction, observed, cancellationToken);
@@ -295,7 +324,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             BlankToNull(envelope.CorrelationId),
             BlankToNull(conflict.InstrumentName),
             BlankToNull(conflict.EnrichmentItemId),
-            conflict.CanCreateInstrument);
+            conflict.CanCreateInstrument,
+            conflict.Incoming);
     }
 
     private static string Required(string? value, string name)
@@ -322,7 +352,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         string? CorrelationId,
         string? InstrumentName,
         string? EnrichmentItemId,
-        bool CanCreateInstrument);
+        bool CanCreateInstrument,
+        JsonElement? Incoming);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {

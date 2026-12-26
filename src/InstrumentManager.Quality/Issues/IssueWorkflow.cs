@@ -3,7 +3,7 @@ using InstrumentManager.Contracts;
 
 namespace InstrumentManager.Quality.Issues;
 
-/// <summary>Regras do ciclo Open → Assigned → Resolved ou Dismissed, sem I/O.</summary>
+/// <summary>Regras do ciclo Open → Assigned → Resolved ou Dismissed, sem I/O. Só o responsável decide ou descarta.</summary>
 public static class IssueWorkflow
 {
     public static IssueError? Assign(IssueStatus status, string? actor, string? assignee)
@@ -27,6 +27,8 @@ public static class IssueWorkflow
             return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.Actor)));
         if (issue.Status is not (IssueStatus.Open or IssueStatus.Assigned))
             return IssueWorkflowResult.Fail(IssueError.InvalidTransition(issue.Status, IssueStatus.Resolved));
+        if (!IsAssignee(issue, choice.Actor))
+            return IssueWorkflowResult.Fail(IssueError.NotAssigned(issue.Assignee));
 
         return issue.Category switch
         {
@@ -49,6 +51,8 @@ public static class IssueWorkflow
             return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(actor)));
         if (issue.Status is not (IssueStatus.Open or IssueStatus.Assigned))
             return IssueWorkflowResult.Fail(IssueError.InvalidTransition(issue.Status, IssueStatus.Dismissed));
+        if (!IsAssignee(issue, actor))
+            return IssueWorkflowResult.Fail(IssueError.NotAssigned(issue.Assignee));
         if (issue.Category is DqCategory.EnrichmentApproval)
             return IssueWorkflowResult.Fail(IssueError.InvalidDecision("Item em aprovação é aprovado ou recusado, não descartado."));
 
@@ -159,6 +163,9 @@ public static class IssueWorkflow
             Publish: true,
             reason));
     }
+
+    private static bool IsAssignee(Issue issue, string actor) =>
+        string.Equals(issue.Assignee, actor.Trim(), StringComparison.Ordinal);
 
     private static bool HasClaim(Issue issue, string claimId) =>
         issue.Claims.Any(claim => claim.ClaimId == claimId);

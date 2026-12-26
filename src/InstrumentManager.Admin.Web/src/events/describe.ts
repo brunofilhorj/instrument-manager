@@ -1,5 +1,6 @@
 import type { JsonValue } from '../curation/types';
 import { formatValue } from '../curation/claimValue';
+import { partyOf } from '../curation/identityParty';
 import { formatDateTime } from '../format';
 import { SkipReasonLabels, TypeLabels } from './labels';
 import type { EventLogEntry } from './types';
@@ -53,7 +54,7 @@ const Describers: Record<string, (payload: Payload, entry: EventLogEntry) => Eve
     title: `Conflito em ${text(payload.path)}${payload.instrumentKind ? ` (${text(payload.instrumentKind)})` : ''}`,
     details: [
       list(payload.claims)
-        .map((claim) => (typeof claim === 'object' && claim && !Array.isArray(claim) ? `${text(claim.value)} de ${text(claim.sourceId)}` : ''))
+        .map((claim) => (typeof claim === 'object' && claim && !Array.isArray(claim) ? `${partyOf(claim.value ?? null)?.name ?? text(claim.value)} de ${text(claim.sourceId)}` : ''))
         .join(' × '),
       text(payload.reason),
     ].filter(Boolean),

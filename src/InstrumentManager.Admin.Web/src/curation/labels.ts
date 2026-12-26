@@ -1,4 +1,7 @@
-import type { Criticality, IssueCategory, IssueStatus, SlaStage } from './types';
+import type { Criticality, Issue, IssueCategory, IssueStatus, SlaStage } from './types';
+
+/** O caminho do campo, ou o nome do conflito quando `path` não é um campo. */
+export const titleOf = (issue: Issue) => (issue.category === 'Identity' ? 'Conflito de identidade' : issue.path);
 
 export const CategoryLabels: Record<IssueCategory, string> = {
   Field: 'Campo',

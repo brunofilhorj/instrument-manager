@@ -6,6 +6,7 @@ namespace InstrumentManager.Quality.Endpoints;
 
 /// <summary>
 /// Fila de curadoria (requisito 7.2): listar com filtro, detalhe, atribuir, decidir e descartar.
+/// Só o responsável decide ou descarta; a decisão em lote assume o item que ninguém pegou.
 /// A issue nasce do consumidor de <c>im.dq.v1</c>, não desta API.
 /// </summary>
 public static class IssueEndpoints
@@ -105,7 +106,7 @@ public static class IssueEndpoints
         var results = new List<ApprovalResult>(request.Items.Count);
         foreach (var item in request.Items)
         {
-            var result = await store.DecideAsync(
+            var result = await store.DecideInBatchAsync(
                 item.IssueId,
                 new CurationChoice(actor, null, null, null, null, request.Decision, item.EnrichmentItemId, request.Reason),
                 cancellationToken);

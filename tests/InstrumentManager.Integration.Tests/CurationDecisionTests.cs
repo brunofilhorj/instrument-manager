@@ -64,6 +64,7 @@ public sealed class CurationDecisionTests(PostgresFixture postgres)
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Field, null, instrumentId.ToString(), RatePath, null),
             CancellationToken.None));
+        Assert.True((await issues.AssignAsync(issue.IssueId, "bruno", "bruno", CancellationToken.None)).IsSuccess);
         var decided = await issues.DecideAsync(
             issue.IssueId,
             new CurationChoice("bruno", chosen.ClaimId, null, validTo, null),

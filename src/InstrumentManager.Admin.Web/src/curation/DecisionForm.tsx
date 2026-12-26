@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { formatValue, implausibleRange, parseValue, valueKindOf, type ValueKind } from './claimValue';
+import { identifierLabel, incomingParty, knownInstruments, newCodes } from './identityParty';
 import type { Issue, IssueDecision } from './types';
 
 const InformValue = 'inform-value';
@@ -45,7 +46,7 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
   return (
     <form className="panel decision" onSubmit={submit}>
       <fieldset>
-        <legend className="panel-title">{isField ? 'Claims em disputa' : 'Instrumentos em disputa'}</legend>
+        <legend className="panel-title">{isField ? 'Claims em disputa' : 'De quem é a linha recebida?'}</legend>
         <div className="options">
           {issue.claims.map((claim) => (
             <label key={claim.claimId} className="option">
@@ -56,7 +57,13 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
                 checked={choice === claim.claimId}
                 onChange={() => setChoice(claim.claimId)}
               />
-              <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
+              {isField ? (
+                <>
+                  <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
+                </>
+              ) : (
+                <InstrumentOption issue={issue} instrumentId={claim.claimId} />
+              )}
             </label>
           ))}
           {issue.canCreateInstrument && (
@@ -130,6 +137,25 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
         </button>
       </div>
     </form>
+  );
+}
+
+/** O instrumento e o que ele passa a ter se for o escolhido. */
+function InstrumentOption({ issue, instrumentId }: { issue: Issue; instrumentId: string }) {
+  const party = knownInstruments(issue).find((known) => known.instrumentId === instrumentId)?.party;
+  const incoming = incomingParty(issue);
+  if (!party || !incoming) return <strong>{instrumentId}</strong>;
+  const codes = newCodes(incoming, party);
+  return (
+    <>
+      <strong>É {party.name ?? instrumentId}</strong>{' '}
+      <span>
+        {codes.length === 0
+          ? 'Já tem todos os códigos recebidos.'
+          : `Passa a ter também: ${codes.map(({ type, value }) => `${identifierLabel(type)} ${value}`).join(', ')}.`}
+      </span>{' '}
+      <span className="mono">{instrumentId}</span>
+    </>
   );
 }
 

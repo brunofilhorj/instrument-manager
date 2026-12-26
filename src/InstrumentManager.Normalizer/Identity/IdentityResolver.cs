@@ -21,7 +21,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), null, [], cancellationToken);
+        return _store.QuarantineAsync(source, reason, [], time.GetUtcNow(), QuarantinedLine.None, cancellationToken);
     }
 
     public async Task<IdentityDecision> ResolveAsync(
@@ -53,16 +53,14 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                     resolution.Reason!,
                     resolution.InstrumentIds,
                     time.GetUtcNow(),
-                    request.Kind,
-                    identifiers,
+                    QuarantinedLine.Of(request, identifiers),
                     cancellationToken,
-                    request.Name,
                     resolution.CanBeNew);
                 return new IdentityDecision.Quarantined(quarantineId, resolution.Reason!, resolution.InstrumentIds);
             }
 
             if (resolution.IsMatch)
-                return await LinkAsync(source, request.Kind, request.Name, identifiers, known, resolution.InstrumentId!.Value, cancellationToken);
+                return await LinkAsync(source, QuarantinedLine.Of(request, identifiers), known, resolution.InstrumentId!.Value, cancellationToken);
 
             if (!source.CanCreateInstruments)
                 return new IdentityDecision.Unresolved();
@@ -105,8 +103,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 $"{resolution.Reason} Enriquecimento {subject}.",
                 resolution.InstrumentIds,
                 time.GetUtcNow(),
-                kind: null,
-                identifiers,
+                new QuarantinedLine(identifiers),
                 cancellationToken);
             return new ReferenceMatch.Quarantined();
         }
@@ -129,7 +126,7 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
         var identifiers = ScopedTo(source, reference);
         var known = await LoadAsync(identifiers, cancellationToken);
-        return await LinkAsync(source, found.Kind, name: null, identifiers, known, found.InstrumentId, cancellationToken)
+        return await LinkAsync(source, new QuarantinedLine(identifiers, found.Kind), known, found.InstrumentId, cancellationToken)
             is IdentityDecision.Resolved
             ? found
             : new ReferenceMatch.Quarantined();
@@ -167,13 +164,12 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
 
     private async Task<IdentityDecision> LinkAsync(
         SourceProfile source,
-        InstrumentKind kind,
-        string? name,
-        IReadOnlyList<NormalizedIdentifier> identifiers,
+        QuarantinedLine line,
         IReadOnlyList<AliasCandidate> known,
         Guid instrumentId,
         CancellationToken cancellationToken)
     {
+        var identifiers = line.Identifiers;
         var allowed = identifiers.Where(identifier => source.CanAddAlias(identifier.Type)).ToArray();
         CountIgnored(source, identifiers.Except(allowed), known, instrumentId);
         if (allowed.Length == 0)
@@ -194,10 +190,8 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                 reason,
                 [instrumentId],
                 time.GetUtcNow(),
-                kind,
-                identifiers,
-                cancellationToken,
-                name);
+                line,
+                cancellationToken);
             return new IdentityDecision.Quarantined(quarantineId, reason, [instrumentId]);
         }
     }

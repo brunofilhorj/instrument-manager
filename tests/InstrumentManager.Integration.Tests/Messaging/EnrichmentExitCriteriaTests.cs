@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Telemetry;
@@ -42,9 +43,11 @@ public sealed class EnrichmentExitCriteriaTests(PostgresFixture postgres, KafkaF
         var issue = await ApprovalIssueAsync();
         Assert.Empty(await _stack.EnrichmentsAsync(Ticker, Type));
 
+        var issueUrl = $"/issues/{issue.GetProperty("issueId").GetString()}";
+        await EnrichmentStack.PostAsync(_stack.Curator, issueUrl + "/assign", new { assignee = LocalUsers.Curator });
         await EnrichmentStack.PostAsync(
             _stack.Curator,
-            $"/issues/{issue.GetProperty("issueId").GetString()}/decide",
+            issueUrl + "/decide",
             new { decision = "Approve", enrichmentItemId = issue.GetProperty("enrichmentItemId").GetString() });
         await WaitForRatingAsync("Buy");
 

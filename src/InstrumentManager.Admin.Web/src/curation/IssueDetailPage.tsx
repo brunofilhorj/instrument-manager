@@ -7,6 +7,8 @@ import { ApprovalForm, ItemChanges } from './ApprovalForm';
 import { formatValue } from './claimValue';
 import { DecisionForm } from './DecisionForm';
 import { DismissButton } from './DismissButton';
+import { IdentityComparison } from './IdentityComparison';
+import { knownInstruments } from './identityParty';
 import { waitingItem } from './enrichmentItem';
 import {
   ActionLabels,
@@ -15,6 +17,7 @@ import {
   DecisionLabels,
   SlaStageLabels,
   StatusLabels,
+  titleOf,
 } from './labels';
 import { useIssue, useIssueCommand } from './queries';
 import { isPendingDecision, type Issue, type IssueCategory, type IssueDecision, type IssueEvent } from './types';
@@ -40,22 +43,14 @@ function IssueDetailView({ issueId }: { issueId: string }) {
 
   const { issue, events } = data;
   const open = isPendingDecision(issue);
+  // A API recusa a decisão de quem não é o responsável.
+  const mine = open && issue.assignee === session.subject;
   return (
     <section className="page">
       <Link to="/issues" className="back">
         ← Fila de curadoria
       </Link>
-      <PageHeader title={issue.path} subtitle={issue.reason}>
-        {open && issue.assignee !== session.subject && (
-          <button
-            type="button"
-            disabled={command.isPending}
-            onClick={() => command.mutate({ type: 'assign', assignee: session.subject })}
-          >
-            Atribuir a mim
-          </button>
-        )}
-      </PageHeader>
+      <PageHeader title={titleOf(issue)} subtitle={issue.reason} />
       {command.error && (
         <p role="alert" className="error">
           {command.error.message}
@@ -63,17 +58,21 @@ function IssueDetailView({ issueId }: { issueId: string }) {
       )}
       <div className="split">
         <div className="stack">
-          <Subject issue={issue} open={open} busy={command.isPending} onDecide={(decision) => command.mutate({ type: 'decide', decision })} />
+          {issue.category === 'Identity' && <IdentityComparison issue={issue} />}
+          <Subject issue={issue} open={mine} busy={command.isPending} onDecide={(decision) => command.mutate({ type: 'decide', decision })} />
           {/* Item em aprovação é aprovado ou recusado; a API não aceita descarte. */}
-          {open && issue.category !== 'EnrichmentApproval' && (
+          {mine && issue.category !== 'EnrichmentApproval' && (
             <DismissButton
-              effect={
-                issue.category === 'PendingReference'
-                  ? 'Encerra a issue, e o item deixa de esperar o instrumento.'
-                  : 'Encerra a issue sem escolher um valor.'
-              }
+              effect={DismissEffects[issue.category] ?? 'Encerra a issue sem escolher um valor.'}
               busy={command.isPending}
               onDismiss={() => command.mutate({ type: 'dismiss' })}
+            />
+          )}
+          {open && !mine && (
+            <Takeover
+              assignee={issue.assignee}
+              busy={command.isPending}
+              onTake={() => command.mutate({ type: 'assign', assignee: session.subject })}
             />
           )}
           {!open && <Decision issue={issue} />}
@@ -87,8 +86,28 @@ function IssueDetailView({ issueId }: { issueId: string }) {
   );
 }
 
+const DismissEffects: Partial<Record<IssueCategory, string>> = {
+  PendingReference: 'Encerra a issue, e o item deixa de esperar o instrumento.',
+  Identity: 'Nada muda no cadastro. Se a fonte mandar a linha de novo, outra issue é aberta.',
+};
+
+/** Só o responsável decide: quem abre a issue a assume primeiro, mesmo que esteja com outra pessoa. */
+function Takeover({ assignee, busy, onTake }: { assignee: string | null; busy: boolean; onTake(): void }) {
+  return (
+    <div className="card confirm" role="group" aria-label="Responsável">
+      <span>
+        {assignee ? <>Esta issue está com <strong>{assignee}</strong>. Assuma-a para decidir.</> : 'Atribua a issue a você para decidir.'}
+      </span>
+      <button type="button" className="primary" disabled={busy} onClick={onTake}>
+        {assignee ? 'Assumir a issue' : 'Atribuir a mim'}
+      </button>
+    </div>
+  );
+}
+
 interface SubjectProps {
   issue: Issue;
+  /** Em aberto e com quem está vendo. */
   open: boolean;
   busy: boolean;
   onDecide(decision: IssueDecision): void;
@@ -168,7 +187,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Claims({ issue }: { issue: Issue }) {
-  if (issue.claims.length === 0) return null;
+  if (issue.claims.length === 0 || (issue.category === 'Identity' && issue.incoming)) return null;
   return (
     <div className="panel">
       <h2 className="panel-title">
@@ -189,6 +208,7 @@ function Claims({ issue }: { issue: Issue }) {
 function Decision({ issue }: { issue: Issue }) {
   const chosen = issue.claims.find((claim) => claim.claimId === issue.winningClaimId);
   const value = chosen ? chosen.value : issue.decisionValue;
+  const target = knownInstruments(issue).find(({ instrumentId }) => instrumentId === issue.targetInstrumentId);
   return (
     <div className="card bar-green stack" role="status">
       <h2>Decisão</h2>
@@ -202,7 +222,8 @@ function Decision({ issue }: { issue: Issue }) {
         {chosen && ` (${chosen.sourceId})`}
         {issue.targetInstrumentId && (
           <>
-            : <span className="mono">{issue.targetInstrumentId}</span>
+            : {target?.party?.name && <strong>{target.party.name} </strong>}
+            <span className="mono">{issue.targetInstrumentId}</span>
           </>
         )}
         {issue.validTo && `, válida até ${formatDate(issue.validTo)}`}

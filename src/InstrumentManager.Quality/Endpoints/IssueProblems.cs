@@ -4,7 +4,7 @@ namespace InstrumentManager.Quality.Endpoints;
 
 /// <summary>
 /// Converte a falha esperada da curadoria em <c>ProblemDetails</c>, com o código estável em <c>code</c>.
-/// Issue inexistente é 404, transição fora de hora ou item substituído é 409 e o resto é 400.
+/// Issue inexistente é 404, transição fora de hora, item substituído ou issue de outro responsável é 409 e o resto é 400.
 /// </summary>
 public static class IssueProblems
 {
@@ -22,7 +22,7 @@ public static class IssueProblems
     private static int StatusFor(string code) => code switch
     {
         IssueError.NotFoundCode => StatusCodes.Status404NotFound,
-        IssueError.InvalidTransitionCode or IssueError.ItemReplacedCode => StatusCodes.Status409Conflict,
+        IssueError.InvalidTransitionCode or IssueError.ItemReplacedCode or IssueError.NotAssignedCode => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status400BadRequest,
     };
 }

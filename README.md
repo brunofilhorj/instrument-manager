@@ -146,7 +146,7 @@ token() { curl -s -X POST "$1/local/token" -H "Content-Type: application/json" -
 TOKEN=$(token http://localhost:5181 reader)
 ```
 
-Na Admin.Web (`http://localhost:5195`) o login local é um botão por usuário: `curator`, `approver`, `admin` ou `reader`. Num ambiente zerado, a fila de curadoria já abre com uma issue de frescor do `inoa` (`SourceFreshness`): o Quality a cria na subida, antes do primeiro lote. Descarte-a na fila.
+Na Admin.Web (`http://localhost:5195`) o login local é um botão por usuário: `curator`, `approver`, `admin` ou `reader`. Num ambiente zerado, a fila de curadoria já abre com uma issue de frescor do `inoa` (`SourceFreshness`): o Quality a cria na subida, antes do primeiro lote. Só o responsável decide ou descarta: abra a issue, clique em Atribuir a mim e descarte-a.
 
 #### 1. Cadastro pelo Inoa
 
@@ -170,7 +170,7 @@ O script cria um CDB novo com 110% do CDI pelo Inoa e 112% por uma fonte fictíc
 ./scripts/cdb-conflict.sh CDB126TESTE1
 ```
 
-1. Entre como `curator`. Na fila, abra `fixedIncome.indexPercent` do CDB126TESTE1, escolha `110` (inoa) e clique em Decidir.
+1. Entre como `curator`. Na fila, abra `fixedIncome.indexPercent` do CDB126TESTE1, clique em Atribuir a mim, escolha `110` (inoa) e clique em Decidir.
 2. Em poucos segundos o CDB sai de Pending na Query API, com `indexPercent` 110:
 
 ```bash
@@ -239,7 +239,7 @@ for code in CDB126TESTE1 CDB126TESTE2 CDBR260086U; do
 done
 ```
 
-O log do Master registra `Field policy version 2 recalculated: 1 instruments published changes in this run.` A issue do CDB126TESTE2 continua aberta no Quality: o recálculo não fecha issue. Descarte-a na fila.
+O log do Master registra `Field policy version 2 recalculated: 1 instruments published changes in this run.` A issue do CDB126TESTE2 continua aberta no Quality: o recálculo não fecha issue. Atribua-a a você e descarte-a.
 
 #### 6. Bootstrap pelo tópico de estado (`publish-state`)
 
@@ -288,7 +288,7 @@ O script publica no tópico genérico `im.enrichment.inbound.v1`, como faria qua
 ./scripts/enrichment-send.sh samples/synthetic/note-invalid.json samples/synthetic/note-buy.json
 ```
 
-Entre como `curator`. O inválido foi recusado sozinho (`docker compose logs enrichment` mostra `Rejected`) e não travou o outro, que está na fila como Enriquecimento em aprovação. Abra-o, confira o conteúdo e aprove. A nota aparece na Query API:
+Entre como `curator`. O inválido foi recusado sozinho (`docker compose logs enrichment` mostra `Rejected`) e não travou o outro, que está na fila como Enriquecimento em aprovação. Abra-o, confira o conteúdo, clique em Atribuir a mim e aprove. A nota aparece na Query API:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=TICKER&idValue=ENBR3F&include=analystNote" | jq '.instruments[0].enrichments'

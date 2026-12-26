@@ -253,16 +253,12 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         DateTimeOffset recordedAt,
-        InstrumentKind? kind,
-        IReadOnlyList<NormalizedIdentifier> identifiers,
+        QuarantinedLine line,
         CancellationToken cancellationToken,
-        string? instrumentName = null,
         bool canCreateInstrument = false)
     {
         var quarantineId = Guid.CreateVersion7();
         var parties = instrumentIds.Distinct().ToArray();
-        var (subject, conflict) = IdentityConflict.Create(
-            quarantineId, source, reason, parties, kind, instrumentName, canCreateInstrument);
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -274,8 +270,15 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             reason,
             parties,
             recordedAt,
-            identifiers,
+            line.Identifiers,
             cancellationToken);
+        var (subject, conflict) = IdentityConflict.Create(
+            quarantineId,
+            source,
+            reason,
+            await DescribeAsync(connection, transaction, source, parties, cancellationToken),
+            line.Identifiers.Count == 0 ? null : line.Describe(),
+            canCreateInstrument);
         await IdentityOutboxSql.InsertAsync(
             connection, transaction, EventTypes.DqConflictDetected, subject, recordedAt, null, conflict, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -404,6 +407,59 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await transaction.CommitAsync(cancellationToken);
         return touched;
     }
+
+    /// <summary>The instruments as the Normalizer knows them, with the codes in effect, the most recent first.</summary>
+    private static async Task<IReadOnlyList<(Guid InstrumentId, IdentityParty Party)>> DescribeAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        SourceProfile source,
+        Guid[] instrumentIds,
+        CancellationToken cancellationToken)
+    {
+        if (instrumentIds.Length == 0)
+            return [];
+
+        // Code of another source says nothing to who compares this one.
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT i.instrument_id, i.name, i.kind, i.market, i.segment, l.line_id, a.id_type, a.id_value
+            FROM unnest(@ids) WITH ORDINALITY AS party(instrument_id, position)
+            JOIN instrument i ON i.instrument_id = party.instrument_id
+            LEFT JOIN instrument_current_line l ON l.instrument_id = i.instrument_id AND l.source_system = @source
+            LEFT JOIN instrument_aliases a ON a.instrument_id = i.instrument_id
+                AND a.valid_to IS NULL
+                AND (a.id_type <> ALL (@source_types) OR a.source_system = @source)
+            ORDER BY party.position, a.id_type, a.valid_from DESC NULLS LAST, a.id_value
+            """,
+            connection,
+            transaction);
+        command.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = instrumentIds });
+        command.Parameters.Add(TextArray(
+            "source_types", IdentifierTypes.WithScope(IdentifierScope.Source).Select(type => type.ToString()).ToArray()));
+        command.Parameters.AddWithValue("source", source.SourceId);
+
+        var parties = new List<(Guid InstrumentId, IdentityParty Party)>();
+        var codes = new List<IdentityCode>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var instrumentId = reader.GetGuid(0);
+            if (parties.Count == 0 || parties[^1].InstrumentId != instrumentId)
+            {
+                codes = [];
+                parties.Add((instrumentId, new IdentityParty(
+                    reader.GetString(1), reader.GetString(2), Text(reader, 3), Text(reader, 4), Text(reader, 5), codes)));
+            }
+
+            if (!reader.IsDBNull(6))
+                codes.Add(new IdentityCode(reader.GetString(6), reader.GetString(7)));
+        }
+
+        return parties;
+    }
+
+    private static string? Text(NpgsqlDataReader reader, int ordinal) =>
+        reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
     private static async Task InsertQuarantineAsync(
         NpgsqlConnection connection,

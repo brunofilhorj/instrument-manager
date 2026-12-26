@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Contracts.Avro;
 using InstrumentManager.Enrichment.Outbox;
@@ -97,9 +98,19 @@ public abstract class EnrichmentApprovalBed(PostgresFixture postgres) : Enrichme
     protected async Task<Issue[]> IssuesAsync(string status = "Open") =>
         (await Curator.GetFromJsonAsync<Issue[]>($"/issues?category=EnrichmentApproval&status={status}", Json))!;
 
-    private protected Task<HttpResponseMessage> DecideAsync(Issue issue, string decision, string? reason = null) =>
-        Curator.PostAsJsonAsync(
+    /// <summary>Takes the issue and decides it, as the curator.</summary>
+    private protected async Task<HttpResponseMessage> DecideAsync(Issue issue, string decision, string? reason = null)
+    {
+        await AssignAsync(issue);
+        return await Curator.PostAsJsonAsync(
             $"/issues/{issue.IssueId}/decide", new { decision, enrichmentItemId = issue.EnrichmentItemId, reason });
+    }
+
+    private protected async Task AssignAsync(Issue issue, string assignee = LocalUsers.Curator)
+    {
+        using var response = await Curator.PostAsJsonAsync($"/issues/{issue.IssueId}/assign", new { assignee });
+        response.EnsureSuccessStatusCode();
+    }
 
     protected static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {
