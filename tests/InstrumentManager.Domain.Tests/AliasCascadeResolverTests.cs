@@ -398,6 +398,26 @@ public class AliasCascadeResolverTests
         Assert.False(result.CanBeNew);
     }
 
+    [Fact]
+    public void Old_line_with_a_ticker_the_instrument_lost_still_matches_by_the_line()
+    {
+        var changedOn = new DateOnly(2026, 5, 18);
+        AliasCandidate[] known =
+        [
+            .. EnbrBook().Where(alias => alias.Value != "ENBR3"),
+            Alias(Standard, IdentifierType.TICKER, "ENBR3", segment: "standard", validTo: changedOn),
+            Alias(Standard, IdentifierType.TICKER, "ENBX3", segment: "standard", validFrom: changedOn),
+            Alias(Other, IdentifierType.TICKER, "ENBR3", segment: "standard", validFrom: changedOn),
+        ];
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "A"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3")],
+            known);
+
+        Assert.Equal(Standard, result.InstrumentId);
+    }
+
     private static IReadOnlyList<AliasCandidate> EnbrBook() =>
     [
         Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", segment: "standard"),

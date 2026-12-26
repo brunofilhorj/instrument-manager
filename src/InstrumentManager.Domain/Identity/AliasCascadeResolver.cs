@@ -77,6 +77,7 @@ public static class AliasCascadeResolver
         ArgumentNullException.ThrowIfNull(incoming);
         ArgumentNullException.ThrowIfNull(known);
 
+        incoming = WithoutFormerTickers(incoming, known);
         var marketSegment = string.IsNullOrWhiteSpace(segment) ? null : segment.Trim();
         var hasLineIdentifier = incoming.Any(identifier => LineTypes.Contains(identifier.Type));
         Guid? chosen = null;
@@ -131,6 +132,28 @@ public static class AliasCascadeResolver
         return chosen is Guid instrumentId
             ? CascadeResolution.Match(instrumentId)
             : CascadeResolution.None();
+    }
+
+    /// <summary>
+    /// A fonte reenvia a linha antiga com o ticker que o instrumento já perdeu. A linha diz qual é o instrumento, e o
+    /// ticker antigo não conta: pode até ser de outro instrumento hoje.
+    /// </summary>
+    private static IReadOnlyList<NormalizedIdentifier> WithoutFormerTickers(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known)
+    {
+        var owners = Current(known, LineTypes, incoming);
+        if (owners.Count != 1)
+            return incoming;
+
+        var tickers = known
+            .Where(alias => alias.InstrumentId == owners[0] && alias.Type == IdentifierType.TICKER)
+            .ToLookup(alias => alias.Value, StringComparer.Ordinal);
+        return incoming
+            .Where(identifier => identifier.Type != IdentifierType.TICKER
+                || !tickers.Contains(identifier.Value)
+                || tickers[identifier.Value].Any(alias => alias.ValidTo is null))
+            .ToArray();
     }
 
     /// <summary>
