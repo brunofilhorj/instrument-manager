@@ -59,7 +59,12 @@ public sealed class CandidateProcessor(
         var published = new List<EventEnvelope<InstrumentCandidate>>();
         var summary = new BatchSummary();
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        foreach (var (position, result) in mappers.Require(raw.Format).Map(raw, today).Index())
+        var ready = new SortedList<int, ReadyItem>();
+        // The current line of each instrument goes first, so the older ones find it already taken.
+        var results = mappers.Require(raw.Format).Map(raw, today)
+            .Index()
+            .OrderByDescending(entry => entry.Item.ClaimSet?.Line, TradingLine.Recency);
+        foreach (var (position, result) in results)
         {
             if (result.Enrichment is { } submission)
             {
@@ -85,12 +90,27 @@ public sealed class CandidateProcessor(
 
             try
             {
-                if (await ProcessItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken) is { } candidate)
-                    published.Add(candidate);
+                if (await PrepareItemAsync(batch, result.ClaimSet, profile, summary, cancellationToken) is { } item)
+                    ready.Add(position, item);
             }
             catch (Exception exception) when (IsItemError(exception))
             {
                 Reject(batch, Subject(result.ClaimSet), result.ClaimSet.Kind.ToString(), exception, summary);
+            }
+        }
+
+        // Only now: the Master copies the aliases when it applies a candidate, and older lines add theirs above.
+        // Back in the order of the payload.
+        foreach (var item in ready.Values)
+        {
+            try
+            {
+                if (await PublishItemAsync(batch, item, profile, summary, cancellationToken) is { } candidate)
+                    published.Add(candidate);
+            }
+            catch (Exception exception) when (IsItemError(exception))
+            {
+                Reject(batch, item.Candidate.Subject, item.ClaimSet.Kind.ToString(), exception, summary);
             }
         }
 
@@ -121,10 +141,9 @@ public sealed class CandidateProcessor(
     }
 
     /// <summary>
-    /// Sends one mapped item on and records it in the summary. Null when no candidate came out: the item was skipped,
-    /// or everything in it needs approval.
+    /// Resolves the identity of one mapped item. Null when the item was skipped, with the reason in the summary.
     /// </summary>
-    private async Task<EventEnvelope<InstrumentCandidate>?> ProcessItemAsync(
+    private async Task<ReadyItem?> PrepareItemAsync(
         StoredBatch batch,
         InstrumentClaimSet claimSet,
         SourceProfile profile,
@@ -149,7 +168,29 @@ public sealed class CandidateProcessor(
             return null;
         }
 
-        var candidate = ToEnvelope(batch, claimSet, profile, claims, decision);
+        if (claimSet.Line is { } line
+            && decision is IdentityDecision.Resolved resolved
+            && !await identity.TakeLineAsync(resolved.InstrumentId, profile, line, cancellationToken))
+        {
+            summary.Skipped(IngestSkipReasons.SupersededLine, claimSet.Kind.ToString(), $"{Subject(claimSet)}: {line.Id}");
+            return null;
+        }
+
+        return new ReadyItem(claimSet, ToEnvelope(batch, claimSet, profile, claims, decision));
+    }
+
+    /// <summary>
+    /// Sends one resolved item on and records it in the summary. Null when no candidate came out, because everything in
+    /// it needs approval.
+    /// </summary>
+    private async Task<EventEnvelope<InstrumentCandidate>?> PublishItemAsync(
+        StoredBatch batch,
+        ReadyItem item,
+        SourceProfile profile,
+        BatchSummary summary,
+        CancellationToken cancellationToken)
+    {
+        var (claimSet, candidate) = item;
         var direct = await SendAsync(batch.BatchId, candidate, claimSet.Kind, profile, summary, cancellationToken);
         await SettlePendingAsync(batch, claimSet, profile, candidate, cancellationToken);
         return direct;
@@ -390,9 +431,7 @@ public sealed class CandidateProcessor(
 
     private static IdentityRequest ToRequest(InstrumentClaimSet claimSet)
     {
-        var identifiers = claimSet.Identifiers
-            .Select(identifier => new NormalizedIdentifier(identifier.Type, identifier.Value, null, identifier.Venue, null, null))
-            .ToArray();
+        var identifiers = claimSet.NormalizedIdentifiers();
 
         return new IdentityRequest(
             claimSet.Kind,
@@ -403,7 +442,8 @@ public sealed class CandidateProcessor(
             Text(claimSet, "equity.shareClass"),
             null,
             Text(claimSet, "segment"),
-            identifiers);
+            identifiers,
+            Text(claimSet, "marketClassification"));
     }
 
     private static string Subject(InstrumentClaimSet claimSet)
@@ -435,6 +475,8 @@ public sealed class CandidateProcessor(
         var claim = claimSet.Claims.FirstOrDefault(item => item.Path == path);
         return claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
     }
+
+    private sealed record ReadyItem(InstrumentClaimSet ClaimSet, EventEnvelope<InstrumentCandidate> Candidate);
 
     /// <summary>The item was mapped but lacks what the identity resolution requires.</summary>
     private sealed class InvalidItemException(string message, Exception? inner = null) : Exception(message, inner);

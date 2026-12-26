@@ -27,6 +27,8 @@ internal sealed record InoaFields(
     decimal? PxDivisor,
     DateOnly? IssueDate,
     DateOnly? MaturityDate,
+    DateOnly? ReportDate,
+    DateOnly? TradingStart,
     NormalizedIssuer? Issuer,
     string? DebtType,
     string? DebtCategory,
@@ -71,6 +73,8 @@ internal sealed record InoaFields(
         Positive(Decimal(item, "pxDivisor")),
         Date(item, "issueDate", "hasIssueDate"),
         Date(item, "maturityDate", "hasMaturityDate"),
+        Date(item, "reportDate"),
+        Date(item, "tradingStartDate"),
         ReadIssuer(item),
         String(item, "type"),
         String(item, "ipnCategory"),
@@ -155,6 +159,9 @@ internal sealed record InoaFields(
             _ => null,
         };
     }
+
+    private static DateOnly? Date(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) ? InoaNormalizer.CalendarDate(value, hasDate: true) : null;
 
     private static DateOnly? Date(JsonElement item, string name, string flagName)
     {

@@ -34,4 +34,5 @@ export const SkipReasonLabels: Record<string, string> = {
   Quarantined: 'identidade em quarentena',
   UnregisteredType: 'tipo de enriquecimento não registrado',
   PendingReference: 'instrumento ainda não cadastrado',
+  SupersededLine: 'linha antiga do instrumento (só os códigos foram guardados)',
 };

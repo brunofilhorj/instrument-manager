@@ -3,6 +3,7 @@ import { formatValue, implausibleRange, parseValue, valueKindOf, type ValueKind 
 import type { Issue, IssueDecision } from './types';
 
 const InformValue = 'inform-value';
+const NewInstrument = 'new-instrument';
 
 interface DecisionFormProps {
   issue: Issue;
@@ -10,7 +11,7 @@ interface DecisionFormProps {
   onDecide(decision: IssueDecision): void;
 }
 
-/** Conflito de campo escolhe um claim ou informa um valor; o de identidade escolhe o instrumento. */
+/** Conflito de campo escolhe um claim ou informa um valor; o de identidade escolhe o instrumento ou diz que é outro. */
 export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
   const [choice, setChoice] = useState('');
   const [raw, setRaw] = useState('');
@@ -26,7 +27,7 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
     event.preventDefault();
     setError(null);
     if (!isField) {
-      onDecide({ targetInstrumentId: choice });
+      onDecide(choice === NewInstrument ? { decision: 'CreateInstrument' } : { targetInstrumentId: choice });
       return;
     }
 
@@ -58,6 +59,18 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
               <strong>{formatValue(claim.value)}</strong> <span>{claim.sourceId}</span>
             </label>
           ))}
+          {issue.canCreateInstrument && (
+            <label className="option free">
+              <input
+                type="radio"
+                name="choice"
+                value={NewInstrument}
+                checked={choice === NewInstrument}
+                onChange={() => setChoice(NewInstrument)}
+              />
+              <span>É outro instrumento (o próximo lote da fonte o cria)</span>
+            </label>
+          )}
           {isField && (
             <label className="option free">
               <input

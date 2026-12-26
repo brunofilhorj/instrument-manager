@@ -37,6 +37,7 @@ public static class QualityMigrationV001
             sla_stage text NULL,
             enrichment_item_id text NULL,
             decision_reason text NULL,
+            can_create_instrument boolean NOT NULL DEFAULT false,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
             CONSTRAINT ck_issue_category CHECK (category IN (
@@ -51,7 +52,7 @@ public static class QualityMigrationV001
             CONSTRAINT ck_issue_decided_by CHECK (decided_by IS NULL OR length(btrim(decided_by)) > 0),
             CONSTRAINT ck_issue_decision CHECK (
                 decision IS NULL OR decision IN (
-                    'ChooseClaim', 'InformValue', 'AssignInstrument', 'Dismiss', 'Cleared', 'Approve', 'Decline')),
+                    'ChooseClaim', 'InformValue', 'AssignInstrument', 'CreateInstrument', 'Dismiss', 'Cleared', 'Approve', 'Decline')),
             CONSTRAINT ck_issue_enrichment_item CHECK ((enrichment_item_id IS NOT NULL) = (category = 'EnrichmentApproval')),
             CONSTRAINT ck_issue_target CHECK (
                 target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0),

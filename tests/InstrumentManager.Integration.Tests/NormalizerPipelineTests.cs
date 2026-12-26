@@ -472,6 +472,8 @@ public sealed class NormalizerPipelineTests(PostgresFixture postgres) : IDisposa
         node["securityID"] = securityId;
         node["id"] = vendorId;
         node["description"] = description;
+        // Made-up tickers with the ISIN of the sample would look like ticker changes.
+        node["isin"] = null;
         return node.ToJsonString();
     }
 

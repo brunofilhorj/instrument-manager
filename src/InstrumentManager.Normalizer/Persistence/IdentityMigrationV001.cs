@@ -40,6 +40,8 @@ public static class IdentityMigrationV001
                 kind text NOT NULL,
                 subtype text NULL,
                 segment text NULL,
+                -- À vista, fracionário etc. Separa linhas que dividem o ISIN.
+                market text NULL,
                 status text NOT NULL,
                 name text NOT NULL,
                 currency text NOT NULL,
@@ -84,6 +86,18 @@ public static class IdentityMigrationV001
             -- Cobre o ISIN, que não entra no índice único, e o histórico com valid_to preenchido.
             CREATE INDEX ix_instrument_aliases_type_value
                 ON instrument_aliases (id_type, id_value);
+
+            -- A linha que alimenta o cadastro, por fonte. As outras linhas do instrumento só contribuem com aliases.
+            CREATE TABLE instrument_current_line (
+                instrument_id uuid NOT NULL REFERENCES instrument (instrument_id),
+                source_system text NOT NULL,
+                line_id text NOT NULL,
+                reported_on date NULL,
+                trading_start date NULL,
+                PRIMARY KEY (instrument_id, source_system),
+                CONSTRAINT ck_instrument_current_line_source CHECK (length(btrim(source_system)) > 0),
+                CONSTRAINT ck_instrument_current_line_id CHECK (length(btrim(line_id)) > 0)
+            );
 
             -- Guarda os identificadores do conflito para a decisão reatribuir o alias.
             CREATE TABLE quarantine (

@@ -214,7 +214,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             TargetInstrumentId: null,
             SlaStage: null,
             incoming.InstrumentName,
-            incoming.EnrichmentItemId);
+            incoming.EnrichmentItemId,
+            CanCreateInstrument: incoming.CanCreateInstrument);
         await IssueSql.InsertAsync(connection, transaction, issue, cancellationToken);
         await IssueSql.InsertEventAsync(
             connection, transaction, issue.IssueId, incoming.EventId, IssueActions.Opened, IssueActors.System, now, cancellationToken);
@@ -238,6 +239,7 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             Reason = incoming.Reason,
             Claims = incoming.Claims,
             EnrichmentItemId = incoming.EnrichmentItemId,
+            CanCreateInstrument = incoming.CanCreateInstrument,
             UpdatedAt = now,
         };
         await IssueSql.UpdateObservationAsync(connection, transaction, observed, cancellationToken);
@@ -292,7 +294,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
             conflict.Claims ?? [],
             BlankToNull(envelope.CorrelationId),
             BlankToNull(conflict.InstrumentName),
-            BlankToNull(conflict.EnrichmentItemId));
+            BlankToNull(conflict.EnrichmentItemId),
+            conflict.CanCreateInstrument);
     }
 
     private static string Required(string? value, string name)
@@ -318,7 +321,8 @@ public sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock)
         IReadOnlyList<DisputedClaim> Claims,
         string? CorrelationId,
         string? InstrumentName,
-        string? EnrichmentItemId);
+        string? EnrichmentItemId,
+        bool CanCreateInstrument);
 
     private sealed record ChangeStep(string? Actor, string? Action, string? Assignee, CurationOutcome? Outcome, IssueError? Error)
     {

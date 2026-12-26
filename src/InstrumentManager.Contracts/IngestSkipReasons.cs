@@ -24,5 +24,8 @@ public static class IngestSkipReasons
     /// <summary>A required reference of the enrichment item has no instrument yet.</summary>
     public const string PendingReference = "PendingReference";
 
+    /// <summary>An older line of an instrument whose current line is another. Only its identifiers were kept.</summary>
+    public const string SupersededLine = "SupersededLine";
+
     public const int MaxExamples = 5;
 }

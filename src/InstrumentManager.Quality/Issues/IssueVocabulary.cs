@@ -9,7 +9,9 @@ public static class IssueDecisions
 
     public const string InformValue = "InformValue";
 
-    public const string AssignInstrument = "AssignInstrument";
+    public const string AssignInstrument = DqResolved.AssignInstrument;
+
+    public const string CreateInstrument = DqResolved.CreateInstrument;
 
     public const string Dismiss = "Dismiss";
 

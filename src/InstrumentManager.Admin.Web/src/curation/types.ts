@@ -38,6 +38,8 @@ export interface Issue {
   /** Item de enriquecimento em aprovação. Muda quando a fonte manda outro conteúdo. */
   enrichmentItemId?: string | null;
   decisionReason?: string | null;
+  /** Conflito de identidade em que a linha pode ser outro instrumento. */
+  canCreateInstrument?: boolean;
 }
 
 export interface IssueEvent {
@@ -56,6 +58,7 @@ export type IssueDecision =
   | { claimId: string; validTo?: string }
   | { value: JsonValue; validTo?: string }
   | { targetInstrumentId: string }
+  | { decision: 'CreateInstrument' }
   | ({ enrichmentItemId: string } & ApprovalChoice);
 
 export interface ApprovalChoice {

@@ -24,7 +24,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(
             """
-            SELECT a.instrument_id, a.id_type, a.id_value, a.valid_from, a.valid_to, i.segment, a.source_system
+            SELECT a.instrument_id, a.id_type, a.id_value, a.valid_from, a.valid_to, i.segment, a.source_system, i.market
             FROM instrument_aliases a
             JOIN instrument i ON i.instrument_id = a.instrument_id
             WHERE a.instrument_id IN (
@@ -49,7 +49,8 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.IsDBNull(3) ? null : reader.GetFieldValue<DateOnly>(3),
                 reader.IsDBNull(4) ? null : reader.GetFieldValue<DateOnly>(4),
-                reader.GetString(6)));
+                reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
 
         return found;
@@ -148,6 +149,105 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<bool> TakeLineAsync(
+        Guid instrumentId,
+        string sourceId,
+        TradingLine line,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        // The insert decides who is first; the lock makes concurrent batches compare one at a time.
+        var taken = await WriteLineAsync(
+            connection,
+            transaction,
+            """
+            INSERT INTO instrument_current_line (instrument_id, source_system, line_id, reported_on, trading_start)
+            VALUES (@instrument_id, @source_system, @line_id, @reported_on, @trading_start)
+            ON CONFLICT (instrument_id, source_system) DO NOTHING
+            """,
+            instrumentId,
+            sourceId,
+            line,
+            cancellationToken);
+        if (!taken)
+        {
+            var current = await LockLineAsync(connection, transaction, instrumentId, sourceId, cancellationToken);
+            taken = line.CanReplace(current);
+            if (line.IsNewerThan(current))
+            {
+                await WriteLineAsync(
+                    connection,
+                    transaction,
+                    """
+                    UPDATE instrument_current_line
+                    SET line_id = @line_id, reported_on = @reported_on, trading_start = @trading_start
+                    WHERE instrument_id = @instrument_id AND source_system = @source_system
+                    """,
+                    instrumentId,
+                    sourceId,
+                    line,
+                    cancellationToken);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return taken;
+    }
+
+    private static async Task<TradingLine> LockLineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string sourceId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT line_id, reported_on, trading_start
+            FROM instrument_current_line
+            WHERE instrument_id = @instrument_id AND source_system = @source_system
+            FOR UPDATE
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("source_system", sourceId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException($"Instrument '{instrumentId}' has no current line for '{sourceId}'.");
+
+        return new TradingLine(
+            reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetFieldValue<DateOnly>(1),
+            reader.IsDBNull(2) ? null : reader.GetFieldValue<DateOnly>(2));
+    }
+
+    private static async Task<bool> WriteLineAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string sql,
+        Guid instrumentId,
+        string sourceId,
+        TradingLine line,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("source_system", sourceId);
+        command.Parameters.AddWithValue("line_id", line.Id);
+        command.Parameters.Add(new NpgsqlParameter("reported_on", NpgsqlDbType.Date)
+        {
+            Value = (object?)line.ReportedOn ?? DBNull.Value,
+        });
+        command.Parameters.Add(new NpgsqlParameter("trading_start", NpgsqlDbType.Date)
+        {
+            Value = (object?)line.TradingStart ?? DBNull.Value,
+        });
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<Guid> QuarantineAsync(
         SourceProfile source,
         string reason,
@@ -156,11 +256,13 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         InstrumentKind? kind,
         IReadOnlyList<NormalizedIdentifier> identifiers,
         CancellationToken cancellationToken,
-        string? instrumentName = null)
+        string? instrumentName = null,
+        bool canCreateInstrument = false)
     {
         var quarantineId = Guid.CreateVersion7();
         var parties = instrumentIds.Distinct().ToArray();
-        var (subject, conflict) = IdentityConflict.Create(quarantineId, source, reason, parties, kind, instrumentName);
+        var (subject, conflict) = IdentityConflict.Create(
+            quarantineId, source, reason, parties, kind, instrumentName, canCreateInstrument);
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -181,7 +283,44 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
-    /// Aplica <c>dq.resolved</c> de identidade: reatribui os aliases da quarentena ou só encerra o item.
+    /// O curador já disse que esta linha não é nenhum dos instrumentos. Vale para o ticker e o ISIN que ele viu;
+    /// instrumento que não estava na quarentena pede outra decisão.
+    /// </summary>
+    public async Task<bool> IsDecidedAsNewAsync(
+        SourceProfile source,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
+        IReadOnlyList<Guid> instrumentIds,
+        CancellationToken cancellationToken)
+    {
+        var line = identifiers
+            .Where(identifier => identifier.Type is IdentifierType.TICKER or IdentifierType.ISIN)
+            .Select(identifier => new { Type = identifier.Type.ToString(), identifier.Value });
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM quarantine
+                WHERE decision = @decision
+                  AND source_system = @source_system
+                  AND instrument_ids @> @instrument_ids
+                  AND identifiers @> @line)
+            """,
+            connection);
+        command.Parameters.AddWithValue("decision", DqResolved.CreateInstrument);
+        command.Parameters.AddWithValue("source_system", source.SourceId);
+        command.Parameters.Add(new NpgsqlParameter("instrument_ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+        {
+            Value = instrumentIds.ToArray(),
+        });
+        command.Parameters.Add(new NpgsqlParameter("line", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(line) });
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    /// <summary>
+    /// Aplica <c>dq.resolved</c> de identidade: reatribui os aliases da quarentena ou só encerra o item. A decisão de
+    /// que é outro instrumento fica na quarentena, e o próximo lote da fonte o cria.
     /// O descarte de uma referência pendente apaga o item que esperava. As outras categorias não mudam nada. A reentrega do mesmo <c>EventId</c> não aplica de novo.
     /// </summary>
     public async Task<IReadOnlyList<NormalizedIdentifier>> ApplyResolvedAsync(
@@ -245,7 +384,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 appliedAt,
                 cancellationToken);
         }
-        else if (IsDismiss(resolved.Decision))
+        else if (IsDismiss(resolved.Decision) || IsCreate(resolved.Decision))
         {
             await MarkResolvedAsync(
                 connection,
@@ -472,7 +611,10 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
     }
 
     private static bool IsAssign(string decision) =>
-        string.Equals(decision, "AssignInstrument", StringComparison.Ordinal);
+        string.Equals(decision, DqResolved.AssignInstrument, StringComparison.Ordinal);
+
+    private static bool IsCreate(string decision) =>
+        string.Equals(decision, DqResolved.CreateInstrument, StringComparison.Ordinal);
 
     private static bool IsDismiss(string decision) =>
         string.Equals(decision, "Dismiss", StringComparison.Ordinal);
@@ -582,9 +724,9 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO instrument (
-                instrument_id, kind, subtype, status, name, currency, security_id, issuer_id, segment)
+                instrument_id, kind, subtype, status, name, currency, security_id, issuer_id, segment, market)
             VALUES (
-                @instrument_id, @kind, @subtype, @status, @name, @currency, @security_id, @issuer_id, @segment)
+                @instrument_id, @kind, @subtype, @status, @name, @currency, @security_id, @issuer_id, @segment, @market)
             """,
             connection,
             transaction);
@@ -597,6 +739,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue("security_id", (object?)securityId ?? DBNull.Value);
         command.Parameters.AddWithValue("issuer_id", (object?)issuerId ?? DBNull.Value);
         command.Parameters.AddWithValue("segment", (object?)request.Segment ?? DBNull.Value);
+        command.Parameters.AddWithValue("market", (object?)request.Market ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

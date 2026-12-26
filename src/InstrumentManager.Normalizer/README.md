@@ -36,7 +36,7 @@ foreach (var claimSet in mappers.Require(raw.Format).Map(raw, today).ClaimSets()
 }
 ```
 
-A ordem da cascata começa pelos identificadores de linha (`B3_SECURITY_ID`, `CETIP_CODE`, `SELIC_CODE`), passa pelo ISIN desambiguado pelo ticker e só então usa ticker e hash sintético. ENBR3 e ENBR3F compartilham o ISIN e continuam sendo dois instrumentos.
+A ordem da cascata começa pelos identificadores de linha (`B3_SECURITY_ID`, `CETIP_CODE`, `SELIC_CODE`), passa pelo ISIN desambiguado pelo ticker e só então usa ticker e hash sintético. ENBR3 e ENBR3F compartilham o ISIN e continuam sendo dois instrumentos. Um `B3_SECURITY_ID` novo com o mesmo ticker e ISIN é o mesmo instrumento, e só a linha vigente vira candidate (`docs/spec/03-identidade.md`, ajuste 13).
 
 ## Configuração do Registry
 
@@ -44,7 +44,7 @@ Os perfis de todas as fontes (`SourceProfile`) vêm do Registry pelo `Instrument
 
 `AliasTypes` lista os tipos de identificador que a fonte pode acrescentar a um instrumento que já existe. Sem o campo, só fonte que cria instrumento acrescenta. Um código novo de tipo não permitido é ignorado, sem impedir o vínculo, e conta em `normalizer.aliases.ignored` (`source.id`, `alias.type`).
 
-Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
+Cada lote processado gera um `ingest.batch-normalized` (decisão 26 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md)): quantos candidates saíram e os itens que não saíram, agrupados por motivo (`ScopeOff`, `MapperOutOfScope`, `Unmapped`, `Quarantined`, `UnregisteredType`, `PendingReference`, `SupersededLine`) e classe, com exemplos e a versão do perfil em uso. O resumo entra na `normalizer_outbox` na mesma transação que marca o lote em `normalizer_processed`, e o dreno o publica no `im.ingest.v1` (ou no log, sem Kafka). É assim que a tela Eventos da Admin.Web mostra o que o escopo barrou.
 
 ## Enriquecimento
 

@@ -108,6 +108,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "Item em aprovação, quando category é EnrichmentApproval."
+          },
+          {
+            "name": "canCreateInstrument",
+            "type": "boolean",
+            "default": false,
+            "doc": "O curador pode dizer que a linha em quarentena é outro instrumento."
           }
         ]
       }

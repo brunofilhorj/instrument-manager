@@ -297,6 +297,80 @@ public class AliasCascadeResolverTests
             [Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3F")], onlyStandard).IsNone);
     }
 
+    [Fact]
+    public void New_security_id_with_the_same_ticker_and_isin_is_the_same_line()
+    {
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [Id(IdentifierType.B3_SECURITY_ID, "A2"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3")],
+            EnbrBook());
+
+        Assert.Equal(Standard, result.InstrumentId);
+    }
+
+    [Theory]
+    [InlineData(IdentifierType.ISIN, "BRPETRACNPR6")]
+    [InlineData(IdentifierType.CETIP_CODE, "NEW-CETIP")]
+    public void New_security_id_with_another_isin_or_another_line_code_is_a_conflict(IdentifierType type, string value)
+    {
+        List<NormalizedIdentifier> incoming =
+            [Id(IdentifierType.B3_SECURITY_ID, "A2"), Id(IdentifierType.TICKER, "ENBR3"), Id(type, value)];
+        if (type != IdentifierType.ISIN)
+            incoming.Add(Id(IdentifierType.ISIN, Isin));
+
+        Assert.True(AliasCascadeResolver.Resolve(InstrumentKind.Equity, incoming, EnbrBook()).IsConflict);
+    }
+
+    [Theory]
+    [InlineData(InstrumentKind.Equity, "Cash", true)]
+    [InlineData(InstrumentKind.Equity, "OddLot", false)]
+    [InlineData(InstrumentKind.Equity, null, false)]
+    [InlineData(InstrumentKind.Debenture, "Cash", false)]
+    public void New_ticker_with_the_isin_and_market_of_another_line_is_a_conflict(
+        InstrumentKind kind, string? market, bool isConflict)
+    {
+        var known = EnbrBook()
+            .Where(alias => alias.InstrumentId == Standard)
+            .Select(alias => alias with { Market = "Cash" })
+            .ToArray();
+
+        var result = AliasCascadeResolver.Resolve(
+            kind,
+            [Id(IdentifierType.B3_SECURITY_ID, "C"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "EDPB3")],
+            known,
+            market: market);
+
+        Assert.Equal(isConflict, result.IsConflict);
+        Assert.Equal(!isConflict, result.IsNone);
+        if (isConflict)
+            Assert.Equal([Standard], result.InstrumentIds);
+        Assert.Equal(isConflict, result.CanBeNew);
+    }
+
+    [Fact]
+    public void New_ticker_on_a_known_vendor_id_cannot_be_another_instrument()
+    {
+        var known = EnbrBook()
+            .Where(alias => alias.InstrumentId == Standard)
+            .Append(Alias(Standard, IdentifierType.VENDOR_ID, "V-1", sourceSystem: "inoa"))
+            .Select(alias => alias with { Market = "Cash" })
+            .ToArray();
+
+        var result = AliasCascadeResolver.Resolve(
+            InstrumentKind.Equity,
+            [
+                Id(IdentifierType.VENDOR_ID, "V-1") with { SourceSystem = "inoa" },
+                Id(IdentifierType.B3_SECURITY_ID, "C"),
+                Id(IdentifierType.ISIN, Isin),
+                Id(IdentifierType.TICKER, "EDPB3"),
+            ],
+            known,
+            market: "Cash");
+
+        Assert.True(result.IsConflict);
+        Assert.False(result.CanBeNew);
+    }
+
     private static IReadOnlyList<AliasCandidate> EnbrBook() =>
     [
         Alias(Standard, IdentifierType.B3_SECURITY_ID, "A", segment: "standard"),

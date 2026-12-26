@@ -98,6 +98,8 @@ public static class IssueWorkflow
                 "Conflito de identidade escolhe o instrumento alvo."));
 
         var target = BlankToNull(choice.TargetInstrumentId);
+        if (choice.Decision == IssueDecisions.CreateInstrument)
+            return NewInstrumentDecision(issue, target);
         if (target is null)
             return IssueWorkflowResult.Fail(IssueError.MissingField(nameof(choice.TargetInstrumentId)));
         if (!HasClaim(issue, target))
@@ -111,6 +113,24 @@ public static class IssueWorkflow
             Value: null,
             ValidTo: null,
             target,
+            Publish: true));
+    }
+
+    private static IssueWorkflowResult NewInstrumentDecision(Issue issue, string? target)
+    {
+        if (target is not null)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision("Outro instrumento não tem instrumento alvo."));
+        if (!issue.CanCreateInstrument)
+            return IssueWorkflowResult.Fail(IssueError.InvalidDecision(
+                "Neste conflito a linha usa identificadores de um instrumento existente e não pode ser outro."));
+
+        return IssueWorkflowResult.Ok(new CurationOutcome(
+            IssueStatus.Resolved,
+            IssueDecisions.CreateInstrument,
+            WinningClaimId: "",
+            Value: null,
+            ValidTo: null,
+            TargetInstrumentId: null,
             Publish: true));
     }
 
@@ -157,7 +177,7 @@ public static class IssueWorkflow
     }
 }
 
-/// <param name="Decision">Só para item em aprovação; nas outras categorias os demais campos dizem a decisão.</param>
+/// <param name="Decision">Para item em aprovação e para dizer que a linha é outro instrumento; no resto os demais campos dizem a decisão.</param>
 /// <param name="EnrichmentItemId">O item que o curador viu.</param>
 public sealed record CurationChoice(
     string? Actor,

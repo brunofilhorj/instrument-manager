@@ -7,7 +7,8 @@ public sealed record AssignIssueRequest(string? Assignee);
 
 /// <summary>
 /// Decisão da issue: um claim em disputa ou um valor informado, com validade opcional.
-/// Conflito de identidade usa <see cref="TargetInstrumentId"/>. Quem decide vem do token.
+/// Conflito de identidade usa <see cref="TargetInstrumentId"/> ou <see cref="Decision"/> <c>CreateInstrument</c>, quando
+/// a issue permite. Quem decide vem do token.
 /// Item em aprovação usa <see cref="Decision"/> (<c>Approve</c> ou <c>Decline</c>, que pede <see cref="Reason"/>) e o
 /// <see cref="EnrichmentItemId"/> que o curador viu.
 /// </summary>

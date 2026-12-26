@@ -135,7 +135,8 @@ internal static class SampleEvents
             Criticality.Critical,
             "CDB",
             "CDBR260086U",
-            "item-1");
+            "item-1",
+            CanCreateInstrument: true);
 
     private static JsonElement Json(string json)
     {
