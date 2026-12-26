@@ -142,6 +142,28 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task Same_ticker_and_isin_in_another_market_goes_to_curation_and_joins_after_the_decision()
+    {
+        await IngestAsync("b1", [Petr4(Previous)]);
+        var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument");
+        var other = Petr4(Current);
+        other["marketClassification"] = "OddLot";
+
+        Assert.Equal(0, await IngestAsync("b2", [other]));
+
+        Assert.Contains("outro mercado", await TextAsync("SELECT reason FROM quarantine"), StringComparison.Ordinal);
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument"));
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument_aliases WHERE id_type = 'B3_SECURITY_ID'"));
+        Assert.Equal(Previous, await ResolvedAsync("identifiers.B3_SECURITY_ID"));
+
+        await DecideAsync(instrumentId, new CurationChoice("curator", null, null, null, instrumentId));
+
+        Assert.Equal(1, await IngestAsync("b3", [other]));
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument"));
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM instrument_aliases WHERE id_type = 'B3_SECURITY_ID'"));
+    }
+
+    [Fact]
     public async Task New_ticker_with_the_same_isin_and_market_goes_to_curation_and_joins_after_the_decision()
     {
         await IngestAsync("b1", [Petr4(Previous)]);

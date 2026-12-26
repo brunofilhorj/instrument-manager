@@ -103,6 +103,9 @@ public static class AliasCascadeResolver
                 if (!IsRenumbered(incoming, known, occupied))
                     return Conflict(occupied, "Identificador de linha novo discorda de um alias já resolvido.");
 
+                if (!MarketAllows(occupied[0], market, known))
+                    return Conflict(occupied, "Identificador de linha novo com o ticker e o ISIN de um instrumento de outro mercado.");
+
                 vote = TierVote.Of(occupied);
             }
 
@@ -308,6 +311,17 @@ public static class AliasCascadeResolver
 
         return recorded.Length == 0
             || recorded.Any(value => string.Equals(value, segment, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool MarketAllows(Guid instrumentId, string? market, IReadOnlyList<AliasCandidate> known)
+    {
+        // Sem o mercado de um dos lados não há o que comparar.
+        if (string.IsNullOrWhiteSpace(market))
+            return true;
+
+        return known
+            .Where(alias => alias.InstrumentId == instrumentId && alias.Market is not null)
+            .All(alias => string.Equals(alias.Market, market.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     private static string Ambiguous(CascadeStep step) => step switch
