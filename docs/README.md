@@ -18,7 +18,8 @@ Detalhamento técnico do desenho, gerado a partir da página interativa de arqui
 | `spec/12-fluxo-e-roadmap.md` | Fluxo de dados e fases |
 | `spec/13-decisoes-adrs.md` | Decisões de arquitetura |
 | `spec/14-checklist.md` | Checklist de revisão |
-| `diagrams/` | Mermaid (`.mmd`) e o diagrama de fluxo de dados (`.html` e `.png`) |
+| `spec/15-banco-de-dados.md` | Tabelas do PostgreSQL: o que guardam, quem grava e lê, relações e limpeza |
+| `diagrams/` | Mermaid (`.mmd`), o diagrama de fluxo de dados (`.html` e `.png`) e os do banco de dados (`banco-de-dados/`, `.mmd` e `.svg`) |
 | `hld/` | Coloque aqui o HLD exportado |
 
 Os arquivos `.mmd` podem ser colados no draw.io (Arrange, Insert, Advanced, Mermaid) ou em qualquer ferramenta que aceite Mermaid.

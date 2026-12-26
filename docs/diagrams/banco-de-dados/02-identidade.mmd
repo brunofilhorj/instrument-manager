@@ -1,0 +1,52 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+erDiagram
+  security |o--o{ instrument : "papel de"
+  instrument ||--o{ instrument_aliases : "conhecido por"
+  instrument ||--o{ instrument_current_line : "alimentado por"
+  instrument }o..o{ quarantine : "em conflito (instrument_ids)"
+  instrument_aliases }o..o{ pending_references : "libera (alias_keys)"
+
+  security {
+    uuid security_id PK
+    text isin UK
+    uuid issuer_id
+  }
+  instrument {
+    uuid instrument_id PK
+    uuid security_id FK
+    text kind
+    text market
+    text status
+  }
+  instrument_aliases {
+    uuid alias_id PK
+    uuid instrument_id FK
+    text id_type
+    text id_value
+    text source_system
+    date valid_from
+    date valid_to
+  }
+  instrument_current_line {
+    uuid instrument_id PK, FK
+    text source_system PK
+    text line_id
+  }
+  quarantine {
+    uuid quarantine_id PK
+    uuid_array instrument_ids
+    text issue_id
+    text decision
+    uuid target_instrument_id
+  }
+  pending_references {
+    uuid pending_id PK
+    text source_system UK
+    text item_type UK
+    text item_key UK
+    text_array alias_keys
+  }

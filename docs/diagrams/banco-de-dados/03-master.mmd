@@ -1,0 +1,59 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+erDiagram
+  instrument ||--o{ claim : "informado por"
+  instrument ||--o{ resolved_field : "consolidado em"
+  claim ||--o{ resolved_field : "vence (winning_claim_id)"
+  instrument ||--o{ shadow_divergence : "diverge em"
+  instrument ||..o| instrument_read : "projetado em"
+  resolved_field ||..o| instrument_read_field : "copiado para"
+  instrument_read ||--o{ instrument_read_field : "tem"
+  instrument_read ||--o{ instrument_read_alias : "tem"
+  raw_batches |o..o{ claim : "originou (batch_id)"
+
+  claim {
+    uuid claim_id PK
+    uuid instrument_id FK
+    text path
+    jsonb value
+    text source_id
+    timestamptz observed_at
+    text mode
+    text batch_id
+  }
+  resolved_field {
+    uuid instrument_id PK, FK
+    text path PK
+    date valid_from PK
+    timestamptz recorded_at PK
+    uuid winning_claim_id FK
+    date valid_to
+  }
+  shadow_divergence {
+    uuid divergence_id PK
+    uuid instrument_id FK
+    text path
+    text source_id
+  }
+  instrument_read {
+    uuid instrument_id PK
+    text kind
+    text status
+    bigint version
+    text_array held_paths
+  }
+  instrument_read_field {
+    uuid instrument_id PK, FK
+    text path PK
+    date valid_from PK
+    timestamptz recorded_at PK
+  }
+  instrument_read_alias {
+    uuid alias_id PK
+    uuid instrument_id FK
+    text id_type
+    text id_value
+  }

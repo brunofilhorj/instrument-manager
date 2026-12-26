@@ -1,0 +1,23 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+flowchart LR
+  RB["raw_batches<br/>Landing"] --> NOR["Normalizer<br/>resolve a identidade"]
+  NOR --> ID["instrument, security,<br/>instrument_aliases"]
+  NOR -->|"candidate"| CL["claim<br/>Master"]
+  NOR -->|"item de enriquecimento"| EI["enrichment_item<br/>Enrichment"]
+  EI -->|"destino claims: candidate"| CL
+  EI -->|"destino faceta"| ER["enrichment_read"]
+  CL -->|"survivorship"| RF["resolved_field"]
+  RF -->|"projeção"| IR["instrument_read e filhas"]
+  IR --> API["Query API"]
+  ER --> API
+  NOR -.->|"conflito de identidade"| IS["issue<br/>Quality"]
+  CL -.->|"conflito de campo"| IS
+  EI -.->|"aprovação"| IS
+  IS -.->|"decisão"| NOR
+  IS -.->|"decisão"| CL
+  IS -.->|"decisão"| EI
+  REG["registry_version<br/>Admin.Api"] -.->|"configuração"| NOR
