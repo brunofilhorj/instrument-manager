@@ -16,7 +16,7 @@
 
 - [x] Backfill e replay a partir do Raw Landing. *Fase 0: reprocessamento idempotente e CLI de reprojeção.*
 
-- [x] Contratos de evento com schema registry e compatibilidade backward. *Fase 1: Avro no Confluent Schema Registry, com teste de compatibilidade backward contra as versões guardadas em `Contracts/Schemas`. Fase 2.0: até o congelamento, no fim da Fase 3, cada evento tem só a `v1`.*
+- [x] Contratos de evento com schema registry e compatibilidade backward. *Fase 1: Avro no Confluent Schema Registry, com teste de compatibilidade backward contra as versões guardadas em `Contracts/Schemas`. Fase 2.0: até o congelamento da base, antes da Fase 5, cada evento tem só a `v1`.*
 
 - [ ] Direitos de uso e redistribuição dos dados de cada fornecedor revisados
 

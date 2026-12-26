@@ -111,7 +111,7 @@ Extensões opcionais do handler, para qualquer tipo:
 
 ## Enriquecedor calculado e registro
 
-O `IFacetEnricher` (Fase 3) calcula uma análise a partir de outros dados e entrega o resultado pela mesma esteira.
+O `IFacetEnricher` (Fase 3.5) calcula uma análise a partir de outros dados e entrega o resultado pela mesma esteira.
 
 ```
 public interface IFacetEnricher

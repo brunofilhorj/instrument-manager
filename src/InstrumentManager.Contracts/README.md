@@ -43,7 +43,7 @@ var updated = new EventEnvelope<InstrumentUpdated>(
 
 ## Evolução dos schemas
 
-**Antes da produção** (até o fim da Fase 3; ver "Antes da produção" no [`AGENTS.md`](../../AGENTS.md)), cada evento tem só a `v1.avsc`, alterada no lugar. Não crie `v2` nem campo opcional só por compatibilidade: opcional é o campo que pode mesmo faltar. Se a mudança for incompatível com o que o ambiente local já gravou, o registry recusa o schema e a mensagem pede para zerar os volumes; até lá o evento espera na outbox.
+**Antes da produção** (até o congelamento da base; ver "Antes da produção" no [`AGENTS.md`](../../AGENTS.md)), cada evento tem só a `v1.avsc`, alterada no lugar. Não crie `v2` nem campo opcional só por compatibilidade: opcional é o campo que pode mesmo faltar. Se a mudança for incompatível com o que o ambiente local já gravou, o registry recusa o schema e a mensagem pede para zerar os volumes; até lá o evento espera na outbox.
 
 **Depois do congelamento**, um schema publicado não muda. Mudança de contrato é um arquivo novo, `v<n+1>.avsc`, ao lado dos anteriores, e o `SchemaVersion` do envelope acompanha.
 

@@ -10,7 +10,7 @@ namespace InstrumentManager.Integration.Tests;
 
 /// <summary>
 /// Antes da produção a tabela muda na própria <c>V001</c> do diário (AGENTS.md, "Antes da produção").
-/// Este teste sai no congelamento, no fim da Fase 3.
+/// Este teste sai no congelamento da base (docs/spec/12-fluxo-e-roadmap.md).
 /// </summary>
 public sealed class SingleMigrationTests
 {

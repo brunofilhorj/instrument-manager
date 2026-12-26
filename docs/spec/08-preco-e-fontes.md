@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Inoa | Cadastro, identificadores, termos e classificação | Cadastro de todas as classes: Active | Fonte única de cadastro. O preço do payload não é usado. |
 | Nelogica | Market data (candidata a fonte de `pricing`) | Cadastro: Off (Shadow em `Local` e dev) | Entra como fonte de preço quando o transporte e o volume forem confirmados. |
-| Pricing externo | Preço de modelo | Tipo `pricing`, base Model (Fase 3) | Calcula curva e preço; o Instrument Manager só consome. |
+| Pricing externo | Preço de modelo | Tipo `pricing`, base Model (Fase 3.4) | Calcula curva e preço; o Instrument Manager só consome. |
 | Base de Preços (Bloomberg, B3, modelo) | Preço opcional | Tipo `pricing`: Shadow | Entra quando houver necessidade. |
 | Sistemas da corretora (operações estruturadas, COE, termo, BTC) | Operações e ofertas | Tipos `relatedProducts` e `productOfferings` | Pelo contrato genérico. Nenhum definido ainda. |
 | B3, arquivos públicos de empréstimo de ativos | Estatística de BTC do ativo | Sem tipo registrado | Não é operação nem oferta. A B3 veda coleta automatizada; direitos de uso a confirmar. |
@@ -14,7 +14,7 @@
 
 A tabela descreve papéis, não regras: a esteira decide pelo tipo do dado e pelo perfil da fonte no Registry.
 
-O Data Lake do negócio é consumidor: lê os tópicos `im.*` (cadastro consolidado, preço vigente e facetas) para relatórios e oportunidades de produtos. O Instrument Manager é a fonte de tudo, e o lake não escreve de volta.
+O Data Lake do negócio é consumidor: lê os tópicos `im.datalake.*` (cadastro consolidado, preço vigente e facetas; Fase 5), publicados por um host próprio, para relatórios e oportunidades de produtos. O Instrument Manager é a fonte de tudo, e o lake não escreve de volta.
 
 ## Esteira de enriquecimento
 

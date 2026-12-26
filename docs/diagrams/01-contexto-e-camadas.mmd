@@ -10,7 +10,7 @@ flowchart LR
     ING["Ingestão: Connectors, Landing, Normalizer"]
     COR["Núcleo: Master, Quality, Corporate Actions"]
     FAC["Enriquecimento: esteira, Pricing, Related Products, Enrichers"]
-    CNS["Consumo: Query API, Distribution, Streaming Gateway"]
+    CNS["Consumo: Query API, DataLake, Distribution, Streaming Gateway"]
     CTL["Controle: Source Registry e Admin"]
   end
   subgraph USR["Consumidores"]
@@ -34,5 +34,5 @@ flowchart LR
   CTL -.-> COR
   CNS -->|"REST, Kafka"| SYS
   CNS -->|"WebSocket"| UI
-  CNS -->|"eventos im.*"| LAKE
+  CNS -->|"im.datalake.*"| LAKE
   CNS -.->|"projeção própria"| PAR

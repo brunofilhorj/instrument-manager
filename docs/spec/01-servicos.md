@@ -132,9 +132,19 @@ Compõe master + facetas em uma visão única. Exemplo: GET /instruments/{id}?in
   - `include=*`, no registro completo, traz todos os tipos de enriquecimento que a audiência pode ler, sem o cliente conhecer os nomes.
   - Carga completa não usa a listagem: lê o tópico `im.instrument.state.v1`.
 
+#### Data Lake
+
+Host da Fase 5. Lê os tópicos internos, consolida e publica para o Data Lake do negócio, separado por escopo (ver `09-eventos.md`, Tópicos do Data Lake). Grava também o snapshot diário em Parquet no S3.
+
+- **Dados próprios:** Resumo do instrumento, para compor as mensagens
+- **Publica:** `im.datalake.*`
+- **Consome:** estado do instrumento, preço, produtos e enriquecimentos
+- **Tecnologia sugerida:** Worker, Kafka + Avro, Parquet no S3
+- **Risco:** Dado restrito em tópico aberto. O escopo sai da configuração do tipo e precisa de teste.
+
 #### Distribution & Subscriptions
 
-Entrega mudanças por tópicos Kafka com schema registry, snapshots completos, webhooks e arquivos. Contratos versionados e compatíveis. Inclui o Streaming Gateway opcional: um pacote .NET (SignalR/WebSocket) que expõe as assinaturas a navegadores, já que o browser não fala o protocolo do Kafka.
+Sem fase definida. Entrega mudanças a outros consumidores por tópicos Kafka com schema registry, webhooks e arquivos. Contratos versionados e compatíveis. Inclui o Streaming Gateway opcional: um pacote .NET (SignalR/WebSocket) que expõe as assinaturas a navegadores, já que o browser não fala o protocolo do Kafka.
 
 - **Dados próprios:** Assinaturas, schemas
 - **Publica:** `tópicos públicos por faceta`
