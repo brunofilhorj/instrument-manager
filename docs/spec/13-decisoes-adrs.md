@@ -92,7 +92,7 @@ O módulo Pricing do time publica o preço de modelo por Kafka e o Instrument Ma
 
 ## Data Lake como consumidor
 
-O lake do negócio lê os eventos do Instrument Manager para relatórios e oportunidades. O Instrument Manager é a fonte de tudo.
+O lake do negócio lê o que o Instrument Manager publica para ele, em tópicos próprios (ver "Tópicos próprios para o Data Lake"), para relatórios e oportunidades. O Instrument Manager é a fonte de tudo.
 
 *Descartado:* Um lake paralelo, alimentado direto pelas fontes.
 
@@ -210,13 +210,15 @@ O registry é o Confluent Schema Registry, com o formato no fio do Confluent, no
 
 ## Data Lake por tópico e por snapshot
 
-O Lake consome `im.instrument.events.v1` e `im.instrument.state.v1` para quase tempo real, e o Distribution grava um snapshot diário em Parquet no S3 para carga inicial e reconciliação.
+*Revista por "Tópicos próprios para o Data Lake" quanto aos tópicos e ao host.*
+
+O Lake consome tópicos para quase tempo real, e o host DataLake grava um snapshot diário em Parquet no S3 para carga inicial e reconciliação.
 
 *Descartado:* Só tópicos (carga inicial e reconciliação ficariam a cargo do Lake) ou só arquivos (sem quase tempo real).
 
 *Trade-off:* Dois caminhos para manter, mas cada um atende um uso. O snapshot sai do mesmo estado do tópico, então os dois concordam.
 
-*Quando:* a integração com o Lake (snapshot em S3 e contrato com o time do Lake) fica para a Fase 4, depois das fases 2 e 3. Os tópicos `events` e `state` com schema registrado já saem na Fase 1.
+*Quando:* a integração com o Lake (snapshot em S3 e contrato com o time do Lake) fica para a Fase 5, a última.
 
 ## Quality é dono da issue, não da detecção
 
@@ -227,6 +229,8 @@ O conflito de campo continua detectado pelo Master, que roda a survivorship, e o
 *Trade-off:* Uma só implementação da regra de decisão. O Quality fica mais simples, mas depende dos eventos dos dois produtores.
 
 ## Fases 2 e 3 como enriquecimento
+
+*Revista por "Fases em entregas independentes" quanto à ordem: derivativos e eventos corporativos deixam de ser a última fase.*
 
 *Complementada por "Esteira única de enriquecimento": a Fase 2 foi dividida em 2.1, 2.2 e 2.3, e os claims de fonte que não é de cadastro também passam pela esteira.*
 
@@ -270,7 +274,7 @@ O produto relacionado é separado em definição (o que é, no Registry), produt
 
 ## Versão única antes da produção
 
-Até o fim da Fase 3, contratos Avro e schema do banco têm só a primeira versão, alterada no lugar. Mudança que quebra o ambiente local exige zerar os volumes do compose. O checksum da migração no diário impede o host de subir sobre um banco criado por outra versão. Suspende, nesse período, a compatibilidade entre versões do ADR "Contratos em Avro" e o expand/contract do ADR "Cada host migra o próprio schema".
+Até o congelamento da base (marco do roadmap, antes da Fase 5), contratos Avro e schema do banco têm só a primeira versão, alterada no lugar. Mudança que quebra o ambiente local exige zerar os volumes do compose. O checksum da migração no diário impede o host de subir sobre um banco criado por outra versão. Suspende, nesse período, a compatibilidade entre versões do ADR "Contratos em Avro" e o expand/contract do ADR "Cada host migra o próprio schema".
 
 *Descartado:* Versionar desde já, que acumula versões sem ninguém para usá-las. Limpar o banco automaticamente quando diverge, que apagaria dado sem perguntar.
 
@@ -291,3 +295,27 @@ A tela de instrumento da Admin.Web mostra de onde veio cada valor. O Master, don
 *Descartado:* A Admin.Api ler as tabelas do Master, porque um host não lê o banco de outro. Copiar os claims para o modelo de leitura, que duplicaria a maior tabela a cada projeção.
 
 *Trade-off:* Nenhuma tabela nova e a origem sempre de acordo com o que o Master usa. Em troca, o Master passa a ter porta HTTP e autenticação.
+
+## Fases em entregas independentes
+
+A Fase 3 vira seis entregas curtas, derivativos e eventos corporativos passam a ser a Fase 4, independente da 3, e o Data Lake fica por último, como Fase 5. O congelamento da base sai da Fase 3 e vira um marco próprio, antes do Data Lake. O termo negociado em bolsa é instrumento; a operação estruturada de termo é produto.
+
+*Descartado:* Uma Fase 3 única, em que fundos esperariam o formato do Pricing externo. Manter o congelamento no fim da Fase 3, que faria os derivativos pagarem o custo de compatibilidade sem haver consumidor.
+
+*Trade-off:* Cada entrega anda quando tem amostra ou fonte. Em troca, há mais specs para manter, e entregas paralelas podem se cruzar no mapeador do Inoa.
+
+## Tópicos próprios para o Data Lake
+
+Um host próprio lê os tópicos internos, consolida e publica em `im.datalake.*`, um tópico por escopo, com o dado restrito em tópico separado. O acesso é dado por tópico.
+
+*Descartado:* O Lake ler os tópicos internos, que o prenderia aos contratos entre os hosts e daria acesso a mais do que ele precisa. Um tópico por classe, tipo ou campanha, que cria contrato novo a cada pedido.
+
+*Trade-off:* Os tópicos internos mudam sem afetar o Lake, e cada escopo é liberado em separado. Em troca, há um host a mais para operar e dado repetido no Kafka.
+
+## Acesso restrito por tipo de enriquecimento
+
+Um tipo de enriquecimento pode ser lido só por quem tem um perfil de leitura que o libere. O perfil é separado do papel: o papel diz o que a pessoa pode fazer, e o perfil, quais dados restritos ela vê. Os perfis são criados no Admin e ligados a grupos do Cognito/AD. Informação sensível sobre um instrumento ou produto entra como tipo próprio. Desenho em `11-solucao-e-acesso.md`, na Fase 3.6.
+
+*Descartado:* Restrição por campo dentro de um tipo, que exigiria filtrar conteúdo em cada saída. Usar os quatro papéis atuais, que obrigaria a dar poder de curadoria ou aprovação a quem só precisa ver um dado. Um nível único de "restrito", que não separa gerencial de escritório.
+
+*Trade-off:* A regra é uma só e fica no Registry. Em troca, a informação sensível precisa ser separada na origem, e há mais grupos para manter no AD.

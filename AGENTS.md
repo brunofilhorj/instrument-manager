@@ -65,14 +65,14 @@ Nome de fonte só aparece no mapeador dela (`Sources/<Fonte>`), na semente do Re
 
 ## Antes da produção
 
-Não há dado a preservar nem consumidor externo. **Até o fim da Fase 3** (ou antes, no primeiro ambiente com dado a preservar ou consumidor externo):
+Não há dado a preservar nem consumidor externo. **Até o congelamento da base**, marco do roadmap antes da Fase 5 (ou antes, no primeiro ambiente com dado a preservar ou consumidor externo):
 
 - **Avro:** altere a `v1.avsc` do evento. Não crie `v2` nem campo opcional só por compatibilidade.
 - **Banco:** altere a `V001` do diário, já na forma final. Não crie `V002` nem `ALTER TABLE`. Tabela nova de um host existente entra na `V001` dele.
 - **Código:** não escreva migração de dado nem leitura de formato antigo.
 - **Avise.** Se a mudança tocar contrato ou tabela, diga no resumo da entrega que é preciso zerar os volumes, com `docker compose down -v && docker compose up -d --build`. **Nunca rode `down -v` sem o usuário pedir:** apaga banco, tópicos, payloads, curadoria e configuração locais.
 
-Esta seção prevalece sobre o *expand/contract* do `coding-standards.md`. O congelamento da `v1` está nos critérios de saída da Fase 3 (`docs/spec/12-fluxo-e-roadmap.md`); depois dele, valem versão nova e compatibilidade para trás.
+Esta seção prevalece sobre o *expand/contract* do `coding-standards.md`. O congelamento da `v1` é um marco do roadmap (`docs/spec/12-fluxo-e-roadmap.md`, "Congelamento da base"); depois dele, valem versão nova e compatibilidade para trás.
 
 ## Estrutura alvo da solução
 
@@ -88,7 +88,7 @@ src/
   InstrumentManager.Streaming      (opcional) Streaming Gateway
   Services: Connectors.Host, Landing, Normalizer, Master, Quality,
             CorporateActions, Enrichment, Enrichers.Host,
-            Query.Api, Distribution, Admin.Api, Admin.Web (React)
+            Query.Api, DataLake, Distribution, Admin.Api, Admin.Web (React)
 tests/
 samples/
 docs/

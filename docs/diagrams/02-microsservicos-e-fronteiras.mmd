@@ -48,8 +48,11 @@ flowchart TB
     QDX[("OpenSearch e ElastiCache")]
   end
   subgraph SVC11["Distribution and Subscriptions"]
-    DIS["Tópicos, snapshots, webhooks"]
+    DIS["Assinaturas e webhooks"]
     WSK["Streaming Gateway, opcional"]
+  end
+  subgraph SVC14["Data Lake"]
+    DLK["Consolidação, tópicos por escopo, snapshot"]
   end
   subgraph SVC12["Source Registry and Admin"]
     REG["Fontes, políticas, curadoria"]
@@ -78,7 +81,8 @@ flowchart TB
   LIN <--> BUS
   STR --> CON
   PRX -->|"preço de modelo, via Kafka"| CON
-  BUS --> LAKE["Data Lake do negócio"]
+  BUS --> DLK
+  DLK -->|"im.datalake.*"| LAKE["Data Lake do negócio"]
   LIN --> LDB
   BUS --> API
   API --> QDX

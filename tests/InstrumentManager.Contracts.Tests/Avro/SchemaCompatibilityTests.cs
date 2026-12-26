@@ -29,7 +29,7 @@ public sealed class SchemaCompatibilityTests
 
     /// <summary>
     /// Antes da produção o contrato muda na própria <c>v1</c> (AGENTS.md, "Antes da produção").
-    /// Este teste sai no congelamento, no fim da Fase 3.
+    /// Este teste sai no congelamento da base (docs/spec/12-fluxo-e-roadmap.md).
     /// </summary>
     [Theory]
     [MemberData(nameof(AllEventTypes))]
