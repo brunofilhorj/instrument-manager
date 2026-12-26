@@ -1,0 +1,29 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+erDiagram
+  enrichment_item ||..o{ enrichment_read : "aplicado em (item_id)"
+  instrument ||..o{ enrichment_read : "enriquecido por"
+  registry_item ||..o{ enrichment_item : "define o tipo (type = key)"
+
+  enrichment_item {
+    uuid item_id PK
+    text source_id
+    text type
+    text item_key
+    jsonb item_references
+    text state
+    bigint version
+    integer policy_version
+    text batch_id
+  }
+  enrichment_read {
+    text instrument_id PK
+    text type PK
+    text source_id PK
+    text item_key PK
+    uuid item_id
+    jsonb payload
+  }

@@ -1,0 +1,40 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+erDiagram
+  issue ||--o{ issue_event : "histórico"
+  issue |o--o{ notification : "avisa sobre"
+  quarantine |o..o{ issue : "abre (quarantine_id)"
+  enrichment_item |o..o{ issue : "abre (enrichment_item_id)"
+  claim |o..o{ issue : "escolhido (winning_claim_id)"
+
+  issue {
+    uuid issue_id PK
+    text instrument_id
+    text path
+    text category
+    text status
+    text quarantine_id
+    text enrichment_item_id
+    text winning_claim_id
+  }
+  issue_event {
+    bigint issue_event_id PK
+    uuid issue_id FK
+    text action
+    text actor
+  }
+  notification {
+    uuid notification_id PK
+    uuid issue_id FK
+    text recipient_user
+    text recipient_role
+  }
+  shadow_report {
+    uuid shadow_report_id PK
+    text event_id UK
+    text source_id
+    text path
+  }

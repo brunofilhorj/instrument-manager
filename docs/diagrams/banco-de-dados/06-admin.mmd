@@ -1,0 +1,31 @@
+---
+config:
+  themeVariables:
+    lineColor: "#8287a0"
+---
+erDiagram
+  registry_item ||--o{ registry_version : "versões"
+  registry_item ||--o{ registry_audit : "trilha"
+  registry_version ||--o{ registry_audit : "trilha"
+
+  registry_item {
+    uuid item_id PK
+    text kind UK
+    text key UK
+  }
+  registry_version {
+    uuid version_id PK
+    uuid item_id FK
+    integer version
+    jsonb content
+    text status
+    text author
+    text approver
+  }
+  registry_audit {
+    bigint audit_id PK
+    uuid item_id FK
+    uuid version_id FK
+    text action
+    text actor
+  }
