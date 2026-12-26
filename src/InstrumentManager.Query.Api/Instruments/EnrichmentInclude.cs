@@ -8,6 +8,9 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// <param name="Error">Why the request is invalid.</param>
 public sealed record EnrichmentInclude(IReadOnlyList<string>? Types, string? Error)
 {
+    /// <summary>Every type the caller may read whose content does not already come in the fields.</summary>
+    public const string All = "*";
+
     public static EnrichmentInclude Parse(
         string? include,
         DateOnly? asOf,
@@ -24,6 +27,9 @@ public sealed record EnrichmentInclude(IReadOnlyList<string>? Types, string? Err
         if (asOf is not null)
             return Invalid("Enriquecimento só tem a visão atual: não combine com asOf.");
 
+        if (names is [All])
+            return new EnrichmentInclude(ReadableTypes(audience, types), null);
+
         var allowed = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var name in names)
         {
@@ -39,6 +45,16 @@ public sealed record EnrichmentInclude(IReadOnlyList<string>? Types, string? Err
 
         return new EnrichmentInclude(allowed.ToArray(), null);
     }
+
+    private static string[] ReadableTypes(string? audience, IRegistryCollection<EnrichmentType> types) =>
+        types.All
+            .Select(type => type.Current)
+            .Where(type => type.Destination is not EnrichmentDestination.Claims
+                && audience is not null
+                && type.Audiences.Contains(audience, StringComparer.Ordinal))
+            .Select(type => type.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     private static EnrichmentInclude Invalid(string error) => new(null, error);
 }

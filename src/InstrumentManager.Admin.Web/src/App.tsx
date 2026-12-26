@@ -13,13 +13,15 @@ import { hasAnyRole } from './auth/session';
 import { IssueDetailPage } from './curation/IssueDetailPage';
 import { EventsPage } from './events/EventsPage';
 import { IssueQueuePage } from './curation/IssueQueuePage';
+import { InstrumentDetailPage } from './instruments/InstrumentDetailPage';
+import { InstrumentListPage } from './instruments/InstrumentListPage';
 import { AppLayout } from './layout/AppLayout';
 import { ApprovalsPage } from './registry/ApprovalsPage';
 import { EnrichmentListPage } from './registry/EnrichmentListPage';
 import { EnrichmentTypePage } from './registry/EnrichmentTypePage';
 import { SourceListPage } from './registry/SourceListPage';
 import { SourceProfilePage } from './registry/SourceProfilePage';
-import { Approvals, Curation, Enrichments, Events, Sections, Sources } from './sections';
+import { Approvals, Curation, Enrichments, Events, Instruments, Sections, Sources } from './sections';
 
 export function App({ gateway }: { gateway: AuthGateway }) {
   const [queries] = useState(createQueryClient);
@@ -44,6 +46,10 @@ export function App({ gateway }: { gateway: AuthGateway }) {
                 <Route path={Enrichments.path} element={<RequireRole roles={Enrichments.roles}><Outlet /></RequireRole>}>
                   <Route index element={<EnrichmentListPage />} />
                   <Route path=":type" element={<EnrichmentTypePage />} />
+                </Route>
+                <Route path={Instruments.path} element={<RequireRole roles={Instruments.roles}><Outlet /></RequireRole>}>
+                  <Route index element={<InstrumentListPage />} />
+                  <Route path=":instrumentId" element={<InstrumentDetailPage />} />
                 </Route>
                 <Route path={Approvals.path} element={<RequireRole roles={Approvals.roles}><ApprovalsPage /></RequireRole>} />
                 <Route path={Events.path} element={<RequireRole roles={Events.roles}><EventsPage /></RequireRole>} />

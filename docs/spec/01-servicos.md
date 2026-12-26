@@ -44,6 +44,7 @@ Fonte da verdade do instrumento: ID interno imutável, tipo, emissor, termos con
 - **Publica:** `instrument.created, instrument.updated, instrument.status-changed`
 - **Consome:** `instrument.candidate, dq.resolved, corporate-action.applied`
 - **Tecnologia sugerida:** PostgreSQL com JSONB para extensões por classe de ativo (renda fixa, renda variável, fundos); outbox → Kafka
+- **Proveniência por HTTP:** `GET /instruments/{id}/provenance` explica um instrumento para a Admin.Web: papel e linhas irmãs, identificadores com vigência, histórico dos campos e claims. É leitura de auditoria, uma por vez. Quem consome o cadastro continua na Query API. Vêm os 20 claims mais recentes por campo e os que venceram; claim Shadow só para quem lê o relatório Shadow.
 - **Risco:** Modelo canônico que incha. Mantenha o núcleo pequeno e use extensões por classe de ativo.
 
 #### Data Quality & Stewardship
@@ -122,11 +123,13 @@ Compõe master + facetas em uma visão única. Exemplo: GET /instruments/{id}?in
 - **Risco:** Consistência eventual. Exponha versão e asOf na resposta.
 - **Formato de `fields`:** JSON aninhado por segmento do caminho canônico é o padrão (`application/json`). O formato por caminho (`{"fixedIncome.indexer": "CDI"}`) sai com `Accept: application/vnd.instrument-manager.flat+json`. Outro `Accept` devolve `406`, e a resposta traz `Vary: Accept`. `heldFields` usa os caminhos nos dois formatos. Decidido na Fase 0, antes de existir consumidor: o padrão é o JSON que qualquer cliente espera, e o formato por caminho fica para quem cruza campo com `heldFields` e eventos. Consequência: o modelo canônico não pode ter caminho que seja valor e prefixo de outro (`a` e `a.b`).
 - **Listagem resumida:** `GET /instruments` encontra, `GET /instruments/{id}` detalha. Cada item traz `instrumentId`, `kind`, `status`, `version`, `aliases`, `issuerCnpj`, `issuerName`, `indexer`, `maturityDate` e `href` (o link do completo). Só há a visão vigente, sem `asOf` nem `include`.
+  - Cada item traz também `name`. `q` busca um trecho do nome, do emissor ou de um identificador vigente, ou o `instrument_id` inteiro, e combina com os filtros. Não usa índice: percorre as linhas que os outros filtros deixam. Se o volume pesar, o caminho é `pg_trgm` ou o OpenSearch.
   - Filtros, combinados com E: `kind`, `status`, `issuerCnpj`, `indexer`, `maturityFrom` e `maturityTo` (inclusivos). Sem `status`, instrumento Pending fica fora; `status=Pending` o traz.
   - Paginação por cursor na ordem do `instrument_id`: `limit` de 1 a 100, padrão 10, e `nextCursor` nulo na última página. O valor recebido volta no parâmetro `cursor`.
   - Parâmetro desconhecido devolve `400`, para que um nome errado não passe por lista sem filtro ou página repetida.
   - O emissor de fundo listado é o próprio fundo, então `issuerCnpj` e `issuerName` saem de `fund.*` nesse caso (ver `07-fonte-inoa.md`).
   - `version` indica se o instrumento publicado mudou. Não cobre `heldFields` nem o conteúdo de `include=`.
+  - `include=*`, no registro completo, traz todos os tipos de enriquecimento que a audiência pode ler, sem o cliente conhecer os nomes.
   - Carga completa não usa a listagem: lê o tópico `im.instrument.state.v1`.
 
 #### Distribution & Subscriptions

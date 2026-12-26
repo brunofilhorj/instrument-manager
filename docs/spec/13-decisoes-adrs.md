@@ -282,4 +282,12 @@ A listagem de instrumentos devolve um resumo com link para o registro completo e
 
 *Descartado:* OpenSearch desde já, que traz cluster, indexador e consistência eventual sem caso de uso que peça relevância. Listar o registro completo, que lê todos os campos de cada item. Um hash por item, porque `version` já indica mudança publicada.
 
-*Trade-off:* Nenhuma infraestrutura nova e resumo consistente com o registro. Em troca, campo novo no resumo ou no filtro exige coluna e projeção, e não há busca por texto.
+*Trade-off:* Nenhuma infraestrutura nova e resumo consistente com o registro. Em troca, campo novo no resumo ou no filtro exige coluna e projeção. A busca por trecho (`q`) entrou depois, para a Admin.Web, sem índice nem relevância.
+
+## Proveniência lida no Master
+
+A tela de instrumento da Admin.Web mostra de onde veio cada valor. O Master, dono dos claims, expõe essa leitura (`GET /instruments/{id}/provenance`), e a Query API continua com a lista e o consolidado.
+
+*Descartado:* A Admin.Api ler as tabelas do Master, porque um host não lê o banco de outro. Copiar os claims para o modelo de leitura, que duplicaria a maior tabela a cada projeção.
+
+*Trade-off:* Nenhuma tabela nova e a origem sempre de acordo com o que o Master usa. Em troca, o Master passa a ter porta HTTP e autenticação.

@@ -170,7 +170,11 @@ function Summary({ issue }: { issue: Issue }) {
         <Fact label="Aberta em">{formatDateTime(issue.openedAt)}</Fact>
         <Fact label={SubjectLabels[issue.category] ?? 'Instrumento'}>
           {issue.instrumentName && <strong>{issue.instrumentName}</strong>}
-          <span className="mono">{issue.instrumentId}</span>
+          {SubjectLabels[issue.category] ? (
+            <span className="mono">{issue.instrumentId}</span>
+          ) : (
+            <Link to={`/instruments/${issue.instrumentId}`} className="mono">{issue.instrumentId}</Link>
+          )}
         </Fact>
         {issue.category === 'EnrichmentApproval' && (
           <>

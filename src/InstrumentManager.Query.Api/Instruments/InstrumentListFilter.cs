@@ -5,8 +5,10 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// <summary>
 /// Filtro validado da listagem. Sem <paramref name="Status"/>, instrumento Pending fica fora.
 /// </summary>
+/// <param name="Text">Trecho do nome, do emissor ou de um identificador vigente, ou o <c>instrument_id</c> inteiro.</param>
 /// <param name="After">Último <c>instrument_id</c> da página anterior.</param>
 public sealed record InstrumentListFilter(
+    string? Text,
     InstrumentKind? Kind,
     InstrumentStatus? Status,
     string? IssuerCnpj,
@@ -55,6 +57,7 @@ public sealed record InstrumentListFilter(
             return (null, errors);
 
         var filter = new InstrumentListFilter(
+            string.IsNullOrWhiteSpace(request.Q) ? null : request.Q.Trim(),
             kind,
             status,
             cnpj,

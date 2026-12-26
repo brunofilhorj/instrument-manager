@@ -6,6 +6,8 @@ import { createHttpClient, type HttpClient } from './http';
 export interface Api {
   quality: HttpClient;
   admin: HttpClient;
+  query: HttpClient;
+  master: HttpClient;
 }
 
 const ApiContext = createContext<Api | null>(null);
@@ -14,7 +16,12 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const { accessToken, sessionRejected } = useAuth();
   const api = useMemo<Api>(() => {
     const client = (baseUrl: string) => createHttpClient({ baseUrl, accessToken, onUnauthorized: sessionRejected });
-    return { quality: client('/api/quality'), admin: client('/api/admin') };
+    return {
+      quality: client('/api/quality'),
+      admin: client('/api/admin'),
+      query: client('/api/query'),
+      master: client('/api/master'),
+    };
   }, [accessToken, sessionRejected]);
   return <ApiContext.Provider value={api}>{children}</ApiContext.Provider>;
 }

@@ -114,12 +114,12 @@ Decidido na implementação do recálculo no Master (T-15, decisão 14 do design
 
 ### Segurança e audiência (Fase 1)
 
-Decidido na T-27 (`InstrumentManager.Auth`, usado pela Query API, pelo Admin.Api e pelo Quality):
+Decidido na T-27 (`InstrumentManager.Auth`, usado pela Query API, pelo Admin.Api, pelo Quality e pelo Master):
 
 - **Emissor por ambiente.** No ambiente `Local` (compose e testes), um emissor local assina os tokens (`POST /local/token` com o usuário) e o Admin.Web mostra um botão por usuário. Nos demais, JWT do Cognito (`Authentication:Authority` e `Authentication:Audience`). O access token do Cognito sem `aud` vale quando o `client_id` confere.
 - **Papéis.** `reader`, `curator`, `approver` e `admin`. No Cognito, cada papel é um grupo do user pool (`cognito:groups` vira `role`).
 - **Audiência de negócio.** A claim `audience` precisa vir no token, com `internal` ou `partner:<id>`. A política padrão de todas as rotas exige usuário autenticado e audiência `internal`; parceiro ainda não tem rota.
-- **Políticas.** `Read` (reader): consulta do cadastro. `Curate` (curator): fila, decisão e descarte. `ReadShadow` (curator, admin, approver): relatório Shadow. `ProposeRegistry` (admin): propor e enviar versão. `ApproveRegistry` (approver): aprovar ou rejeitar. `ReadRegistry` (reader, admin, approver): leitura do Registry, inclusive pelo cliente de serviço dos hosts. `ReadEvents` (admin): diário de eventos.
+- **Políticas.** `Read` (todos os papéis internos): consulta do cadastro e da proveniência. `Curate` (curator): fila, decisão e descarte. `ReadShadow` (curator, admin, approver): relatório Shadow. `ProposeRegistry` (admin): propor e enviar versão. `ApproveRegistry` (approver): aprovar ou rejeitar. `ReadRegistry` (reader, admin, approver): leitura do Registry, inclusive pelo cliente de serviço dos hosts. `ReadEvents` (admin): diário de eventos.
 - **Hosts como clientes.** Normalizer, Master e Quality leem o Registry com client credentials (`Registry:TokenEndpoint`, `ClientId` e `ClientSecret`).
 
 ### Observabilidade (Fase 1)

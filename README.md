@@ -26,7 +26,7 @@ O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normali
 | [InstrumentManager.Enrichment](src/InstrumentManager.Enrichment/README.md) | Esteira de enriquecimento: valida, decide pela política e aplica. |
 | InstrumentManager.Sdk.Enrichers | Contratos para tipos de enriquecimento com regra própria. |
 | InstrumentManager.Quality | Issues de curadoria, SLA, notificações e relatório Shadow. |
-| [InstrumentManager.Admin.Web](src/InstrumentManager.Admin.Web/README.md) | Interface de curadoria (React e TypeScript). |
+| [InstrumentManager.Admin.Web](src/InstrumentManager.Admin.Web/README.md) | Interface de consulta e curadoria (React e TypeScript). |
 
 Testes: [Domain](tests/InstrumentManager.Domain.Tests/README.md), [Sources](tests/InstrumentManager.Sources.Tests/README.md) e [integração](tests/InstrumentManager.Integration.Tests/README.md).
 
@@ -93,6 +93,7 @@ Da Fase 2.1 sobe o Enrichment, que valida, aprova e aplica os enriquecimentos. D
 | Admin.Web | `http://localhost:5195` |
 | Admin.Api | `http://localhost:5191` |
 | Quality | `http://localhost:5193` |
+| Master | `http://localhost:5199` (só a leitura da proveniência) |
 | Enrichment | `http://localhost:5197` (só `/health`) |
 | PostgreSQL | `localhost:5433` |
 | Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
@@ -407,7 +408,7 @@ ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Ma
 ConnectionStrings__Query="$IM_DB" dotnet run --project src/InstrumentManager.Query.Api --launch-profile http
 ```
 
-A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. As três APIs (Query, Admin.Api e Quality) exigem JWT. No ambiente `Local` (launch profile `http` e compose), `POST /local/token` com `{ "user": "reader" | "curator" | "approver" | "admin" }` devolve o Bearer. Sem credencial a resposta é `401`; papel insuficiente ou audiência `partner:…` é `403`. Em dev, stag e prod o emissor é o Amazon Cognito (`Authentication:Authority` e `Authentication:Audience`); o token precisa da claim `audience` (`internal` ou `partner:<id>`) e dos papéis como grupos. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta.
+A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. As APIs (Query, Admin.Api, Quality e a proveniência do Master) exigem JWT. No ambiente `Local` (launch profile `http` e compose), `POST /local/token` com `{ "user": "reader" | "curator" | "approver" | "admin" }` devolve o Bearer. Sem credencial a resposta é `401`; papel insuficiente ou audiência `partner:…` é `403`. Em dev, stag e prod o emissor é o Amazon Cognito (`Authentication:Authority` e `Authentication:Audience`); o token precisa da claim `audience` (`internal` ou `partner:<id>`) e dos papéis como grupos. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta.
 
 Para recalcular o consolidado a partir de um lote do Landing:
 

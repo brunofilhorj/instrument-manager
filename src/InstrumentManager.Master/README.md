@@ -10,7 +10,7 @@ Para persistir o valor consolidado e emitir o fato que Query API, preço e facet
 
 ## Quando não usar
 
-Não leia o payload do fornecedor e não sirva a consulta. A Query API tem modelo de leitura próprio. Campo que muda todo dia fica fora do hash cadastral.
+Não leia o payload do fornecedor e não sirva a consulta do cadastro. A Query API tem modelo de leitura próprio; aqui só há a leitura da proveniência. Campo que muda todo dia fica fora do hash cadastral.
 
 ## Componentes
 
@@ -53,6 +53,10 @@ Cada claim persiste seu `mode` (`Active` por padrão ou `Shadow`). O Master reso
 ## Modelo de leitura
 
 Na mesma transação do outbox, o `InstrumentReadProjector` refaz a projeção do instrumento em `instrument_read` (kind, status, version e campos em Held), `instrument_read_field` (cópia do histórico de `resolved_field`) e `instrument_read_alias` (cópia de `instrument_aliases`). A Query API lê só essas tabelas. A projeção só é refeita quando um candidate grava claim Active ou muda campo; claims Shadow não a alteram. Um alias novo sem claim novo aparece na próxima aplicação.
+
+## Proveniência por HTTP
+
+`GET /instruments/{id}/provenance` devolve o papel e os outros instrumentos dele, os identificadores com vigência, a linha vigente por fonte e, por campo, o histórico resolvido e os claims (`claimCount` diz o total; vêm os 20 mais recentes e os que venceram). É o que a tela de instrumento da Admin.Web usa. Exige JWT de audiência `internal` com qualquer papel; claims Shadow só para `curator`, `approver` e `admin`. A configuração é `Authentication`, como nas outras APIs. No `dotnet run` a porta é a 5199, no ambiente `Local`.
 
 ## Schema na subida
 

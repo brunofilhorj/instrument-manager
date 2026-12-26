@@ -1,4 +1,4 @@
-# Admin.Web: build com Node e estáticos no nginx, que também encaminha /api para o Quality e a Admin.Api.
+# Admin.Web: build com Node e estáticos no nginx, que também encaminha /api para as APIs.
 FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

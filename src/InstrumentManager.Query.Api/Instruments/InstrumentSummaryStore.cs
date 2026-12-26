@@ -1,14 +1,41 @@
 using InstrumentManager.Domain;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace InstrumentManager.Query.Api.Instruments;
 
 /// <summary>
-/// Lista o resumo vigente a partir das colunas de <c>instrument_read</c>, sem ler os campos de cada instrumento.
+/// Lista o resumo vigente a partir das colunas de <c>instrument_read</c>. Dos campos, lê só o nome.
 /// São duas consultas por página, qualquer que seja o tamanho: os cabeçalhos e os aliases deles.
 /// </summary>
 public sealed class InstrumentSummaryStore(NpgsqlDataSource dataSource)
 {
+    // A chave primária de instrument_read_field começa por (instrument_id, path): é uma leitura de índice por linha.
+    private const string CurrentName =
+        """
+        SELECT field.value #>> '{}'
+        FROM instrument_read_field AS field
+        WHERE field.instrument_id = instrument_read.instrument_id
+          AND field.path = 'name'
+          AND field.valid_to IS NULL
+        ORDER BY field.recorded_at DESC
+        LIMIT 1
+        """;
+
+    // Trecho em qualquer posição não usa índice: a busca percorre as linhas que os outros filtros deixam.
+    private const string MatchesText =
+        $"""
+        (issuer_name ILIKE @text
+         OR instrument_id = @text_id
+         OR ({CurrentName}) ILIKE @text
+         OR EXISTS (
+             SELECT 1
+             FROM instrument_read_alias AS alias
+             WHERE alias.instrument_id = instrument_read.instrument_id
+               AND alias.valid_to IS NULL
+               AND alias.id_value ILIKE @text))
+        """;
+
     public async Task<InstrumentListView> ListAsync(InstrumentListFilter filter, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -34,7 +61,8 @@ public sealed class InstrumentSummaryStore(NpgsqlDataSource dataSource)
         await using var command = new NpgsqlCommand { Connection = connection };
         command.CommandText =
             $"""
-            SELECT instrument_id, kind, status, version, issuer_cnpj, issuer_name, indexer, maturity_date
+            SELECT instrument_id, kind, status, version, issuer_cnpj, issuer_name, indexer, maturity_date,
+                   ({CurrentName}) AS name
             FROM instrument_read
             WHERE {string.Join(" AND ", Conditions(filter, command.Parameters))}
             ORDER BY instrument_id
@@ -48,6 +76,7 @@ public sealed class InstrumentSummaryStore(NpgsqlDataSource dataSource)
         {
             rows.Add(new InstrumentSummaryView(
                 reader.GetGuid(0),
+                reader.IsDBNull(8) ? null : reader.GetString(8),
                 reader.GetString(1),
                 reader.GetString(2),
                 reader.GetInt64(3),
@@ -72,6 +101,12 @@ public sealed class InstrumentSummaryStore(NpgsqlDataSource dataSource)
         Add("indexer = @indexer", "indexer", filter.Indexer);
         Add("maturity_date >= @maturity_from", "maturity_from", filter.MaturityFrom);
         Add("maturity_date <= @maturity_to", "maturity_to", filter.MaturityTo);
+        Add(MatchesText, "text", filter.Text is null ? null : $"%{EscapeLike(filter.Text)}%");
+        if (filter.Text is not null)
+            parameters.Add(new NpgsqlParameter("text_id", NpgsqlDbType.Uuid)
+            {
+                Value = Guid.TryParse(filter.Text, out var id) ? id : DBNull.Value,
+            });
         Add("instrument_id > @after", "after", filter.After);
         return conditions;
 
@@ -84,6 +119,11 @@ public sealed class InstrumentSummaryStore(NpgsqlDataSource dataSource)
             parameters.AddWithValue(name, value);
         }
     }
+
+    private static string EscapeLike(string text) =>
+        text.Replace(@"\", @"\\", StringComparison.Ordinal)
+            .Replace("%", @"\%", StringComparison.Ordinal)
+            .Replace("_", @"\_", StringComparison.Ordinal);
 
     private static async Task<ILookup<Guid, AliasView>> LoadAliasesAsync(
         NpgsqlConnection connection,

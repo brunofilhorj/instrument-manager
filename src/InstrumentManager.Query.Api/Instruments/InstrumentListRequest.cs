@@ -6,6 +6,7 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// Parâmetros de <c>GET /instruments</c> como chegam na URL. <see cref="InstrumentListFilter.Parse"/> os valida.
 /// </summary>
 public sealed record InstrumentListRequest(
+    string? Q,
     string? Kind,
     string? Status,
     string? IssuerCnpj,
