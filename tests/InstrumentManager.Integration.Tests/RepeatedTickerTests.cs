@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -5,6 +6,7 @@ using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master;
+using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Normalizer;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Pipeline;
@@ -176,9 +178,11 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
     [Fact]
     public async Task New_ticker_with_the_same_isin_and_market_goes_to_curation_and_joins_after_the_decision()
     {
+        _recordedAt = new DateTimeOffset(2026, 5, 14, 15, 0, 0, TimeSpan.Zero);
         await IngestAsync("b1", [Petr4(Previous)]);
         var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument");
 
+        _recordedAt = new DateTimeOffset(2026, 5, 20, 15, 0, 0, TimeSpan.Zero);
         Assert.Equal(0, await IngestAsync("b2", [Renamed("PETX4")]));
 
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM instrument"));
@@ -192,7 +196,13 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(Current, await ResolvedAsync("identifiers.B3_SECURITY_ID"));
         using var api = new QueryApiFactory(_connectionString);
         var client = api.CreateClient();
-        Assert.Equal(await ViewAsync(client, "TICKER", "PETR4"), await ViewAsync(client, "TICKER", "PETX4"));
+        Assert.Contains(instrumentId, await ViewAsync(client, "TICKER", "PETX4"), StringComparison.Ordinal);
+
+        // The old ticker ends on the first trading day of the new line, and still answers for the past.
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(client, "PETR4"));
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(client, "PETR4", "2026-05-18"));
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(client, "PETR4", "2026-05-19"));
+        Assert.Equal("PETR4:-2026-05-18,PETX4:2026-05-18-", await TickersAsync());
 
         // The curator already accepted the ticker: the field follows, without a second issue.
         Assert.Equal("PETX4", await ResolvedAsync("identifiers.TICKER"));
@@ -202,6 +212,46 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         await IngestAsync("b4", [Renamed("PETY4")]);
         Assert.Equal("PETX4", await ResolvedAsync("identifiers.TICKER"));
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM outbox WHERE type = 'dq.conflict-detected'"));
+    }
+
+    [Fact]
+    public async Task Old_line_sent_again_does_not_bring_back_the_old_ticker()
+    {
+        await IngestAsync("b1", [Petr4(Previous), OddLot()]);
+        var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument WHERE market = 'Cash'");
+        await IngestAsync("b2", [Renamed("PETX4")]);
+        await DecideAsync(instrumentId, new CurationChoice("curator", null, null, null, instrumentId));
+
+        await IngestAsync("b3", [Petr4(Previous), Renamed("PETX4")]);
+        await IngestAsync("b4", [Petr4(Previous)]);
+
+        Assert.Equal("PETR4:-2026-05-18,PETR4F:-,PETX4:2026-05-18-", await TickersAsync());
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine WHERE resolved_at IS NULL"));
+
+        // The exchange gives the free code to another company, and the old line is still sent.
+        var reused = OtherLine("PETR4", CitedByOptions);
+        reused["isin"] = "BRENBRACNOR2";
+        await IngestAsync("b5", [reused]);
+        await IngestAsync("b6", [Petr4(Previous), reused]);
+
+        Assert.Equal(3, await CountAsync("SELECT count(*) FROM instrument"));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine WHERE resolved_at IS NULL"));
+        Assert.NotEqual(instrumentId, await TextAsync(
+            "SELECT instrument_id::text FROM instrument_aliases WHERE id_value = 'PETR4' AND valid_to IS NULL"));
+    }
+
+    [Fact]
+    public async Task Older_line_in_conflict_leaves_its_ticker_closed_and_keeps_the_current_one()
+    {
+        await IngestAsync("b1", [Renamed("PETX4")]);
+        var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument");
+        Assert.Equal(0, await IngestAsync("b2", [Petr4(Previous)]));
+
+        await DecideAsync(instrumentId, new CurationChoice("curator", null, null, null, instrumentId));
+        await IngestAsync("b3", [Petr4(Previous), Renamed("PETX4")]);
+
+        Assert.Equal("PETR4:-2026-05-18,PETX4:-", await TickersAsync());
+        Assert.Equal("PETX4", await ResolvedAsync("identifiers.TICKER"));
     }
 
     [Fact]
@@ -294,6 +344,53 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine"));
     }
 
+    /// <summary>The ISIN is the same in both lines, so it cannot choose the instrument.</summary>
+    [Fact]
+    public async Task Reproject_keeps_round_lot_and_odd_lot_apart()
+    {
+        await IngestAsync("b1", [Petr4(Current), OddLot()]);
+        var instruments = await InstrumentFieldsAsync();
+        var events = await CountAsync("SELECT count(*) FROM outbox");
+
+        var result = await ReprojectAsync();
+
+        Assert.Equal((2, 2, 0), (result.Applied, result.InstrumentIds.Count, result.Skipped));
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(events, await CountAsync("SELECT count(*) FROM outbox"));
+    }
+
+    [Fact]
+    public async Task Reproject_skips_the_line_in_conflict_and_applies_the_others()
+    {
+        await IngestAsync("b1", [Petr4(Previous)]);
+        await IngestAsync("b2", [Renamed("PETX4"), OddLot()]);
+        var instruments = await InstrumentFieldsAsync();
+
+        var result = await ReprojectAsync();
+
+        Assert.Equal((2, 1), (result.Applied, result.Skipped));
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM quarantine"));
+    }
+
+    [Fact]
+    public async Task Reproject_after_a_ticker_change_does_not_bring_back_the_old_ticker()
+    {
+        await IngestAsync("b1", [Petr4(Previous), OddLot()]);
+        var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument WHERE market = 'Cash'");
+        await IngestAsync("b2", [Renamed("PETX4")]);
+        await DecideAsync(instrumentId, new CurationChoice("curator", null, null, null, instrumentId));
+        await IngestAsync("b3", [Petr4(Previous), Renamed("PETX4")]);
+        var instruments = await InstrumentFieldsAsync();
+        var tickers = await TickersAsync();
+
+        await ReprojectAsync();
+
+        Assert.Equal(tickers, await TickersAsync());
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine WHERE resolved_at IS NULL"));
+    }
+
     private static List<JsonNode> Petr4() => Sample("equities-petr4.json", "PETR4");
 
     private static JsonNode Petr4(string securityId, string? reportDate = null)
@@ -308,6 +405,16 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
     {
         var line = Petr4(Current);
         line["symbol"] = ticker;
+        return line;
+    }
+
+    private static JsonNode OddLot()
+    {
+        var line = Petr4(Current);
+        line["symbol"] = "PETR4F";
+        line["id"] = "odd-lot";
+        line["securityID"] = "999999999904";
+        line["marketClassification"] = "OddLot";
         return line;
     }
 
@@ -378,7 +485,7 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         _recordedAt = _recordedAt.AddHours(1);
     }
 
-    private async Task ReprojectAsync()
+    private async Task<ReprojectResult> ReprojectAsync()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -391,7 +498,7 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
             configuration,
             await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None),
             await ReprojectCommand.LoadSourceProfilesAsync(configuration, CancellationToken.None));
-        await reprojector.ReplaySourceAsync("inoa", null, CancellationToken.None);
+        return await reprojector.ReplaySourceAsync("inoa", null, CancellationToken.None);
     }
 
     private IHost BuildNormalizer()
@@ -422,11 +529,29 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         return Assert.Single(body.RootElement.GetProperty("instruments").EnumerateArray()).GetRawText();
     }
 
+    private static async Task<HttpStatusCode> StatusAsync(HttpClient client, string ticker, string? asOf = null)
+    {
+        using var response = await client.GetAsync(
+            $"/instruments/by-alias?idType=TICKER&idValue={ticker}{(asOf is null ? "" : "&asOf=" + asOf)}");
+        return response.StatusCode;
+    }
+
+    private Task<string> TickersAsync() =>
+        TextAsync(
+            """
+            SELECT string_agg(concat(id_value, ':', valid_from, '-', valid_to), ',' ORDER BY id_value)
+            FROM instrument_aliases
+            WHERE id_type = 'TICKER'
+            """);
+
     private Task<string> ResolvedAsync(string path) =>
         TextAsync($"SELECT value #>> '{{}}' FROM resolved_field WHERE path = '{path}' AND valid_to IS NULL ORDER BY recorded_at DESC LIMIT 1");
 
     private Task<string> FieldsAsync() =>
         TextAsync("SELECT string_agg(path || '=' || value::text, E'\\n' ORDER BY path) FROM instrument_read_field WHERE valid_to IS NULL");
+
+    private Task<string> InstrumentFieldsAsync() =>
+        TextAsync("SELECT string_agg(instrument_id || path || '=' || value::text, E'\\n' ORDER BY instrument_id, path) FROM instrument_read_field WHERE valid_to IS NULL");
 
     private async Task<long> CountAsync(string sql) => long.Parse(await TextAsync(sql));
 

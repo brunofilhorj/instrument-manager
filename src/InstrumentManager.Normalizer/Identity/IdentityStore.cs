@@ -131,10 +131,10 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        var current = await CurrentKeysAsync(connection, transaction, instrumentId, cancellationToken);
+        var known = await KnownKeysAsync(connection, transaction, instrumentId, cancellationToken);
         foreach (var identifier in Distinct(identifiers))
         {
-            if (current.Contains((identifier.Type.ToString(), identifier.Value)))
+            if (known.Contains((identifier.Type.ToString(), identifier.Value)))
                 continue;
 
             await InsertAliasAsync(
@@ -384,7 +384,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             }
 
             var asOf = DateOnly.FromDateTime(appliedAt.UtcDateTime);
-            await AssignAliasesAsync(
+            var previous = await AssignAliasesAsync(
                 connection,
                 transaction,
                 target,
@@ -392,7 +392,7 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 quarantine.Identifiers,
                 asOf,
                 cancellationToken);
-            touched = quarantine.Identifiers;
+            touched = [.. quarantine.Identifiers, .. previous];
             await MarkResolvedAsync(
                 connection,
                 transaction,
@@ -614,7 +614,8 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             DeserializeIdentifiers(reader.GetString(3)));
     }
 
-    private static async Task AssignAliasesAsync(
+    /// <returns>The tickers the instrument gave up, for the caller to forget them too.</returns>
+    private static async Task<IReadOnlyList<NormalizedIdentifier>> AssignAliasesAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid targetInstrumentId,
@@ -623,6 +624,12 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         DateOnly asOf,
         CancellationToken cancellationToken)
     {
+        var change = await FindTickerChangeAsync(
+            connection, transaction, targetInstrumentId, sourceSystem, identifiers, asOf, cancellationToken);
+        var previous = change is { IsOlderLine: false }
+            ? await CloseTickersAsync(connection, transaction, targetInstrumentId, change.On, cancellationToken)
+            : [];
+
         foreach (var identifier in Distinct(identifiers))
         {
             var owners = await CurrentOwnersAsync(
@@ -640,10 +647,90 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
                 connection,
                 transaction,
                 targetInstrumentId,
-                identifier with { ValidFrom = asOf, ValidTo = null },
+                change is null ? identifier with { ValidFrom = asOf, ValidTo = null } : change.Date(identifier, asOf),
                 sourceSystem,
                 cancellationToken);
         }
+
+        return previous;
+    }
+
+    /// <summary>
+    /// The exchange gave the line of the instrument a new ticker: neither the ticker nor the security id had an owner.
+    /// Null when it is any other conflict, and in fixed income, where a bond may trade under many tickers.
+    /// </summary>
+    private static async Task<TickerChange?> FindTickerChangeAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        string sourceSystem,
+        IReadOnlyList<NormalizedIdentifier> identifiers,
+        DateOnly decidedOn,
+        CancellationToken cancellationToken)
+    {
+        var ticker = identifiers.FirstOrDefault(identifier => identifier.Type == IdentifierType.TICKER);
+        var securityId = identifiers.FirstOrDefault(identifier => identifier.Type == IdentifierType.B3_SECURITY_ID);
+        if (ticker is null || securityId is null)
+            return null;
+
+        foreach (var identifier in new[] { ticker, securityId })
+        {
+            if ((await CurrentOwnersAsync(connection, transaction, identifier, sourceSystem, cancellationToken)).Count > 0)
+                return null;
+        }
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT i.kind, l.trading_start
+            FROM instrument i
+            LEFT JOIN instrument_current_line l ON l.instrument_id = i.instrument_id AND l.source_system = @source_system
+            WHERE i.instrument_id = @instrument_id
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("source_system", sourceSystem);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken) || Enum.Parse<InstrumentKind>(reader.GetString(0)).IsFixedIncome())
+            return null;
+
+        // The source also sends old lines, so the ticker in conflict may be the one that was replaced.
+        DateOnly? currentStart = reader.IsDBNull(1) ? null : reader.GetFieldValue<DateOnly>(1);
+        return securityId.ValidFrom < currentStart
+            ? new TickerChange(currentStart.Value, IsOlderLine: true)
+            : new TickerChange(securityId.ValidFrom ?? decidedOn, IsOlderLine: false);
+    }
+
+    private static async Task<IReadOnlyList<NormalizedIdentifier>> CloseTickersAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid instrumentId,
+        DateOnly validTo,
+        CancellationToken cancellationToken)
+    {
+        // A ticker that came in after the change ends on the day it started.
+        await using var command = new NpgsqlCommand(
+            """
+            UPDATE instrument_aliases
+            SET valid_to = greatest(@valid_to, valid_from)
+            WHERE instrument_id = @instrument_id AND id_type = @ticker_type AND valid_to IS NULL
+            RETURNING id_value, source_system
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("ticker_type", nameof(IdentifierType.TICKER));
+        command.Parameters.Add(new NpgsqlParameter("valid_to", NpgsqlDbType.Date) { Value = validTo });
+
+        var closed = new List<NormalizedIdentifier>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            closed.Add(new NormalizedIdentifier(
+                IdentifierType.TICKER, reader.GetString(0), reader.GetString(1), null, null, validTo));
+        }
+
+        return closed;
     }
 
     private static async Task<IReadOnlyList<AliasOwner>> CurrentOwnersAsync(
@@ -785,6 +872,19 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         IReadOnlyList<NormalizedIdentifier> Identifiers);
 
     private sealed record AliasOwner(Guid AliasId, Guid InstrumentId);
+
+    /// <param name="On">First trading day of the line with the newer ticker.</param>
+    /// <param name="IsOlderLine">The line in conflict has the ticker that was replaced, not the new one.</param>
+    private sealed record TickerChange(DateOnly On, bool IsOlderLine)
+    {
+        public NormalizedIdentifier Date(NormalizedIdentifier identifier, DateOnly decidedOn) => identifier.Type switch
+        {
+            IdentifierType.TICKER when IsOlderLine => identifier with { ValidFrom = null, ValidTo = On },
+            IdentifierType.TICKER => identifier with { ValidFrom = On, ValidTo = null },
+            IdentifierType.B3_SECURITY_ID => identifier with { ValidFrom = identifier.ValidFrom ?? decidedOn, ValidTo = null },
+            _ => identifier with { ValidFrom = decidedOn, ValidTo = null },
+        };
+    }
 
     private sealed record StoredIdentifier(
         string Type,
@@ -928,7 +1028,11 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task<HashSet<(string Type, string Value)>> CurrentKeysAsync(
+    /// <summary>
+    /// The aliases in effect, and every ticker the instrument has had: an old line that the source sends again does not
+    /// bring back the ticker it lost.
+    /// </summary>
+    private static async Task<HashSet<(string Type, string Value)>> KnownKeysAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid instrumentId,
@@ -938,11 +1042,12 @@ internal sealed class IdentityStore(NpgsqlDataSource dataSource)
             """
             SELECT id_type, id_value
             FROM instrument_aliases
-            WHERE instrument_id = @instrument_id AND valid_to IS NULL
+            WHERE instrument_id = @instrument_id AND (valid_to IS NULL OR id_type = @ticker_type)
             """,
             connection,
             transaction);
         command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("ticker_type", nameof(IdentifierType.TICKER));
 
         var keys = new HashSet<(string Type, string Value)>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
