@@ -309,6 +309,33 @@ public class AliasCascadeResolverTests
     }
 
     [Theory]
+    [InlineData(InstrumentKind.Equity, "Cash", "cash", false)]
+    [InlineData(InstrumentKind.Equity, "Cash", "EquityForward", true)]
+    [InlineData(InstrumentKind.Equity, "Cash", null, false)]
+    [InlineData(InstrumentKind.Equity, null, "EquityForward", false)]
+    [InlineData(InstrumentKind.Debenture, "Cash", "Forward", false)]
+    public void New_security_id_with_the_same_ticker_and_isin_in_another_market_is_a_conflict(
+        InstrumentKind kind, string? knownMarket, string? market, bool isConflict)
+    {
+        var known = EnbrBook()
+            .Where(alias => alias.InstrumentId == Standard)
+            .Select(alias => alias with { Market = knownMarket })
+            .ToArray();
+
+        var result = AliasCascadeResolver.Resolve(
+            kind,
+            [Id(IdentifierType.B3_SECURITY_ID, "A2"), Id(IdentifierType.ISIN, Isin), Id(IdentifierType.TICKER, "ENBR3")],
+            known,
+            market: market);
+
+        Assert.Equal(isConflict, result.IsConflict);
+        Assert.Equal(!isConflict, result.IsMatch);
+        Assert.Equal([Standard], isConflict ? result.InstrumentIds : [result.InstrumentId!.Value]);
+        // O ticker já tem dono: não dá para criar outro instrumento com ele.
+        Assert.False(result.CanBeNew);
+    }
+
+    [Theory]
     [InlineData(IdentifierType.ISIN, "BRPETRACNPR6")]
     [InlineData(IdentifierType.CETIP_CODE, "NEW-CETIP")]
     public void New_security_id_with_another_isin_or_another_line_code_is_a_conflict(IdentifierType type, string value)
