@@ -20,7 +20,7 @@ O sistema da corretora publica a operação Call Spread PETR4 30/35 como um item
 
 Ações, units, BDRs, FIIs, ETFs e CDB. Conector do Inoa, Landing, Normalizer, Master com decisão por campo e Query API. O escopo da fonte é uma guarda fixa no código: o que está fora das classes da fase é ignorado com motivo e o bruto fica no Landing (ver `07-fonte-inoa.md`, Decisões da Fase 0).
 
-**Status:** entregue (`.kiro/specs/fase-0-inoa`). Seguem em aberto, à espera de samples, a dupla ENBR3/ENBR3F com dado real, os testes de mapper de unit, BDR e FII com fixture real e o segundo CDB (T-35 a T-37).
+**Status:** entregue (`.kiro/specs/fase-0-inoa`). Seguem em aberto, à espera de samples, os testes de mapper de unit, BDR e FII com fixture real e o segundo CDB (T-36 e T-37). A dupla ENBR3/ENBR3F (T-35) foi coberta com a ENBR3 simulada a partir da amostra real da ENBR3F.
 
 ## Fase 1 — confiança e distribuição
 

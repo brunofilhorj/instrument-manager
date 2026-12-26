@@ -64,6 +64,10 @@ public sealed class IdentityDecisionTests(PostgresFixture postgres) : IAsyncLife
         var issue = Assert.Single(await issues.ListAsync(
             new IssueFilter(null, DqCategory.Identity, null, conflict.InstrumentId, DqConflictDetected.IdentityPath, null),
             CancellationToken.None));
+        Assert.False((await issues.DecideAsync(
+            issue.IssueId,
+            new CurationChoice("bruno", null, null, null, null, DqResolved.CreateInstrument),
+            CancellationToken.None)).IsSuccess);
         var decided = await issues.DecideAsync(
             issue.IssueId,
             new CurationChoice("bruno", null, null, null, cetip.InstrumentId.ToString()),

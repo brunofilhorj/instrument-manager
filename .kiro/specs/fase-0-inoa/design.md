@@ -100,7 +100,6 @@ A execução das tasks não depende deles; os testes correspondentes entram quan
 
 | Sample a obter | Para quê | Tarefa impactada |
 | --- | --- | --- |
-| ENBR3 (lote padrão) | Par do teste de identidade ENBR3/ENBR3F, mesmo ISIN, securityIDs diferentes | T-13, T-35 |
 | Unit (ticker 11) | Classe renda variável (shareClass UNIT) | T-17, T-36 |
 | BDR (ex.: AAPB34) | Classe BDR, shareClass BDR | T-17, T-36 |
 | FII (ex.: HGLG11) | Fundo negociado em bolsa com CNPJ válido, taxas e cotização D+n | T-17, T-36 |

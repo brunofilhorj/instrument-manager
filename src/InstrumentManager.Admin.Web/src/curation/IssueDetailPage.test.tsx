@@ -91,10 +91,26 @@ test('an identity conflict chooses the target instrument, without value or valid
   await userEvent.click(await screen.findByRole('radio', { name: /instrument-a/ }));
   expect(screen.queryByLabelText(/Válida até/)).not.toBeInTheDocument();
   expect(screen.queryByRole('radio', { name: 'Informar outro valor' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio', { name: /É outro instrumento/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
 
   await screen.findByRole('status');
   expect(bodyOf(calls, 'decide')).toEqual({ targetInstrumentId: 'instrument-a' });
+});
+
+test('an identity conflict offers another instrument only when the line can be one', async () => {
+  const claims = [{ claimId: 'instrument-a', sourceId: 'inoa', value: 'instrument-a' }];
+  const calls = stubIssue(
+    { category: 'Identity', path: 'identity', claims, canCreateInstrument: true },
+    { decide: () => detail({ category: 'Identity', status: 'Resolved', decision: 'CreateInstrument', decidedBy: 'curator' }) },
+  );
+  renderApp('/issues/issue-1', 'curator');
+
+  await userEvent.click(await screen.findByRole('radio', { name: /É outro instrumento/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Decidir' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('É outro instrumento por curator');
+  expect(bodyOf(calls, 'decide')).toEqual({ decision: 'CreateInstrument' });
 });
 
 test('a late source can only be dismissed, after confirmation', async () => {

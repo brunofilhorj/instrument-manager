@@ -18,7 +18,7 @@ A survivorship roda por instrumento e por campo, sempre sobre os claims. É uma 
 
 ## Algoritmo, para cada campo
 
-1. **Elegibilidade.** Descarta claims com confiança abaixo do mínimo, revogados ou com ValidFrom depois da data de referência.
+1. **Elegibilidade.** Descarta claims com confiança abaixo do mínimo, revogados ou com ValidFrom depois da data de referência. O claim de ticker anterior a uma troca aprovada na curadoria de identidade conta como revogado (`03-identidade.md`, ajuste 13).
 2. **Frescor.** Mantém os claims dentro do MaxAge. Se nenhum estiver, preserva o valor atual e marca Stale.
 3. **Normalização.** Unifica formatos (texto sem espaços extras, datas em UTC, decimais com escala fixa) e agrupa claims de mesmo valor, considerando a Tolerance.
 4. **Concordância.** Se todos os claims elegíveis concordam, o resultado é Corroborated e a confiança sobe.

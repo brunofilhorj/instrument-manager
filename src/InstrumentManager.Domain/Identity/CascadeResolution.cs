@@ -1,6 +1,13 @@
 namespace InstrumentManager.Domain;
 
-public sealed record CascadeResolution(Guid? InstrumentId, IReadOnlyList<Guid> InstrumentIds, string? Reason)
+/// <param name="CanBeNew">
+/// No conflito, nenhum identificador da linha pertence a outro instrumento: ela pode ser um instrumento novo.
+/// </param>
+public sealed record CascadeResolution(
+    Guid? InstrumentId,
+    IReadOnlyList<Guid> InstrumentIds,
+    string? Reason,
+    bool CanBeNew = false)
 {
     public bool IsMatch => InstrumentId is not null;
 
@@ -10,8 +17,8 @@ public sealed record CascadeResolution(Guid? InstrumentId, IReadOnlyList<Guid> I
 
     public static CascadeResolution Match(Guid instrumentId) => new(instrumentId, [instrumentId], null);
 
-    public static CascadeResolution Conflict(IReadOnlyList<Guid> instrumentIds, string reason) =>
-        new(null, instrumentIds, reason);
+    public static CascadeResolution Conflict(IReadOnlyList<Guid> instrumentIds, string reason, bool canBeNew = false) =>
+        new(null, instrumentIds, reason, canBeNew);
 
     public static CascadeResolution None() => new(null, [], null);
 }

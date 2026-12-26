@@ -44,8 +44,10 @@ public static class AliasCascadeResolver
         InstrumentKind kind,
         IReadOnlyList<NormalizedIdentifier> incoming,
         IReadOnlyList<AliasCandidate> known,
-        string? segment = null) =>
-        Resolve(Steps(kind), incoming, known, segment);
+        string? segment = null,
+        string? market = null) =>
+        // Título de renda fixa pode ter várias linhas com o mesmo ISIN e mercado: ticker diferente não diz nada.
+        Resolve(Steps(kind), incoming, known, segment, kind.IsFixedIncome() ? null : market);
 
     /// <summary>
     /// Resolve uma referência que só traz identificadores, sem a classe, pela cascata padrão. Ticker desconhecido
@@ -55,7 +57,7 @@ public static class AliasCascadeResolver
         IReadOnlyList<NormalizedIdentifier> incoming,
         IReadOnlyList<AliasCandidate> known)
     {
-        var resolution = Resolve(Standard, incoming, known, segment: null);
+        var resolution = Resolve(Standard, incoming, known, segment: null, market: null);
         if (!resolution.IsMatch || !incoming.Any(identifier => identifier.Type == IdentifierType.TICKER))
             return resolution;
 
@@ -69,7 +71,8 @@ public static class AliasCascadeResolver
         IReadOnlyList<CascadeStep> steps,
         IReadOnlyList<NormalizedIdentifier> incoming,
         IReadOnlyList<AliasCandidate> known,
-        string? segment)
+        string? segment,
+        string? market)
     {
         ArgumentNullException.ThrowIfNull(incoming);
         ArgumentNullException.ThrowIfNull(known);
@@ -85,10 +88,22 @@ public static class AliasCascadeResolver
             {
                 // O identificador de linha não existe. O ISIN aponta o papel, não a linha irmã.
                 var occupied = LineLevel(incoming, known);
-                if (occupied.Count > 0)
+                if (occupied.Count == 0)
+                {
+                    var siblings = SameIsinAndMarket(incoming, known, market);
+                    return siblings.Count == 0
+                        ? CascadeResolution.None()
+                        : Conflict(
+                            siblings,
+                            "Ticker novo com o ISIN e o mercado de outro instrumento: possível troca de ticker.",
+                            // Com o id do fornecedor já em uso, criar outro instrumento bateria no dono dele.
+                            canBeNew: chosen is null);
+                }
+
+                if (!IsRenumbered(incoming, known, occupied))
                     return Conflict(occupied, "Identificador de linha novo discorda de um alias já resolvido.");
 
-                return CascadeResolution.None();
+                vote = TierVote.Of(occupied);
             }
 
             if (vote.Contradiction)
@@ -113,6 +128,40 @@ public static class AliasCascadeResolver
         return chosen is Guid instrumentId
             ? CascadeResolution.Match(instrumentId)
             : CascadeResolution.None();
+    }
+
+    /// <summary>
+    /// A bolsa troca o securityID da mesma linha. Ticker e ISIN iguais aos do instrumento bastam para reconhecê-la.
+    /// Os outros códigos de linha não mudam: um valor novo continua sendo conflito.
+    /// </summary>
+    private static bool IsRenumbered(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known,
+        IReadOnlyList<Guid> occupied) =>
+        occupied.Count == 1
+        && incoming.All(identifier => identifier.Type == IdentifierType.B3_SECURITY_ID || !LineTypes.Contains(identifier.Type))
+        && Tickers(incoming, known).Contains(occupied[0])
+        && Current(known, [IdentifierType.ISIN], incoming).Contains(occupied[0]);
+
+    /// <summary>
+    /// ENBR3 e ENBR3F dividem o ISIN, mas em mercados diferentes. No mesmo mercado, outro ticker sugere que a bolsa
+    /// trocou o código, e só o curador pode dizer se é o mesmo instrumento.
+    /// </summary>
+    private static IReadOnlyList<Guid> SameIsinAndMarket(
+        IReadOnlyList<NormalizedIdentifier> incoming,
+        IReadOnlyList<AliasCandidate> known,
+        string? market)
+    {
+        if (string.IsNullOrWhiteSpace(market) || incoming.All(identifier => identifier.Type != IdentifierType.TICKER))
+            return [];
+
+        return Current(known, [IdentifierType.ISIN], incoming)
+            .Where(instrumentId => known.Any(alias =>
+                alias.InstrumentId == instrumentId
+                && alias.Type == IdentifierType.TICKER
+                && alias.ValidTo is null
+                && string.Equals(alias.Market, market.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
     }
 
     private static TierVote Vote(
@@ -270,8 +319,8 @@ public static class AliasCascadeResolver
         _ => "Identificadores apontam para instrumentos diferentes.",
     };
 
-    private static CascadeResolution Conflict(IReadOnlyList<Guid> instrumentIds, string reason) =>
-        CascadeResolution.Conflict(instrumentIds.Distinct().ToArray(), reason);
+    private static CascadeResolution Conflict(IReadOnlyList<Guid> instrumentIds, string reason, bool canBeNew = false) =>
+        CascadeResolution.Conflict(instrumentIds.Distinct().ToArray(), reason, canBeNew);
 
     private readonly record struct TierVote(bool Contradiction, IReadOnlyList<Guid> InstrumentIds)
     {

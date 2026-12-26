@@ -338,13 +338,13 @@ Usa as amostras de certificação do Inoa ([`samples/inoa/2026-12-24/`](samples/
 mkdir -p data/inbox/inoa && cp samples/inoa/2026-12-24/debts.json data/inbox/inoa/
 ```
 
-O arquivo tem 18 linhas. Em poucos segundos, 11 viram títulos de renda fixa, cada um na sua classe. As 2 linhas do IDKAETF11 viram um ETF só, porque têm o mesmo código CETIP. As 5 linhas `AGXY-*`, da B3, são recusadas:
+O arquivo tem 18 linhas. Em poucos segundos, 11 viram títulos de renda fixa, cada um na sua classe. As 2 linhas do IDKAETF11 viram um ETF só, porque têm o mesmo código CETIP, e só a linha vigente alimenta o cadastro. As 5 linhas `AGXY-*`, da B3, são recusadas:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments?limit=100" | jq -r '.items[] | [.kind, .indexer // "-", .maturityDate // "-", (.aliases[] | select(.idType == "TICKER") | .idValue)] | @tsv' | sort
 ```
 
-O resumo do lote mostra a contagem e o motivo das recusas (13 candidates e 5 `Unmapped`):
+O resumo do lote mostra a contagem e o motivo do que não saiu (12 candidates, 5 `Unmapped` e 1 `SupersededLine`, a linha antiga do ETF):
 
 ```bash
 docker compose exec -T postgres psql -U postgres -d instrument_manager -Atc "SELECT payload FROM normalizer_outbox WHERE type = 'ingest.batch-normalized' AND correlation_id LIKE '%debts.json'" | jq '{Candidates, Skipped}'

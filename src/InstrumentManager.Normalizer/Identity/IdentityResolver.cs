@@ -42,9 +42,11 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
         while (true)
         {
             var known = await LoadAsync(identifiers, cancellationToken);
-            var resolution = AliasCascadeResolver.Resolve(request.Kind, identifiers, known, request.Segment);
+            var resolution = AliasCascadeResolver.Resolve(request.Kind, identifiers, known, request.Segment, request.Market);
 
-            if (resolution.IsConflict)
+            var isNew = resolution.CanBeNew
+                && await _store.IsDecidedAsNewAsync(source, identifiers, resolution.InstrumentIds, cancellationToken);
+            if (resolution.IsConflict && !isNew)
             {
                 var quarantineId = await _store.QuarantineAsync(
                     source,
@@ -54,7 +56,8 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
                     request.Kind,
                     identifiers,
                     cancellationToken,
-                    request.Name);
+                    request.Name,
+                    resolution.CanBeNew);
                 return new IdentityDecision.Quarantined(quarantineId, resolution.Reason!, resolution.InstrumentIds);
             }
 
@@ -130,6 +133,21 @@ public sealed class IdentityResolver(NpgsqlDataSource dataSource, IAliasCache ca
             is IdentityDecision.Resolved
             ? found
             : new ReferenceMatch.Quarantined();
+    }
+
+    /// <summary>
+    /// Makes the line the current one of the instrument for the source, unless a newer one already is.
+    /// </summary>
+    /// <returns>False when the line is superseded: its data must not reach the record.</returns>
+    public Task<bool> TakeLineAsync(
+        Guid instrumentId,
+        SourceProfile source,
+        TradingLine line,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(line);
+        return _store.TakeLineAsync(instrumentId, source.SourceId, line, cancellationToken);
     }
 
     /// <summary>Drops what the cache knows about the identifiers, for the next search to read the database.</summary>

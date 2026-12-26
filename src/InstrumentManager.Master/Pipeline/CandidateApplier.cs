@@ -27,6 +27,7 @@ public sealed class CandidateApplier(
 {
     private const string IssueDatePath = "fixedIncome.issueDate";
     private const string StatusPath = "status";
+    private const string TickerPath = "identifiers.TICKER";
     private static readonly ShadowComparer ShadowComparer = new();
 
     public async Task<CandidateApplyResult> ApplyAsync(
@@ -960,6 +961,11 @@ public sealed class CandidateApplier(
         return true;
     }
 
+    /// <summary>
+    /// Lê os claims dos caminhos. A troca de ticker aprovada na curadoria de identidade vale também para o campo: o claim
+    /// com outro ticker, anterior à decisão, volta como revogado. A linha gravada não muda, e o ticker diferente que
+    /// chegar depois da decisão continua divergindo.
+    /// </summary>
     private static async Task<Dictionary<string, List<ClaimRecord>>> LoadClaimsAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
@@ -973,13 +979,29 @@ public sealed class CandidateApplier(
 
         await using var command = new NpgsqlCommand(
             """
+            WITH accepted AS MATERIALIZED (
+                SELECT identifier->'Value' AS ticker, resolved_at
+                FROM quarantine
+                CROSS JOIN LATERAL jsonb_array_elements(identifiers) AS identifier
+                WHERE target_instrument_id = @instrument_id
+                  AND decision = @assign
+                  AND identifier->>'Type' = @ticker_type
+            )
             SELECT claim_id, path, value::text, source_id, observed_at, recorded_at,
-                   confidence, valid_from, valid_to, revoked, upstream_origin, mode
+                   confidence, valid_from, valid_to,
+                   revoked OR (path = @ticker_path AND EXISTS (
+                       SELECT 1
+                       FROM accepted
+                       WHERE accepted.resolved_at >= claim.recorded_at AND accepted.ticker <> claim.value)),
+                   upstream_origin, mode
             FROM claim
             WHERE instrument_id = @instrument_id AND path = ANY(@paths)
             """,
             connection,
             transaction);
+        command.Parameters.AddWithValue("assign", DqResolved.AssignInstrument);
+        command.Parameters.AddWithValue("ticker_type", nameof(IdentifierType.TICKER));
+        command.Parameters.AddWithValue("ticker_path", TickerPath);
         command.Parameters.AddWithValue("instrument_id", instrumentId);
         command.Parameters.Add(new NpgsqlParameter("paths", paths.ToArray()));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

@@ -31,6 +31,7 @@ export const DecisionLabels: Record<string, string> = {
   ChooseClaim: 'Claim escolhido',
   InformValue: 'Valor informado',
   AssignInstrument: 'Instrumento escolhido',
+  CreateInstrument: 'É outro instrumento',
   Dismiss: 'Descartada',
   Approve: 'Aprovado',
   Decline: 'Recusado',

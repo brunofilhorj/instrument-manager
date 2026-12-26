@@ -501,11 +501,11 @@ Ordem sequencial. Cada tarefa termina com build + testes verdes. Um commit peque
 
 ## Fase 9 — Samples pendentes (contínuo)
 
-- [ ] T-35 — Sample ENBR3: fechar teste da dupla
+- [x] T-35 — Sample ENBR3: fechar teste da dupla
 
 **Objetivo:** Duas linhas, mesmo ISIN, Security único.
 
-**Entradas:** sample ENBR3 (quando chegar), `docs/spec/03-identidade.md`
+**Entradas:** `samples/synthetic/equity-enbr3.json` (simulado a partir da ENBR3F, por decisão de 2026-12-25), `docs/spec/03-identidade.md`
 
 **Passos:**
 1. Completar teste de identidade ENBR3/ENBR3F; remover skips de T-13/T-31.

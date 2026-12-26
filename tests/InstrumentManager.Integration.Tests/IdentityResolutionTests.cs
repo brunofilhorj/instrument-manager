@@ -17,11 +17,6 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact(Skip = "Sample ENBR3 (lote padrão) ainda não está em samples/inoa. O par com ENBR3F fica para T-35.")]
-    public void Enbr_pair_uses_the_inoa_samples()
-    {
-    }
-
     [Fact]
     public async Task Two_lines_with_the_same_isin_share_one_security()
     {

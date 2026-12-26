@@ -19,6 +19,12 @@ public sealed record DqResolved(
     string? EnrichmentItemId = null,
     string? Reason = null)
 {
+    /// <summary>The quarantined line belongs to the target instrument, and so does its ticker.</summary>
+    public const string AssignInstrument = "AssignInstrument";
+
+    /// <summary>The quarantined line is an instrument of its own: the next batch of the source creates it.</summary>
+    public const string CreateInstrument = "CreateInstrument";
+
     /// <summary>The enrichment item takes effect.</summary>
     public const string Approve = "Approve";
 

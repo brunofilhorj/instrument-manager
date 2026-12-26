@@ -90,7 +90,7 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
                 break;
         }
 
-        var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, fields.Issuer);
+        var claimSet = new InstrumentClaimSet(kind, identifiers, claims.Build(), observedAt, fields.Issuer, Line(fields, identifiers));
         return MappingResult.Mapped(claimSet);
     }
 
@@ -172,6 +172,12 @@ public sealed class InoaMapper : IInstrumentMapper, ICadastralFingerprint
 
         return identifiers;
     }
+
+    // The source keeps every security id a ticker has had, all of them active.
+    private static TradingLine? Line(InoaFields fields, List<IdentifierRef> identifiers) =>
+        identifiers.Find(identifier => identifier.Type is IdentifierType.B3_SECURITY_ID) is { } securityId
+            ? new TradingLine(securityId.Value, fields.ReportDate, fields.TradingStart)
+            : null;
 
     private static void AddCommon(
         InoaClaimList claims,

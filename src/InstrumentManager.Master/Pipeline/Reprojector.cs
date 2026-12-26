@@ -85,16 +85,27 @@ public sealed class Reprojector(
             ?? throw new InvalidOperationException($"No source profile is registered for '{stored.SourceId}'.");
         var applied = new List<Guid>();
 
+        var ready = new List<(InstrumentClaimSet Set, Guid InstrumentId, IReadOnlyList<CandidateClaim> Claims)>();
         foreach (var set in Map(stored, payload))
         {
             var claims = ClaimsFor(set, source);
             if (claims.Count == 0)
                 continue;
 
-            var instrumentId = await ResolveAsync(set, source, cancellationToken);
+            if (await ResolveAsync(set, source, cancellationToken) is not { } instrumentId)
+                continue;
             if (onlyInstrumentId is not null && instrumentId != onlyInstrumentId)
                 continue;
+            // Same rule as the first run: an older line only leaves its identifiers.
+            if (set.Line is { } line && !await identity.TakeLineAsync(instrumentId, source, line, cancellationToken))
+                continue;
 
+            ready.Add((set, instrumentId, claims));
+        }
+
+        // The projection copies the aliases, so every line has to be resolved before.
+        foreach (var (set, instrumentId, claims) in ready)
+        {
             var candidate = ToEnvelope(stored.BatchId, set, source, instrumentId, claims);
             await applier.ApplyAsync(candidate, cancellationToken);
             applied.Add(instrumentId);
@@ -116,7 +127,8 @@ public sealed class Reprojector(
             new Dictionary<string, string>());
         return mappers.Require(batch.Format)
             .Map(raw, DateOnly.FromDateTime(batch.RecordedAt.UtcDateTime))
-            .ClaimSets();
+            .ClaimSets()
+            .OrderByDescending(set => set.Line, TradingLine.Recency);
     }
 
     private static IReadOnlyList<CandidateClaim> ClaimsFor(
@@ -149,14 +161,18 @@ public sealed class Reprojector(
         await MasterSchema.ApplyAsync(connection, cancellationToken);
     }
 
-    private async Task<Guid> ResolveAsync(
+    private async Task<Guid?> ResolveAsync(
         InstrumentClaimSet set,
         SourceProfile source,
         CancellationToken cancellationToken)
     {
-        var known = await FindInstrumentAsync(set, cancellationToken);
-        if (known is not null)
-            return known.Value;
+        if (await FindInstrumentAsync(set, cancellationToken) is { } known)
+        {
+            // Found by the ticker or the ISIN, but the security id is new and has to be linked.
+            return set.Line is null || await HasLineAsync(known, set.Line, cancellationToken)
+                ? known
+                : await ResolveLineAsync(set, source, cancellationToken);
+        }
 
         var decision = await identity.ResolveAsync(ToRequest(set), source, cancellationToken);
         if (decision is IdentityDecision.Resolved resolved)
@@ -164,6 +180,19 @@ public sealed class Reprojector(
 
         throw new InvalidOperationException($"O lote não resolveu instrumento para {set.Kind}.");
     }
+
+    /// <summary>
+    /// Null for a line in conflict with a known instrument: it went to quarantine, as in the first run.
+    /// </summary>
+    private async Task<Guid?> ResolveLineAsync(
+        InstrumentClaimSet set,
+        SourceProfile source,
+        CancellationToken cancellationToken) =>
+        await identity.ResolveAsync(ToRequest(set), source, cancellationToken) switch
+        {
+            IdentityDecision.Resolved resolved => resolved.InstrumentId,
+            _ => null,
+        };
 
     private async Task<Guid?> FindInstrumentAsync(InstrumentClaimSet set, CancellationToken cancellationToken)
     {
@@ -193,6 +222,23 @@ public sealed class Reprojector(
             1 => found[0],
             _ => throw new InvalidOperationException("Os identificadores do lote apontam para instrumentos diferentes."),
         };
+    }
+
+    private async Task<bool> HasLineAsync(Guid instrumentId, TradingLine line, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM instrument_aliases
+                WHERE instrument_id = @instrument_id AND id_type = @id_type AND id_value = @id_value AND valid_to IS NULL)
+            """,
+            connection);
+        command.Parameters.AddWithValue("instrument_id", instrumentId);
+        command.Parameters.AddWithValue("id_type", nameof(IdentifierType.B3_SECURITY_ID));
+        command.Parameters.AddWithValue("id_value", line.Id);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     private async Task<IReadOnlyList<string>> BatchesForAsync(Guid instrumentId, CancellationToken cancellationToken)
@@ -243,9 +289,7 @@ public sealed class Reprojector(
 
     private static IdentityRequest ToRequest(InstrumentClaimSet set)
     {
-        var identifiers = set.Identifiers
-            .Select(identifier => new NormalizedIdentifier(identifier.Type, identifier.Value, null, identifier.Venue, null, null))
-            .ToArray();
+        var identifiers = set.NormalizedIdentifiers();
 
         return new IdentityRequest(
             set.Kind,
@@ -256,7 +300,8 @@ public sealed class Reprojector(
             Text(set, "equity.shareClass"),
             null,
             Text(set, "segment"),
-            identifiers);
+            identifiers,
+            Text(set, "marketClassification"));
     }
 
     private static string Required(InstrumentClaimSet set, string path) =>

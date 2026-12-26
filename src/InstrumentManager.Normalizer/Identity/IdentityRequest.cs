@@ -11,7 +11,8 @@ public sealed record IdentityRequest(
     string? ShareClass,
     Guid? IssuerId,
     string? Segment,
-    IReadOnlyList<NormalizedIdentifier> Identifiers)
+    IReadOnlyList<NormalizedIdentifier> Identifiers,
+    string? Market = null)
 {
     public string Name { get; } = Blank(Name, nameof(Name));
 
@@ -24,6 +25,8 @@ public sealed record IdentityRequest(
     public string? ShareClass { get; } = EmptyToNull(ShareClass);
 
     public string? Segment { get; } = EmptyToNull(Segment);
+
+    public string? Market { get; } = EmptyToNull(Market);
 
     public IReadOnlyList<NormalizedIdentifier> Identifiers { get; } = Identifiers
         ?? throw new ArgumentNullException(nameof(Identifiers));

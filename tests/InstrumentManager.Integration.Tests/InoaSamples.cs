@@ -37,7 +37,7 @@ internal static class InoaSamples
 
     public static string PathOf(string fileName) => Find("inoa", fileName);
 
-    /// <summary>Fonte e tipo inventados, de <c>samples/synthetic</c>.</summary>
+    /// <summary>Dados inventados ou simulados, de <c>samples/synthetic</c>.</summary>
     public static string SyntheticPathOf(string fileName) => Find("synthetic", fileName);
 
     private static string Find(string folder, string fileName)

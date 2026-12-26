@@ -17,7 +17,8 @@ internal static class IdentityConflict
         string reason,
         IReadOnlyList<Guid> instrumentIds,
         InstrumentKind? kind,
-        string? instrumentName = null)
+        string? instrumentName = null,
+        bool canCreateInstrument = false)
     {
         var parties = instrumentIds.Distinct().ToArray();
         var subject = parties.Length == 0 ? quarantineId.ToString() : parties[0].ToString();
@@ -33,6 +34,7 @@ internal static class IdentityConflict
             DqCategory.Identity,
             Criticality: null,
             kind?.ToString(),
-            instrumentName));
+            instrumentName,
+            CanCreateInstrument: canCreateInstrument));
     }
 }

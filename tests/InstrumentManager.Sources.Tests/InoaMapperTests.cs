@@ -35,6 +35,20 @@ public class InoaMapperTests
     }
 
     [Fact]
+    public void Line_carries_the_report_and_trading_dates_of_the_security_id()
+    {
+        var set = Map("equities.json");
+
+        Assert.Equal(new TradingLine("100000181903", new DateOnly(2026, 12, 4), new DateOnly(2026, 4, 16)), set.Line);
+        Assert.Equal(
+            new DateOnly(2026, 4, 16),
+            set.NormalizedIdentifiers().Single(id => id.Type == IdentifierType.B3_SECURITY_ID).ValidFrom);
+        Assert.All(
+            set.NormalizedIdentifiers().Where(id => id.Type != IdentifierType.B3_SECURITY_ID),
+            id => Assert.Null(id.ValidFrom));
+    }
+
+    [Fact]
     public void Cdb_maps_fixed_income_terms_issuer_and_cetip()
     {
         var set = Map("cdb-cdbr260086u.json");

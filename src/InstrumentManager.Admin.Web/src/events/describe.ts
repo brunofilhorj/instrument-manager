@@ -99,6 +99,8 @@ const Describers: Record<string, (payload: Payload, entry: EventLogEntry) => Eve
 const DecisionLabels: Record<string, string> = {
   ChooseClaim: 'Escolheu um claim',
   InformValue: 'Informou outro valor',
+  AssignInstrument: 'Escolheu o instrumento',
+  CreateInstrument: 'Disse que é outro instrumento',
   Dismiss: 'Descartou',
   Approve: 'Aprovou o item',
   Decline: 'Recusou o item',

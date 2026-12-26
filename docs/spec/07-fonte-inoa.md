@@ -132,6 +132,7 @@ O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapp
 9. **Ticker de balcão.** O IDKAETF11 chega com exchange CETP e vira TICKER com venue CETP.
 10. **Reprocessamento.** O comando `reproject` relê o lote do Landing e usa a data do lote como o "hoje" do mapeador. A regra de emissão no futuro dá o mesmo resultado no replay, e rodar de novo não cria campo consolidado nem evento.
 11. **Formato de entrada.** O mapeador recebe um instrumento (objeto) ou uma lista de instrumentos, seja qual for o transporte. O envelope de consulta da API do Inoa (`request`, `response`, `summary`) não faz parte do contrato: se a integração for por API, o adaptador entrega só os itens de `response`.
+12. **Linhas repetidas.** O Inoa mantém as linhas antigas de um ticker, todas com `activationStatus` `Active` (seis PETR4 e duas IDKAETF11 na amostra de 24/12/2026). A linha vigente sai de `reportDate` (último dia em que a bolsa a relatou) e `tradingStartDate`, pela regra do `03-identidade.md`, ajuste 13. As outras aparecem no resumo do lote com o motivo `SupersededLine`. O `distributionNumber` não serve para escolher: repete entre linhas.
 
 ## Para confirmar
 
@@ -141,3 +142,4 @@ O que a implementação da Fase 0 fixou. O código de referência é o `InoaMapp
 4. O que significam isPublishable e adminApprovalStatus (isPublic é a visibilidade na prateleira), e quais valores existem.
 5. Valores possíveis de activationStatus e instrumentCategory, e o significado de isRemoved.
 6. Como o Inoa entrega: API, arquivo ou evento; e com que frequência.
+7. Se em produção as linhas antigas também vêm como `Active`, se `reportDate` é o último dia no arquivo da B3 e se o `securityID` muda a cada `distributionNumber`, como a amostra sugere.

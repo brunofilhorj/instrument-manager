@@ -29,7 +29,8 @@ public sealed record Issue(
     EscalationStage? SlaStage,
     string? InstrumentName = null,
     string? EnrichmentItemId = null,
-    string? DecisionReason = null);
+    string? DecisionReason = null,
+    bool CanCreateInstrument = false);
 
 /// <summary>Quem fez o quê na issue, na ordem em que aconteceu.</summary>
 public sealed record IssueEvent(
