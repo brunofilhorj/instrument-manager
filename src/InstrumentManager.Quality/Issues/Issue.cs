@@ -31,7 +31,8 @@ public sealed record Issue(
     string? EnrichmentItemId = null,
     string? DecisionReason = null,
     bool CanCreateInstrument = false,
-    JsonElement? Incoming = null);
+    JsonElement? Incoming = null,
+    string? QuarantineId = null);
 
 /// <summary>Quem fez o quê na issue, na ordem em que aconteceu.</summary>
 public sealed record IssueEvent(

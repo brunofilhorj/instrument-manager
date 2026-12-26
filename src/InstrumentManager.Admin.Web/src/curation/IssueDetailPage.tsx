@@ -59,15 +59,15 @@ function IssueDetailView({ issueId }: { issueId: string }) {
       <div className="split">
         <div className="stack">
           {issue.category === 'Identity' && <IdentityComparison issue={issue} />}
-          <Subject issue={issue} open={mine} busy={command.isPending} onDecide={(decision) => command.mutate({ type: 'decide', decision })} />
-          {/* Item em aprovação é aprovado ou recusado; a API não aceita descarte. */}
-          {mine && issue.category !== 'EnrichmentApproval' && (
-            <DismissButton
-              effect={DismissEffects[issue.category] ?? 'Encerra a issue sem escolher um valor.'}
-              busy={command.isPending}
-              onDismiss={() => command.mutate({ type: 'dismiss' })}
-            />
-          )}
+          <Subject
+            issue={issue}
+            open={mine}
+            busy={command.isPending}
+            onDecide={(decision) => command.mutate({ type: 'decide', decision })}
+            onDismiss={() =>
+              command.mutate({ type: 'dismiss', ...(issue.quarantineId ? { quarantineId: issue.quarantineId } : {}) })
+            }
+          />
           {open && !mine && (
             <Takeover
               assignee={issue.assignee}
@@ -111,31 +111,46 @@ interface SubjectProps {
   open: boolean;
   busy: boolean;
   onDecide(decision: IssueDecision): void;
+  onDismiss(): void;
 }
 
-/** O que está em jogo na issue e, em aberto, o formulário que a decide. */
-function Subject({ issue, open, busy, onDecide }: SubjectProps) {
-  // A lista se atualiza sozinha: sem o aviso, o curador aprovaria um conteúdo que não leu.
-  const [seenItemId, setSeenItemId] = useState(issue.enrichmentItemId);
-  if (issue.category === 'EnrichmentApproval') {
-    if (!open) return <ItemChanges issue={issue} />;
-    return issue.enrichmentItemId === seenItemId ? (
-      <ApprovalForm key={issue.enrichmentItemId} issue={issue} busy={busy} onDecide={onDecide} />
-    ) : (
+/** O que está em jogo na issue e, em aberto, o que a decide ou descarta. */
+function Subject({ issue, open, busy, onDecide, onDismiss }: SubjectProps) {
+  // A issue se atualiza sozinha: sem o aviso, o curador decidiria sobre um conteúdo que não leu.
+  const contentId = issue.enrichmentItemId ?? issue.quarantineId;
+  const [seenId, setSeenId] = useState(contentId);
+  const isApproval = issue.category === 'EnrichmentApproval';
+  const content = isApproval ? <ItemChanges issue={issue} /> : <Claims issue={issue} />;
+  if (!open) return content;
+  if (contentId !== seenId)
+    return (
       <>
         <div className="notice" role="status">
-          <p>A fonte enviou outro conteúdo com esta tela aberta. O que aparece abaixo é o atual.</p>
-          <button type="button" onClick={() => setSeenItemId(issue.enrichmentItemId)}>Conferi o conteúdo atual</button>
+          <p>
+            {isApproval
+              ? 'A fonte enviou outro conteúdo com esta tela aberta. O que aparece abaixo é o atual.'
+              : 'A fonte enviou outra linha em conflito com esta tela aberta. O que aparece na página é a atual.'}
+          </p>
+          <button type="button" onClick={() => setSeenId(contentId)}>
+            {isApproval ? 'Conferi o conteúdo atual' : 'Conferi a linha atual'}
+          </button>
         </div>
-        <ItemChanges issue={issue} />
+        {content}
       </>
     );
-  }
 
-  return open && (issue.category === 'Field' || issue.category === 'Identity') && issue.claims.length > 0 ? (
-    <DecisionForm issue={issue} busy={busy} onDecide={onDecide} />
-  ) : (
-    <Claims issue={issue} />
+  // Item em aprovação é aprovado ou recusado; a API não aceita descarte.
+  if (isApproval) return <ApprovalForm key={contentId} issue={issue} busy={busy} onDecide={onDecide} />;
+  const decidable = (issue.category === 'Field' || issue.category === 'Identity') && issue.claims.length > 0;
+  return (
+    <>
+      {decidable ? <DecisionForm key={contentId} issue={issue} busy={busy} onDecide={onDecide} /> : content}
+      <DismissButton
+        effect={DismissEffects[issue.category] ?? 'Encerra a issue sem escolher um valor.'}
+        busy={busy}
+        onDismiss={onDismiss}
+      />
+    </>
   );
 }
 

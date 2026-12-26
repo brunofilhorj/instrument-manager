@@ -108,6 +108,12 @@
             "type": ["null", "string"],
             "default": null,
             "doc": "Motivo da recusa, quando decision é Decline."
+          },
+          {
+            "name": "quarantineId",
+            "type": ["null", "string"],
+            "default": null,
+            "doc": "Linha em quarentena que o curador viu, quando category é Identity. A decisão vale só para ela."
           }
         ]
       }

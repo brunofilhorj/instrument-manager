@@ -28,6 +28,9 @@ public sealed record IssueError(string Code, string Message)
     public static IssueError ItemReplaced() =>
         new(ItemReplacedCode, "A fonte enviou outro conteúdo depois que você abriu este item. Confira o atual antes de decidir.");
 
+    public static IssueError LineReplaced() =>
+        new(ItemReplacedCode, "A fonte enviou outra linha em conflito com este instrumento depois que você abriu a issue. Confira a atual antes de decidir.");
+
     public static IssueError NotAssigned(string? assignee) =>
         new(NotAssignedCode, assignee is null
             ? "Atribua a issue a você antes de decidir ou descartar."

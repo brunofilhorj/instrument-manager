@@ -115,31 +115,44 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
     public async Task Dismissing_an_identity_conflict_publishes_dq_resolved_without_a_target()
     {
         var instrumentId = NewInstrument();
-        await Handler.HandleAsync(
-            new EventEnvelope<object>(
-                "evt-identity",
-                EventTypes.DqConflictDetected,
-                1,
-                instrumentId,
-                DateTimeOffset.UtcNow,
-                null,
-                null,
-                new DqConflictDetected(
-                    instrumentId,
-                    DqConflictDetected.IdentityPath,
-                    [Claim(instrumentId, instrumentId), Claim("other", "other")],
-                    "ISIN em dois instrumentos.",
-                    DqCategory.Identity)),
-            CancellationToken.None);
-        var issueId = (await GetAsync($"/issues?instrumentId={instrumentId}&category=Identity"))[0].GetProperty("issueId").GetGuid();
+        await Handler.HandleAsync(IdentityConflict("evt-identity", instrumentId, "line-1"), CancellationToken.None);
+        var issueId = await IssueIdAsync(instrumentId);
 
         await AssignAsync(issueId);
-        await PostAsync($"/issues/{issueId}/dismiss", new { actor = "bruno" });
+        await PostAsync($"/issues/{issueId}/dismiss", new { quarantineId = "line-1" });
 
         var payload = await OutboxPayloadAsync(instrumentId);
         Assert.Equal("Dismiss", payload.Body.GetProperty("Decision").GetString());
         Assert.Equal("Identity", payload.Body.GetProperty("Category").GetString());
+        Assert.Equal("line-1", payload.Body.GetProperty("QuarantineId").GetString());
         Assert.Equal(JsonValueKind.Null, payload.Body.GetProperty("TargetInstrumentId").ValueKind);
+    }
+
+    [Fact]
+    public async Task Identity_decision_about_a_replaced_line_is_refused_and_the_current_one_is_accepted()
+    {
+        var instrumentId = NewInstrument();
+        await Handler.HandleAsync(IdentityConflict("evt-line-1", instrumentId, "line-1"), CancellationToken.None);
+        var issueId = await IssueIdAsync(instrumentId);
+        await AssignAsync(issueId);
+        await Handler.HandleAsync(IdentityConflict("evt-line-2", instrumentId, "line-2"), CancellationToken.None);
+
+        using var noLine = await _client.PostAsJsonAsync($"/issues/{issueId}/decide", new { targetInstrumentId = instrumentId });
+        using var noLineDismiss = await _client.PostAsync($"/issues/{issueId}/dismiss", null);
+        using var stale = await _client.PostAsJsonAsync(
+            $"/issues/{issueId}/decide", new { targetInstrumentId = instrumentId, quarantineId = "line-1" });
+        using var staleDismiss = await _client.PostAsJsonAsync($"/issues/{issueId}/dismiss", new { quarantineId = "line-1" });
+
+        await AssertProblemAsync(noLine, HttpStatusCode.BadRequest, IssueError.MissingFieldCode);
+        await AssertProblemAsync(noLineDismiss, HttpStatusCode.BadRequest, IssueError.MissingFieldCode);
+        await AssertProblemAsync(stale, HttpStatusCode.Conflict, IssueError.ItemReplacedCode);
+        await AssertProblemAsync(staleDismiss, HttpStatusCode.Conflict, IssueError.ItemReplacedCode);
+        Assert.Equal(0, await OutboxCountAsync(instrumentId));
+        var current = (await GetAsync($"/issues/{issueId}")).GetProperty("issue").GetProperty("quarantineId").GetString();
+        Assert.Equal("line-2", current);
+
+        await PostAsync($"/issues/{issueId}/decide", new { targetInstrumentId = instrumentId, quarantineId = current });
+        Assert.Equal("line-2", (await OutboxPayloadAsync(instrumentId)).Body.GetProperty("QuarantineId").GetString());
     }
 
     [Fact]
@@ -283,6 +296,23 @@ public sealed class QualityCurationTests(PostgresFixture postgres) : IAsyncLifet
             "corr-" + eventId,
             null,
             new DqConflictDetected(instrumentId, path, claims, reason, DqCategory.Field, Criticality.Critical, "Cdb"));
+
+    private static EventEnvelope<object> IdentityConflict(string eventId, string instrumentId, string quarantineId) =>
+        new(
+            eventId,
+            EventTypes.DqConflictDetected,
+            1,
+            instrumentId,
+            DateTimeOffset.UtcNow,
+            null,
+            null,
+            new DqConflictDetected(
+                instrumentId,
+                DqConflictDetected.IdentityPath,
+                [Claim(instrumentId, instrumentId), Claim("other", "other")],
+                "ISIN em dois instrumentos.",
+                DqCategory.Identity,
+                QuarantineId: quarantineId));
 
     private static EventEnvelope<object> Cleared(string eventId, string key, string path, DqCategory category) =>
         new(eventId, EventTypes.DqConflictCleared, 1, key, DateTimeOffset.UtcNow, null, null, new DqConflictCleared(key, path, category, "Resolvido."));

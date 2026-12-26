@@ -87,7 +87,8 @@ public static class IssueEndpoints
                 request.TargetInstrumentId,
                 request.Decision,
                 request.EnrichmentItemId,
-                request.Reason),
+                request.Reason,
+                request.QuarantineId),
             cancellationToken));
 
     /// <summary>Cada item é decidido na própria transação: o que falhou não desfaz os outros.</summary>
@@ -118,10 +119,12 @@ public static class IssueEndpoints
 
     private static async Task<IResult> DismissAsync(
         Guid issueId,
+        DismissIssueRequest? request,
         HttpContext context,
         IssueStore store,
         CancellationToken cancellationToken) =>
-        ToResponse(await store.DismissAsync(issueId, CallerIdentity.Name(context.User), cancellationToken));
+        ToResponse(await store.DismissAsync(
+            issueId, CallerIdentity.Name(context.User), request?.QuarantineId, cancellationToken));
 
     private static IResult ToResponse(IssueCommandResult result) =>
         result.IsSuccess ? Results.Ok(result.Detail) : IssueProblems.For(result.Error!);

@@ -40,6 +40,8 @@ public static class QualityMigrationV001
             can_create_instrument boolean NOT NULL DEFAULT false,
             -- O que a fonte mandou, em conflito de identidade, para comparar com os instrumentos de claims.
             incoming jsonb NULL,
+            -- A linha em quarentena no Normalizer. Muda quando outra linha conflita com o mesmo instrumento.
+            quarantine_id text NULL,
             CONSTRAINT ck_issue_instrument CHECK (length(btrim(instrument_id)) > 0),
             CONSTRAINT ck_issue_path CHECK (length(btrim(path)) > 0),
             CONSTRAINT ck_issue_category CHECK (category IN (
@@ -56,6 +58,7 @@ public static class QualityMigrationV001
                 decision IS NULL OR decision IN (
                     'ChooseClaim', 'InformValue', 'AssignInstrument', 'CreateInstrument', 'Dismiss', 'Cleared', 'Approve', 'Decline')),
             CONSTRAINT ck_issue_enrichment_item CHECK ((enrichment_item_id IS NOT NULL) = (category = 'EnrichmentApproval')),
+            CONSTRAINT ck_issue_quarantine CHECK ((quarantine_id IS NOT NULL) = (category = 'Identity')),
             CONSTRAINT ck_issue_target CHECK (
                 target_instrument_id IS NULL OR length(btrim(target_instrument_id)) > 0),
             CONSTRAINT ck_issue_sla_stage CHECK (

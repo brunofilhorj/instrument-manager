@@ -35,6 +35,7 @@ internal static class IdentityConflict
             // The issue is keyed by the instrument, so it carries the name of the instrument and not of the line.
             parties.Count == 0 ? incoming?.Name : parties[0].Party.Name,
             CanCreateInstrument: canCreateInstrument,
-            Incoming: incoming?.ToJson()));
+            Incoming: incoming?.ToJson(),
+            QuarantineId: quarantineId.ToString()));
     }
 }

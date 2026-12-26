@@ -28,7 +28,8 @@ export function DecisionForm({ issue, busy, onDecide }: DecisionFormProps) {
     event.preventDefault();
     setError(null);
     if (!isField) {
-      onDecide(choice === NewInstrument ? { decision: 'CreateInstrument' } : { targetInstrumentId: choice });
+      const seen = issue.quarantineId ? { quarantineId: issue.quarantineId } : {};
+      onDecide(choice === NewInstrument ? { decision: 'CreateInstrument', ...seen } : { targetInstrumentId: choice, ...seen });
       return;
     }
 

@@ -42,6 +42,8 @@ export interface Issue {
   canCreateInstrument?: boolean;
   /** O que a fonte mandou, em conflito de identidade (`IdentityParty`). */
   incoming?: JsonValue;
+  /** Linha em quarentena, em conflito de identidade. Muda quando outra linha conflita com o mesmo instrumento. */
+  quarantineId?: string | null;
 }
 
 export interface IssueEvent {
@@ -59,8 +61,8 @@ export interface IssueDetail {
 export type IssueDecision =
   | { claimId: string; validTo?: string }
   | { value: JsonValue; validTo?: string }
-  | { targetInstrumentId: string }
-  | { decision: 'CreateInstrument' }
+  | { targetInstrumentId: string; quarantineId?: string }
+  | { decision: 'CreateInstrument'; quarantineId?: string }
   | ({ enrichmentItemId: string } & ApprovalChoice);
 
 export interface ApprovalChoice {

@@ -126,6 +126,9 @@ public sealed class IdentityResolutionTests(PostgresFixture postgres) : IAsyncLi
         Assert.Equal(DqConflictDetected.IdentityPath, conflict.Path);
         Assert.Empty(conflict.Claims);
         Assert.Null(conflict.InstrumentKind);
+        Assert.Equal(quarantineId.ToString(), conflict.QuarantineId);
+        // Sem identificadores não há como dizer que é a mesma linha.
+        Assert.NotEqual(quarantineId, await resolver.QuarantineAsync(RegistryDefaults.InoaProfile, "indexador desconhecido"));
     }
 
     [Fact]

@@ -30,7 +30,8 @@ internal static class SampleEvents
             new DateOnly(2027, 1, 3),
             null,
             "item-1",
-            "Fora do preço de mercado."))],
+            "Fora do preço de mercado.",
+            "quarantine-1"))],
         [Envelope(
             EventTypes.DqConflictCleared,
             new DqConflictCleared("parceiro:analysis:A-1", "pendingReference", DqCategory.PendingReference, "O instrumento apareceu."))],
@@ -137,7 +138,8 @@ internal static class SampleEvents
             "CDBR260086U",
             "item-1",
             CanCreateInstrument: true,
-            Incoming: Json("""{"name":"PETROBRAS PN"}"""));
+            Incoming: Json("""{"name":"PETROBRAS PN"}"""),
+            QuarantineId: "quarantine-1");
 
     private static JsonElement Json(string json)
     {
