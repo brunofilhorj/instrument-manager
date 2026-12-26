@@ -33,16 +33,18 @@ public sealed class Reprojector(
                 $"Instrumento {instrumentId} não tem lote correlacionado. Use --batch com o id do Landing.");
 
         var applied = 0;
+        var skipped = 0;
         var instruments = new HashSet<Guid>();
         foreach (var batchId in batchIds)
         {
             var result = await ReplayBatchAsync(batchId, instrumentId, cancellationToken);
             applied += result.Applied;
+            skipped += result.Skipped;
             foreach (var id in result.InstrumentIds)
                 instruments.Add(id);
         }
 
-        return new ReprojectResult(applied, instruments.ToArray());
+        return new ReprojectResult(applied, instruments.ToArray(), skipped);
     }
 
     public async Task<ReprojectResult> ReplaySourceAsync(
@@ -55,16 +57,18 @@ public sealed class Reprojector(
         await EnsureSchemaAsync(cancellationToken);
         var batchesForSource = await batches.FindBySourceAsync(sourceId, since, cancellationToken);
         var applied = 0;
+        var skipped = 0;
         var instruments = new HashSet<Guid>();
         foreach (var batch in batchesForSource)
         {
             var result = await ReplayBatchAsync(batch.BatchId, null, cancellationToken);
             applied += result.Applied;
+            skipped += result.Skipped;
             foreach (var instrumentId in result.InstrumentIds)
                 instruments.Add(instrumentId);
         }
 
-        return new ReprojectResult(applied, instruments.ToArray());
+        return new ReprojectResult(applied, instruments.ToArray(), skipped);
     }
 
     /// <summary>Uses the current profile of the source: claims outside its Active and Shadow targets, or that need approval, are not applied.</summary>
@@ -84,6 +88,7 @@ public sealed class Reprojector(
         var source = profiles.Find(stored.SourceId)?.Current
             ?? throw new InvalidOperationException($"No source profile is registered for '{stored.SourceId}'.");
         var applied = new List<Guid>();
+        var skipped = 0;
 
         var ready = new List<(InstrumentClaimSet Set, Guid InstrumentId, IReadOnlyList<CandidateClaim> Claims)>();
         foreach (var set in Map(stored, payload))
@@ -93,7 +98,11 @@ public sealed class Reprojector(
                 continue;
 
             if (await ResolveAsync(set, source, cancellationToken) is not { } instrumentId)
+            {
+                skipped++;
                 continue;
+            }
+
             if (onlyInstrumentId is not null && instrumentId != onlyInstrumentId)
                 continue;
             // Same rule as the first run: an older line only leaves its identifiers.
@@ -111,7 +120,7 @@ public sealed class Reprojector(
             applied.Add(instrumentId);
         }
 
-        return new ReprojectResult(applied.Count, applied.Distinct().ToArray());
+        return new ReprojectResult(applied.Count, applied.Distinct().ToArray(), skipped);
     }
 
     /// <summary>The batch date is the mapper's today, so date rules give the same result as in the first run.</summary>
@@ -161,84 +170,21 @@ public sealed class Reprojector(
         await MasterSchema.ApplyAsync(connection, cancellationToken);
     }
 
+    /// <summary>
+    /// The same cascade as the first run: an ISIN alone does not choose between the lines that share it. Null for an
+    /// item that has no instrument there either: in conflict, waiting for its instrument, or without the required data.
+    /// </summary>
     private async Task<Guid?> ResolveAsync(
         InstrumentClaimSet set,
         SourceProfile source,
         CancellationToken cancellationToken)
     {
-        if (await FindInstrumentAsync(set, cancellationToken) is { } known)
-        {
-            // Found by the ticker or the ISIN, but the security id is new and has to be linked.
-            return set.Line is null || await HasLineAsync(known, set.Line, cancellationToken)
-                ? known
-                : await ResolveLineAsync(set, source, cancellationToken);
-        }
-
-        var decision = await identity.ResolveAsync(ToRequest(set), source, cancellationToken);
-        if (decision is IdentityDecision.Resolved resolved)
-            return resolved.InstrumentId;
-
-        throw new InvalidOperationException($"O lote não resolveu instrumento para {set.Kind}.");
-    }
-
-    /// <summary>
-    /// Null for a line in conflict with a known instrument: it went to quarantine, as in the first run.
-    /// </summary>
-    private async Task<Guid?> ResolveLineAsync(
-        InstrumentClaimSet set,
-        SourceProfile source,
-        CancellationToken cancellationToken) =>
-        await identity.ResolveAsync(ToRequest(set), source, cancellationToken) switch
-        {
-            IdentityDecision.Resolved resolved => resolved.InstrumentId,
-            _ => null,
-        };
-
-    private async Task<Guid?> FindInstrumentAsync(InstrumentClaimSet set, CancellationToken cancellationToken)
-    {
-        if (set.Identifiers.Count == 0)
+        if (set.Identifiers.Count == 0 || ToRequest(set) is not { } request)
             return null;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT DISTINCT instrument_id
-            FROM instrument_aliases
-            WHERE valid_to IS NULL
-              AND (id_type, id_value) IN (SELECT * FROM unnest(@types, @values) AS key(id_type, id_value))
-            """,
-            connection);
-        command.Parameters.Add(new NpgsqlParameter("types", set.Identifiers.Select(identifier => identifier.Type.ToString()).ToArray()));
-        command.Parameters.Add(new NpgsqlParameter("values", set.Identifiers.Select(identifier => identifier.Value).ToArray()));
-
-        var found = new List<Guid>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-            found.Add(reader.GetGuid(0));
-
-        return found.Count switch
-        {
-            0 => null,
-            1 => found[0],
-            _ => throw new InvalidOperationException("Os identificadores do lote apontam para instrumentos diferentes."),
-        };
-    }
-
-    private async Task<bool> HasLineAsync(Guid instrumentId, TradingLine line, CancellationToken cancellationToken)
-    {
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT EXISTS (
-                SELECT 1
-                FROM instrument_aliases
-                WHERE instrument_id = @instrument_id AND id_type = @id_type AND id_value = @id_value AND valid_to IS NULL)
-            """,
-            connection);
-        command.Parameters.AddWithValue("instrument_id", instrumentId);
-        command.Parameters.AddWithValue("id_type", nameof(IdentifierType.B3_SECURITY_ID));
-        command.Parameters.AddWithValue("id_value", line.Id);
-        return await command.ExecuteScalarAsync(cancellationToken) is true;
+        return await identity.ResolveAsync(request, source, cancellationToken) is IdentityDecision.Resolved resolved
+            ? resolved.InstrumentId
+            : null;
     }
 
     private async Task<IReadOnlyList<string>> BatchesForAsync(Guid instrumentId, CancellationToken cancellationToken)
@@ -287,14 +233,17 @@ public sealed class Reprojector(
                     .Select(identifier => new CandidateIdentifier(identifier.Type.ToString(), identifier.Value, source.SourceId))
                     .ToArray()));
 
-    private static IdentityRequest ToRequest(InstrumentClaimSet set)
+    private static IdentityRequest? ToRequest(InstrumentClaimSet set)
     {
+        if (Text(set, "name") is not { } name || Text(set, "currency") is not { } currency)
+            return null;
+
         var identifiers = set.NormalizedIdentifiers();
 
         return new IdentityRequest(
             set.Kind,
-            Required(set, "name"),
-            Required(set, "currency"),
+            name,
+            currency,
             null,
             identifiers.FirstOrDefault(identifier => identifier.Type == IdentifierType.ISIN)?.Value,
             Text(set, "equity.shareClass"),
@@ -304,14 +253,13 @@ public sealed class Reprojector(
             Text(set, "marketClassification"));
     }
 
-    private static string Required(InstrumentClaimSet set, string path) =>
-        Text(set, path) ?? throw new InvalidOperationException($"Claim {path} ausente no payload.");
-
     private static string? Text(InstrumentClaimSet set, string path)
     {
         var claim = set.Claims.FirstOrDefault(item => item.Path == path);
-        return claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
+        var value = claim?.Value.ValueKind == JsonValueKind.String ? claim.Value.GetString() : null;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }
 
-public sealed record ReprojectResult(int Applied, IReadOnlyList<Guid> InstrumentIds);
+/// <param name="Skipped">Items without an instrument: in conflict, waiting for it, or without the required data.</param>
+public sealed record ReprojectResult(int Applied, IReadOnlyList<Guid> InstrumentIds, int Skipped);

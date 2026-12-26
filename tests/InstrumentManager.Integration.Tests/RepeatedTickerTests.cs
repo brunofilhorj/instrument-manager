@@ -6,6 +6,7 @@ using InstrumentManager.Contracts;
 using InstrumentManager.Landing.Persistence;
 using InstrumentManager.Landing.Storage;
 using InstrumentManager.Master;
+using InstrumentManager.Master.Pipeline;
 using InstrumentManager.Normalizer;
 using InstrumentManager.Normalizer.Identity;
 using InstrumentManager.Normalizer.Pipeline;
@@ -343,6 +344,53 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine"));
     }
 
+    /// <summary>The ISIN is the same in both lines, so it cannot choose the instrument.</summary>
+    [Fact]
+    public async Task Reproject_keeps_round_lot_and_odd_lot_apart()
+    {
+        await IngestAsync("b1", [Petr4(Current), OddLot()]);
+        var instruments = await InstrumentFieldsAsync();
+        var events = await CountAsync("SELECT count(*) FROM outbox");
+
+        var result = await ReprojectAsync();
+
+        Assert.Equal((2, 2, 0), (result.Applied, result.InstrumentIds.Count, result.Skipped));
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(events, await CountAsync("SELECT count(*) FROM outbox"));
+    }
+
+    [Fact]
+    public async Task Reproject_skips_the_line_in_conflict_and_applies_the_others()
+    {
+        await IngestAsync("b1", [Petr4(Previous)]);
+        await IngestAsync("b2", [Renamed("PETX4"), OddLot()]);
+        var instruments = await InstrumentFieldsAsync();
+
+        var result = await ReprojectAsync();
+
+        Assert.Equal((2, 1), (result.Applied, result.Skipped));
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM quarantine"));
+    }
+
+    [Fact]
+    public async Task Reproject_after_a_ticker_change_does_not_bring_back_the_old_ticker()
+    {
+        await IngestAsync("b1", [Petr4(Previous), OddLot()]);
+        var instrumentId = await TextAsync("SELECT instrument_id::text FROM instrument WHERE market = 'Cash'");
+        await IngestAsync("b2", [Renamed("PETX4")]);
+        await DecideAsync(instrumentId, new CurationChoice("curator", null, null, null, instrumentId));
+        await IngestAsync("b3", [Petr4(Previous), Renamed("PETX4")]);
+        var instruments = await InstrumentFieldsAsync();
+        var tickers = await TickersAsync();
+
+        await ReprojectAsync();
+
+        Assert.Equal(tickers, await TickersAsync());
+        Assert.Equal(instruments, await InstrumentFieldsAsync());
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM quarantine WHERE resolved_at IS NULL"));
+    }
+
     private static List<JsonNode> Petr4() => Sample("equities-petr4.json", "PETR4");
 
     private static JsonNode Petr4(string securityId, string? reportDate = null)
@@ -437,7 +485,7 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
         _recordedAt = _recordedAt.AddHours(1);
     }
 
-    private async Task ReprojectAsync()
+    private async Task<ReprojectResult> ReprojectAsync()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -450,7 +498,7 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
             configuration,
             await ReprojectCommand.LoadFieldPolicyAsync(configuration, CancellationToken.None),
             await ReprojectCommand.LoadSourceProfilesAsync(configuration, CancellationToken.None));
-        await reprojector.ReplaySourceAsync("inoa", null, CancellationToken.None);
+        return await reprojector.ReplaySourceAsync("inoa", null, CancellationToken.None);
     }
 
     private IHost BuildNormalizer()
@@ -501,6 +549,9 @@ public sealed class RepeatedTickerTests(PostgresFixture postgres) : IAsyncLifeti
 
     private Task<string> FieldsAsync() =>
         TextAsync("SELECT string_agg(path || '=' || value::text, E'\\n' ORDER BY path) FROM instrument_read_field WHERE valid_to IS NULL");
+
+    private Task<string> InstrumentFieldsAsync() =>
+        TextAsync("SELECT string_agg(instrument_id || path || '=' || value::text, E'\\n' ORDER BY instrument_id, path) FROM instrument_read_field WHERE valid_to IS NULL");
 
     private async Task<long> CountAsync(string sql) => long.Parse(await TextAsync(sql));
 

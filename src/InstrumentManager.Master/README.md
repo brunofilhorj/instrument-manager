@@ -80,3 +80,6 @@ dotnet run --project src/InstrumentManager.Master -- reproject --source inoa --s
 Reprocessa os lotes imutáveis pelo perfil da fonte vigente no Registry (ou pela cópia local/padrão do código).
 `--since` é opcional, inclusivo e usa a data UTC de `recorded_at` do lote. O mapper recebe a data original do lote,
 e claims fora dos alvos Active ou Shadow atuais continuam descartados; o replay não altera o payload do Landing.
+
+O instrumento sai da mesma cascata da ingestão (`docs/spec/03-identidade.md`). Item em conflito, à espera do instrumento
+ou sem dado obrigatório não é aplicado nem interrompe os demais: o comando mostra quantos ficaram de fora.

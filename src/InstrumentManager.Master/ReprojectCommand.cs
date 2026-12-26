@@ -129,6 +129,8 @@ public static class ReprojectCommand
 
         Console.WriteLine(
             $"Reprojetados {result.Applied} candidatos. Instrumentos: {string.Join(", ", result.InstrumentIds)}.");
+        if (result.Skipped > 0)
+            Console.WriteLine($"Itens sem instrumento, não aplicados (conflito, pendência ou dado obrigatório ausente): {result.Skipped}.");
         return 0;
     }
 
