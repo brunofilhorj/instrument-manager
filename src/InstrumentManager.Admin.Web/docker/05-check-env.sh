@@ -12,6 +12,8 @@ require() {
 
 require QUALITY_URL
 require ADMIN_URL
+require QUERY_URL
+require MASTER_URL
 case "$AUTH_MODE" in
   local) ;;
   oidc)

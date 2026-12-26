@@ -1,9 +1,11 @@
+using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
 using InstrumentManager.Domain.Registry;
 using InstrumentManager.Master.Metrics;
 using InstrumentManager.Master.Persistence;
 using InstrumentManager.Master.Pipeline;
+using InstrumentManager.Master.Provenance;
 using InstrumentManager.Master.ReadModel;
 using InstrumentManager.Messaging;
 using InstrumentManager.Registry.Client;
@@ -50,6 +52,26 @@ public static class MasterServiceCollectionExtensions
         services.AddSingleton<FieldCoverageMetrics>();
         services.AddHostedService<FieldCoverageWorker>();
         AddFieldPolicyRecalculation(services);
+        return services;
+    }
+
+    /// <summary>
+    /// A leitura da proveniência por HTTP. Fica fora do <see cref="AddMaster"/> porque os comandos e os testes sobem
+    /// o Master sem servidor web.
+    /// </summary>
+    public static IServiceCollection AddMasterApi(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
+
+        services.AddProblemDetails();
+        services.AddOpenApi();
+        services.AddInstrumentManagerAuth(configuration, environment);
+        services.AddSingleton<ProvenanceStore>();
         return services;
     }
 

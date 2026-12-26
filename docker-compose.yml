@@ -243,6 +243,11 @@ services:
       Master__Registry__ClientSecret: *registry-secret
       Master__Registry__LocalCopyDirectory: *registry-copy
       Master__Registry__RetryInterval: *registry-retry
+      # A leitura da proveniência, para a Admin.Web.
+      ASPNETCORE_ENVIRONMENT: Local
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:5199:8080"
     volumes:
       - raw:/data/raw
     depends_on:
@@ -390,11 +395,15 @@ services:
       AUTH_MODE: local
       QUALITY_URL: http://quality:8080
       ADMIN_URL: http://admin-api:8080
+      QUERY_URL: http://query-api:8080
+      MASTER_URL: http://master:8080
     ports:
       - "127.0.0.1:5195:8080"
     depends_on:
       - quality
       - admin-api
+      - query-api
+      - master
 
 volumes:
   postgres-data:

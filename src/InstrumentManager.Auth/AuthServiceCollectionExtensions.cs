@@ -127,7 +127,7 @@ public static class AuthServiceCollectionExtensions
         auth.FallbackPolicy = authenticatedInternal;
         auth.DefaultPolicy = authenticatedInternal;
         auth.AddPolicy(AuthPolicies.Internal, authenticatedInternal);
-        auth.AddPolicy(AuthPolicies.Read, policy => InternalRole(policy, AuthRoles.Reader));
+        auth.AddPolicy(AuthPolicies.Read, policy => InternalRole(policy, [.. AuthRoles.All]));
         auth.AddPolicy(AuthPolicies.Curate, policy => InternalRole(policy, AuthRoles.Curator));
         auth.AddPolicy(AuthPolicies.ProposeRegistry, policy => InternalRole(policy, AuthRoles.Admin));
         auth.AddPolicy(AuthPolicies.ApproveRegistry, policy => InternalRole(policy, AuthRoles.Approver));

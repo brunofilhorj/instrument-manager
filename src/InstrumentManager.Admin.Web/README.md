@@ -1,6 +1,6 @@
 # InstrumentManager.Admin.Web
 
-Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, os tipos de enriquecimento com a política de cada um, as aprovações pendentes do Registry e a central de notificações.
+Interface de operação, em React e TypeScript (Vite). O desenho está na decisão 22 do [design da Fase 1](../../.kiro/specs/fase-1-confianca/design.md). Tem a consulta de instrumentos, a fila de curadoria, o detalhe com a decisão da issue, o perfil de cada fonte com o relatório Shadow, os tipos de enriquecimento com a política de cada um, as aprovações pendentes do Registry e a central de notificações.
 
 ## Quando usar
 
@@ -11,6 +11,7 @@ Para resolver conflitos de campo e de identidade, aprovar enriquecimentos, ver o
 | Curadoria | `curator` |
 | Fontes | `reader`, `admin` e `approver` leem; só `admin` propõe. O relatório Shadow não aparece para `reader`. |
 | Enriquecimentos | `reader`, `admin` e `approver` leem; só `admin` propõe. |
+| Instrumentos | Todos. Claims Shadow não aparecem para `reader`, as issues só para `curator` e o atalho para os eventos só para `admin`. |
 | Aprovações | `approver` revisa; `admin` acompanha. Quem propôs não revisa. |
 | Eventos | `admin`. Diário da Admin.Api (`GET /events`): trilha do Registry, lotes normalizados com o que o escopo barrou, conflitos, decisões e mudanças de instrumento. |
 
@@ -20,7 +21,7 @@ Nenhuma regra mora aqui. A tela esconde o que o papel não alcança, mas quem au
 
 ## Desenvolvimento
 
-Precisa do Node 24. O `npm run dev` abre em `http://localhost:5195` e encaminha `/api/quality` para `localhost:5193` e `/api/admin` para `localhost:5191`, as portas do Quality e da Admin.Api no compose e no `dotnet run`. No compose, pare antes o serviço `admin-web`, que usa a mesma porta.
+Precisa do Node 24. O `npm run dev` abre em `http://localhost:5195` e encaminha `/api/quality` para `localhost:5193`, `/api/admin` para `localhost:5191`, `/api/query` para `localhost:5181` e `/api/master` para `localhost:5199`, as portas do Quality, da Admin.Api, da Query API e do Master no compose e no `dotnet run`. No compose, pare antes o serviço `admin-web`, que usa a mesma porta.
 
 ```bash
 npm ci
@@ -35,11 +36,13 @@ O `npm run build` inclui o typecheck.
 
 - `src/sections.ts`: itens do menu e papéis de cada área. Área nova entra aqui e em `App.tsx`, com `RequireRole`.
 - `src/auth`: sessão, papéis e os dois provedores (`localGateway`, `oidcGateway`). `useSession().subject` é o nome que as APIs gravam como autor, revisor ou responsável.
-- `src/api`: `useApi()` devolve um cliente por API (`quality`, `admin`), já com o Bearer. Falha vira `ApiError`, com o `code` do `ProblemDetails`; `401` volta ao login.
-- `src/curation`, `src/registry`, `src/events` e `src/notifications`: as telas. Em `src/events/describe.ts` fica o resumo em português de cada tipo de evento; tipo novo sem resumo aparece só com o nome.
+- `src/api`: `useApi()` devolve um cliente por API (`quality`, `admin`, `query`, `master`), já com o Bearer. Falha vira `ApiError`, com o `code` do `ProblemDetails`; `401` volta ao login.
+- `src/instruments`, `src/curation`, `src/registry`, `src/events` e `src/notifications`: as telas. Em `src/events/describe.ts` fica o resumo em português de cada tipo de evento; tipo novo sem resumo aparece só com o nome.
 - `src/test`: `renderApp` monta a aplicação com um papel, e `stubApi` responde por rota.
 
 Ao informar um valor numérico, a tela pede confirmação quando ele fica abaixo da metade do menor ou acima do dobro do maior claim em disputa. É só um aviso de digitação, não uma regra.
+
+A lista de instrumentos tem uma linha por instrumento negociável, não por papel, porque boa parte da renda fixa não tem Security. No detalhe, o papel leva aos outros instrumentos dele (ENBR3 e ENBR3F). A lista, a situação e os enriquecimentos vêm da Query API; os campos com a origem, o histórico e os identificadores, do Master.
 
 Na fila, categoria, criticidade e situação são filtradas pela API. A etapa de SLA é filtrada na tela, sobre a resposta.
 
@@ -60,7 +63,7 @@ A tela lê `/config.json` ao abrir, então a mesma imagem serve a todos os ambie
 | Variável | Uso |
 | --- | --- |
 | `AUTH_MODE` | `local` (emissor local, só no compose) ou `oidc`. Sem padrão: a imagem não sobe sem ela. |
-| `QUALITY_URL`, `ADMIN_URL` | Endereço interno das APIs |
+| `QUALITY_URL`, `ADMIN_URL`, `QUERY_URL`, `MASTER_URL` | Endereço interno das APIs |
 | `OIDC_AUTHORITY` | Issuer do user pool, igual ao `Authentication:Authority` das APIs |
 | `OIDC_CLIENT_ID` | App client da Admin.Web |
 | `OIDC_SCOPE` | Padrão `openid` |

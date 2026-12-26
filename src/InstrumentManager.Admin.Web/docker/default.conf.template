@@ -22,6 +22,18 @@ server {
     proxy_pass $admin;
   }
 
+  location /api/query/ {
+    set $query ${QUERY_URL};
+    rewrite ^/api/query(/.*)$ $1 break;
+    proxy_pass $query;
+  }
+
+  location /api/master/ {
+    set $master ${MASTER_URL};
+    rewrite ^/api/master(/.*)$ $1 break;
+    proxy_pass $master;
+  }
+
   location = /config.json {
     alias /etc/nginx/conf.d/config.json;
     expires -1;

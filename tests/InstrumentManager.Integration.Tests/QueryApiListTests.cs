@@ -25,6 +25,7 @@ public sealed class QueryApiListTests(PostgresFixture postgres)
 
         var item = Assert.Single(Items(body));
         Assert.Equal(instrumentId, Id(item));
+        Assert.Equal("CDBLIST1", item.GetProperty("name").GetString());
         Assert.Equal("CDB", item.GetProperty("kind").GetString());
         Assert.Equal("Active", item.GetProperty("status").GetString());
         Assert.Equal(1, item.GetProperty("version").GetInt64());
@@ -96,6 +97,30 @@ public sealed class QueryApiListTests(PostgresFixture postgres)
 
         var values = Items(body).Select(item => item.GetProperty("aliases")[0].GetProperty("idValue").GetString());
         Assert.Equal(expected, string.Join(',', values.Order(StringComparer.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("tock", "STOCK")]
+    [InlineData("companhia", "STOCK")]
+    [InlineData(" riobm ", "CDBXA1,CDB_A1")]
+    [InlineData("cdb_a", "CDB_A1")]
+    [InlineData("%25", "")]
+    [InlineData("riobm&indexer=IPCA", "CDBXA1")]
+    public async Task List_SearchesNameIssuerAndIdentifiers(string text, string expected)
+    {
+        var (master, api) = await NewApiAsync();
+        using var _ = api;
+        await NewCdbAsync(master, "CDB_A1", "CDI", "2027-01-29");
+        await NewCdbAsync(master, "CDBXA1", "IPCA", "2028-06-15");
+        var stock = await master.NewInstrumentAsync(InstrumentKind.Equity, "STOCK", (IdentifierType.TICKER, "STOCK"));
+        await master.ApplyAsync(stock, ObservedAt, ("name", "Companhia SA"));
+
+        using var body = await GetAsync(api, $"/instruments?q={text}");
+        using var byId = await GetAsync(api, $"/instruments?q={stock}");
+
+        var values = Items(body).Select(item => item.GetProperty("aliases")[0].GetProperty("idValue").GetString());
+        Assert.Equal(expected, string.Join(',', values.Order(StringComparer.Ordinal)));
+        Assert.Equal(stock, Id(Assert.Single(Items(byId))));
     }
 
     [Fact]
@@ -174,6 +199,7 @@ public sealed class QueryApiListTests(PostgresFixture postgres)
         await master.ApplyAsync(
             instrumentId,
             ObservedAt,
+            ("name", code),
             ("issuer.cnpj", BankCnpj),
             ("issuer.name", "RIOBM"),
             ("fixedIncome.indexer", indexer),

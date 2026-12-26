@@ -73,11 +73,24 @@ public sealed class QueryApiIncludeTests(PostgresFixture postgres) : EnrichmentP
         Assert.False(enrichments.TryGetProperty("restricted", out _));
     }
 
+    [Fact]
+    public async Task Asterisk_brings_every_facet_the_audience_may_read()
+    {
+        await ReceiveAsync(Item(1, instruments: _instrumentId.ToString()));
+
+        var enrichments = (await GetAsync($"{ById}?include=*")).GetProperty("enrichments");
+
+        Assert.Equal([TypeName, "other"], enrichments.EnumerateObject().Select(type => type.Name));
+        Assert.Equal(1, enrichments.GetProperty(TypeName).GetArrayLength());
+    }
+
     [Theory]
     [InlineData("include=unknown")]
     [InlineData("include=demo,unknown")]
     [InlineData("include=instrumentAttributes")]
     [InlineData("include=,")]
+    [InlineData("include=*,demo")]
+    [InlineData("include=*&asOf=2026-09-01")]
     [InlineData("include=demo&asOf=2026-09-01")]
     public async Task Invalid_include_is_a_bad_request_on_both_routes(string query)
     {

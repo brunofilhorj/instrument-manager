@@ -6,7 +6,7 @@ O desenho está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md).
 
 ## Quando usar
 
-Para consultar por `instrument_id` ou por alias (ticker, ISIN, código CETIP, CNPJ). `include` pede faceta. Toda chamada leva JWT com audiência `internal` e papel `reader`. Sem credencial é `401`; parceiro ou papel insuficiente é `403`. No ambiente `Local`, o token sai de `POST /local/token`.
+Para consultar por `instrument_id` ou por alias (ticker, ISIN, código CETIP, CNPJ). `include` pede faceta. Toda chamada leva JWT com audiência `internal` e um dos papéis internos. Sem credencial é `401`; parceiro ou papel insuficiente é `403`. No ambiente `Local`, o token sai de `POST /local/token`.
 
 ## Quando não usar
 
@@ -52,6 +52,7 @@ Minimal API sobre `InstrumentSummaryStore` (listagem) e `InstrumentReadStore` (r
   "items": [
     {
       "instrumentId": "0190f0c0-7c3a-7c2a-8a11-6a2f0e5b9d10",
+      "name": "CDBR260086U",
       "kind": "CDB",
       "status": "Active",
       "version": 1,
@@ -67,6 +68,7 @@ Minimal API sobre `InstrumentSummaryStore` (listagem) e `InstrumentReadStore` (r
 }
 ```
 
+- `q` busca um trecho do nome, do emissor ou de um identificador vigente, ou o `instrument_id` inteiro.
 - Filtros, combinados com E: `kind`, `status`, `issuerCnpj` (com ou sem pontuação), `indexer`, `maturityFrom` e `maturityTo` (inclusivos). Sem `status`, Pending fica fora.
 - `limit` vai de 1 a 100; o padrão é 10. Para a próxima página, repita os filtros e envie o `nextCursor` recebido no parâmetro `cursor` (`&cursor=<nextCursor>`).
 - Parâmetro desconhecido devolve `400` com o nome dele. Só há a visão vigente, então `asOf` e `include` também são recusados aqui.
@@ -85,6 +87,7 @@ Minimal API sobre `InstrumentSummaryStore` (listagem) e `InstrumentReadStore` (r
 }
 ```
 
+- `include=*` traz todos os tipos que a audiência pode ler, menos os de destino `Claims`. Não combina com nomes.
 - Tipo autorizado sem conteúdo vem com a lista vazia. Tipo que a audiência não pode ler (`Audiences` do tipo no Registry) não vem.
 - `400` para tipo não registrado, para tipo de destino `Claims` (o conteúdo já sai em `fields`) e para `include` com `asOf`, porque só há a visão atual.
 - Sem `include`, a resposta não muda.

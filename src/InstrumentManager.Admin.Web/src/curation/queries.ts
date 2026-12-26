@@ -6,6 +6,7 @@ export interface IssueApiFilter {
   category?: string;
   criticality?: string;
   status?: string;
+  instrumentId?: string;
 }
 
 const IssuesKey = 'issues';

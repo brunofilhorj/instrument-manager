@@ -1,12 +1,12 @@
 namespace InstrumentManager.Auth;
 
-/// <summary>Políticas de autorização aplicadas nos endpoints das três APIs.</summary>
+/// <summary>Políticas de autorização aplicadas nos endpoints das APIs.</summary>
 public static class AuthPolicies
 {
     /// <summary>Qualquer chamada autenticada com audiência interna.</summary>
     public const string Internal = "Internal";
 
-    /// <summary>Consulta do cadastro e leitura da configuração ativa (Registry.Client).</summary>
+    /// <summary>Consulta do cadastro e da proveniência dos valores: qualquer papel interno.</summary>
     public const string Read = "Read";
 
     /// <summary>Fila, decisão e relatório de curadoria.</summary>

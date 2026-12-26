@@ -4,6 +4,7 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// Item da listagem: o bastante para reconhecer o instrumento. O registro completo está em <paramref name="Href"/>.
 /// </summary>
 /// <param name="InstrumentId">UUID v7 do instrumento.</param>
+/// <param name="Name">Nome vigente. Nulo em instrumento Pending sem nome resolvido.</param>
 /// <param name="Kind">Classe canônica.</param>
 /// <param name="Status">Status atual no modelo de leitura.</param>
 /// <param name="Version">Versões publicadas. Não muda quando só <c>heldFields</c> muda.</param>
@@ -15,6 +16,7 @@ namespace InstrumentManager.Query.Api.Instruments;
 /// <param name="Href">Caminho do registro completo.</param>
 public sealed record InstrumentSummaryView(
     Guid InstrumentId,
+    string? Name,
     string Kind,
     string Status,
     long Version,
