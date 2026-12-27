@@ -7,7 +7,7 @@ COPY . .
 # O config.json do repositório é só do `npm run dev`; na imagem ele sai do ambiente.
 RUN npm run build && rm dist/config.json
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Vazios de propósito: o 05-check-env.sh recusa subir sem AUTH_MODE, para o login local nunca ser padrão.
 ENV AUTH_MODE="" \
     OIDC_AUTHORITY="" \
