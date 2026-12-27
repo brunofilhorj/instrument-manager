@@ -45,6 +45,17 @@ updates:
     groups:
       compose:
         update-types: [minor, patch]
+    # Major de Postgres, Kafka e Schema Registry só com o Aurora e o MSK, ajustando volume e healthcheck.
+    # O Jaeger fica na 2.20 pelo motivo anotado no docker-compose.yml.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "apache/kafka"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "confluentinc/cp-schema-registry"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jaegertracing/jaeger"
+        versions: [">=2.21"]
 
   - package-ecosystem: github-actions
     directory: /
