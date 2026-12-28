@@ -12,11 +12,14 @@ namespace InstrumentManager.Auth;
 /// </summary>
 public static class LocalTokenEndpoints
 {
+    public const string OperationName = "IssueLocalToken";
+
     public static IEndpointRouteBuilder MapLocalTokenEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/local/token", IssueAsync)
             .AllowAnonymous()
-            .WithName("IssueLocalToken")
+            .WithName(OperationName)
+            .WithDescription("Devolve o access_token de um usuário fixo. O papel decide o acesso: a fila do Quality pede curator, por exemplo.")
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
         return endpoints;
@@ -60,6 +63,9 @@ public static class LocalTokenEndpoints
             var form = await context.Request.ReadFormAsync();
             return new LocalTokenRequest(form["user"], form["client_id"], form["client_secret"], form["grant_type"]);
         }
+
+        if (!context.Request.HasJsonContentType())
+            return null;
 
         try
         {

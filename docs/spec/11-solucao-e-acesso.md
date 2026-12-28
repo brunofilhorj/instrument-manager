@@ -9,6 +9,7 @@
 | InstrumentManager.Messaging | Biblioteca | Produtor e consumidor Kafka com Avro e Confluent Schema Registry, DLQ e reprocessamento (Fase 1). |
 | InstrumentManager.Registry.Client | Biblioteca | Carga da configuração do Registry em cascata (API, cópia local, padrão do código) e reload pelo `im.admin.v1` (Fase 1). |
 | InstrumentManager.Auth | Biblioteca | Autenticação (Cognito ou emissor local), audiência e papéis das APIs (Fase 1). |
+| InstrumentManager.ApiDocs | Biblioteca | Documento OpenAPI das APIs e interfaces Scalar e Swagger UI, só em `Local` e `Development`. `ApiDocs:Interface` escolhe `Both` (padrão), `Scalar`, `Swagger` ou `None`. Anúncio, proxy e telemetria do Scalar ficam desligados. |
 | InstrumentManager.Persistence | Biblioteca | Executor das migrações dos hosts, com checksum no diário (Fase 2.0). |
 | InstrumentManager.Telemetry | Biblioteca | OpenTelemetry comum aos hosts (Fase 1). |
 | Sources, Sdk.Enrichers | Pacotes NuGet | Contratos e adaptadores de entrada; contrato de enriquecedor. |

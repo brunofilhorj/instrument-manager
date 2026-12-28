@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Admin.Api.Activation;
 using InstrumentManager.Admin.Api.EventLog;
@@ -23,7 +24,7 @@ public static class AdminServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(environment);
 
         services.AddProblemDetails();
-        services.AddOpenApi();
+        services.AddInstrumentManagerApiDocs();
         services.AddInstrumentManagerAuth(configuration, environment);
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddSingleton(TimeProvider.System);
