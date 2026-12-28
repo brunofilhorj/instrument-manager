@@ -174,6 +174,14 @@ Os itens processados são apagados depois de um prazo configurável. Na Fase 0 o
 
 *Trade-off:* Os hosts rodam separados com o banco que já existe, e o caminho ponta a ponta deixa de depender do `reproject`. Em troca, o Master consulta a tabela periodicamente (latência de segundos). A entrega é pelo menos uma vez, e a idempotência fica no Master.
 
+## Payload bruto endereçado pelo hash
+
+O objeto do Landing se chama só pelo SHA-256 do conteúdo, no disco e no S3 (`s3://<bucket>/<hash>`). Fonte, lote e horário ficam em `raw_batches`. Quem apaga é o job de retenção, que conhece os lotes.
+
+*Descartado:* Prefixos por fonte, data e hora com lifecycle por fonte no S3. O lifecycle só olha a idade e apagaria o último lote de uma chave ou um lote citado por claim vigente. O mesmo conteúdo também seria gravado mais de uma vez.
+
+*Trade-off:* Repetir o payload não custa armazenamento e a gravação é idempotente. Em troca, listar o bucket não diz de que fonte é o objeto (é preciso consultar `raw_batches`), e não há custo nem regra por fonte no próprio S3.
+
 ## Reprocessamento a partir do Landing com a data do lote
 
 O `reproject` relê o payload imutável do Landing, mapeia de novo e reaplica a survivorship. O "hoje" do mapeador é a data em que o lote foi gravado, e nenhum claim nasce fora do payload.

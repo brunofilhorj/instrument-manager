@@ -2,7 +2,7 @@ namespace InstrumentManager.Landing.Storage;
 
 /// <summary>
 /// Porta do armazenamento imutável do payload bruto.
-/// A implementação de dev grava em disco; a de S3 só endereça o objeto na Fase 0.
+/// Em disco no ambiente local e no S3 na AWS, conforme a configuração (<see cref="RawStorageFactory"/>).
 /// </summary>
 public interface IRawStorage
 {
