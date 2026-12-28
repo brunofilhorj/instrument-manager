@@ -16,7 +16,13 @@ public static class MessagingServiceCollectionExtensions
     public static IServiceCollection AddKafkaMessaging(this IServiceCollection services, KafkaOptions kafka)
     {
         services.TryAddSingleton(kafka);
-        services.TryAddSingleton(_ => BuildProducer(kafka));
+        services.TryAddSingleton(provider => BuildWatchedProducer(
+            kafka,
+            new BrokerlessClientWatchdog(
+                kafka,
+                "producer",
+                provider.GetRequiredService<ILogger<BrokerlessClientWatchdog>>(),
+                TimeProvider.System)));
         services.TryAddSingleton<DeadLetterPublisher>();
         services.TryAddSingleton<DeadLetterReplayer>();
         services.TryAddSingleton<DeadLetterBacklog>();
@@ -53,12 +59,24 @@ public static class MessagingServiceCollectionExtensions
     /// Produtor idempotente com confirmação de todas as réplicas: uma retentativa interna não duplica a mensagem.
     /// </summary>
     public static IProducer<string, byte[]> BuildProducer(KafkaOptions kafka) =>
-        new ProducerBuilder<string, byte[]>(new ProducerConfig
-        {
-            BootstrapServers = kafka.BootstrapServers,
-            Acks = Acks.All,
-            EnableIdempotence = true,
-        }).Build();
+        new ProducerBuilder<string, byte[]>(ProducerSettings(kafka)).Build();
+
+    /// <summary>
+    /// O produtor do host, que vive tanto quanto ele: sem broker conhecido, o outbox pararia de publicar.
+    /// </summary>
+    private static IProducer<string, byte[]> BuildWatchedProducer(KafkaOptions kafka, BrokerlessClientWatchdog watchdog)
+    {
+        var config = ProducerSettings(kafka);
+        config.StatisticsIntervalMs = (int)BrokerlessClientWatchdog.StatisticsInterval.TotalMilliseconds;
+        return new ProducerBuilder<string, byte[]>(config).SetStatisticsHandler(watchdog.Inspect).Build();
+    }
+
+    private static ProducerConfig ProducerSettings(KafkaOptions kafka) => new()
+    {
+        BootstrapServers = kafka.BootstrapServers,
+        Acks = Acks.All,
+        EnableIdempotence = true,
+    };
 
     private static void AddSerialization(IServiceCollection services, KafkaOptions kafka)
     {

@@ -25,7 +25,8 @@ public sealed class KafkaConsumerHost<TData>(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var consumer = KafkaConsumers.Create(kafka, options.GroupId);
+        var watchdog = new BrokerlessClientWatchdog(kafka, $"{options.GroupId}:{options.Topic}", logger, TimeProvider.System);
+        using var consumer = KafkaConsumers.CreateWatched(kafka, options.GroupId, watchdog);
         consumer.Subscribe(options.Topic);
         try
         {
