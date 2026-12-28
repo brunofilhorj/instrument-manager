@@ -63,6 +63,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # Tópico só nasce pelo kafka-init, com retenção e compactação da decisão 6.
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # Sem isto o broker grava em /tmp, fora do volume, e recriar o contêiner apaga tópicos e schemas.
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
