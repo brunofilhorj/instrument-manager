@@ -7,11 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\InstrumentManager.ApiDocs\InstrumentManager.ApiDocs.csproj" />
     <ProjectReference Include="..\InstrumentManager.Auth\InstrumentManager.Auth.csproj" />
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />

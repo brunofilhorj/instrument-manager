@@ -1,3 +1,4 @@
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Query.Api;
 using InstrumentManager.Query.Api.Instruments;
@@ -11,8 +12,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-if (app.Environment.IsDevelopment())
-    app.MapOpenApi().AllowAnonymous();
+app.MapInstrumentManagerApiDocs();
 
 app.UseHttpsRedirection();
 app.UseInstrumentManagerAuth();

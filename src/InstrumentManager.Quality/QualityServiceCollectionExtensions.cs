@@ -1,3 +1,4 @@
+using InstrumentManager.ApiDocs;
 using System.Text.Json.Serialization;
 using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
@@ -39,7 +40,7 @@ public static class QualityServiceCollectionExtensions
             ?? "Production";
 
         services.AddProblemDetails();
-        services.AddOpenApi();
+        services.AddInstrumentManagerApiDocs();
         services.AddInstrumentManagerAuth(configuration, environment);
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddSingleton(TimeProvider.System);

@@ -1,3 +1,4 @@
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Contracts;
 using InstrumentManager.Domain;
@@ -69,7 +70,7 @@ public static class MasterServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(environment);
 
         services.AddProblemDetails();
-        services.AddOpenApi();
+        services.AddInstrumentManagerApiDocs();
         services.AddInstrumentManagerAuth(configuration, environment);
         services.AddSingleton<ProvenanceStore>();
         return services;

@@ -1,3 +1,4 @@
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Master;
 using InstrumentManager.Master.Provenance;
@@ -30,8 +31,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-if (app.Environment.IsDevelopment())
-    app.MapOpenApi().AllowAnonymous();
+app.MapInstrumentManagerApiDocs();
 
 app.UseHttpsRedirection();
 app.UseInstrumentManagerAuth();

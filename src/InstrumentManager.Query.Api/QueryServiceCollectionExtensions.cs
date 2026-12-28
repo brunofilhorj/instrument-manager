@@ -1,3 +1,4 @@
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Messaging;
 using InstrumentManager.Query.Api.Instruments;
@@ -21,7 +22,7 @@ public static class QueryServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(environment);
 
         services.AddProblemDetails();
-        services.AddOpenApi();
+        services.AddInstrumentManagerApiDocs();
         services.AddInstrumentManagerAuth(configuration, environment);
         services.AddSingleton(provider => NpgsqlDataSource.Create(ConnectionString(provider.GetRequiredService<IConfiguration>())));
         services.AddSingleton<InstrumentReadStore>();

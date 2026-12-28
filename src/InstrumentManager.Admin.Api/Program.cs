@@ -1,5 +1,6 @@
 using InstrumentManager.Admin.Api;
 using InstrumentManager.Admin.Api.Endpoints;
+using InstrumentManager.ApiDocs;
 using InstrumentManager.Auth;
 using InstrumentManager.Telemetry;
 
@@ -11,8 +12,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-if (app.Environment.IsDevelopment())
-    app.MapOpenApi().AllowAnonymous();
+app.MapInstrumentManagerApiDocs();
 
 app.UseHttpsRedirection();
 app.UseInstrumentManagerAuth();
