@@ -19,11 +19,17 @@ public static class MessagingMetrics
     private static readonly Counter<long> DeadLettered = Meter.CreateCounter<long>(
         "im.messaging.dead_lettered", unit: "{message}", description: "Kafka messages diverted to the dead-letter topic.");
 
+    private static readonly Counter<long> BrokersRestored = Meter.CreateCounter<long>(
+        "im.messaging.brokers_restored", unit: "{recovery}", description: "Kafka clients left without any known broker and recovered by the watchdog.");
+
     public static void RecordPublished(string topic) => Published.Add(1, Topic(topic));
 
     public static void RecordConsumed(string topic) => Consumed.Add(1, Topic(topic));
 
     public static void RecordDeadLettered(string topic) => DeadLettered.Add(1, Topic(topic));
+
+    public static void RecordBrokersRestored(string client) =>
+        BrokersRestored.Add(1, new KeyValuePair<string, object?>("client", client));
 
     private static KeyValuePair<string, object?> Topic(string topic) => new("topic", topic);
 }
