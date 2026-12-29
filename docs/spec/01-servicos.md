@@ -1,5 +1,7 @@
 # Serviços
 
+Cada serviço abaixo é um módulo, com código e tabelas próprios. Os que já existem são implantados em três aplicações: `worker` (Landing, Normalizer, Master e Enrichment), `api` (Query API, Admin.Api, Quality e a proveniência do Master) e `web` (Admin.Web). Ver `11-solucao-e-acesso.md`.
+
 ## Camadas e serviços
 
 ### Ingestão
@@ -82,7 +84,7 @@ Host da esteira de enriquecimento (Fase 2.1): valida cada item pelo tipo, aplica
 
 #### Pricing & Market Data
 
-Guarda observações de preço de qualquer fonte, valida cada uma e escolhe o preço vigente por política. Atraso aceito, sem tick a tick. Separado do master. O cálculo de curva fica no Pricing externo. Na Fase 2.2 é uma biblioteca do host Enrichment.
+Guarda observações de preço de qualquer fonte, valida cada uma e escolhe o preço vigente por política. Atraso aceito, sem tick a tick. Separado do master. O cálculo de curva fica no Pricing externo. Na Fase 2.2 é uma biblioteca do módulo Enrichment.
 
 - **Dados próprios:** Séries temporais de preço
 - **Publica:** `price.updated`
@@ -102,7 +104,7 @@ Enriquecedores plugáveis: liquidez, volatilidade, rating, classificação setor
 
 #### Related Products
 
-Mantém as operações ligadas aos instrumentos (BTC, COE, opções flexíveis, termo) e as ofertas da corretora, em quatro entidades: definição, produto, componente e oferta (ver `02-modelo.md`). Guarda uma cópia do que o sistema de origem publica, sem dado de cliente. Na Fase 2.3 é uma biblioteca do host Enrichment.
+Mantém as operações ligadas aos instrumentos (BTC, COE, opções flexíveis, termo) e as ofertas da corretora, em quatro entidades: definição, produto, componente e oferta (ver `02-modelo.md`). Guarda uma cópia do que o sistema de origem publica, sem dado de cliente. Na Fase 2.3 é uma biblioteca do módulo Enrichment.
 
 - **Dados próprios:** Produtos, componentes e ofertas, com histórico
 - **Publica:** `related-product.changed, product-offering.changed`

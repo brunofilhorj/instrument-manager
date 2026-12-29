@@ -29,6 +29,10 @@ public static class AuthServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
 
+        // Vários módulos no mesmo processo pedem a autenticação, e o esquema Bearer só pode ser registrado uma vez.
+        if (services.Any(service => service.ServiceType == typeof(AuthenticationOptions)))
+            return services;
+
         var options = Bind(configuration, environment);
         services.AddSingleton(options);
         services.AddSingleton<IOptions<AuthenticationOptions>>(new OptionsWrapper<AuthenticationOptions>(options));

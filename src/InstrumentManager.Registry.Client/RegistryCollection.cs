@@ -12,7 +12,7 @@ public sealed class RegistryCollection<T> : IRegistryCollection<T>, IRegistryCol
     where T : class
 {
     private readonly ConcurrentDictionary<string, RegistryConfig<T>> _items = new(StringComparer.OrdinalIgnoreCase);
-    private readonly RegistryApiClient _api;
+    private readonly IRegistryReader _registry;
     private readonly RegistryLocalCopy _localCopy;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger<RegistryCollection<T>> _logger;
@@ -22,7 +22,7 @@ public sealed class RegistryCollection<T> : IRegistryCollection<T>, IRegistryCol
 
     public RegistryCollection(
         RegistryItemSet<T> set,
-        RegistryApiClient api,
+        IRegistryReader registry,
         RegistryLocalCopy localCopy,
         ILoggerFactory loggers,
         IEnumerable<IRegistryConfigObserver<T>>? observers = null)
@@ -30,7 +30,7 @@ public sealed class RegistryCollection<T> : IRegistryCollection<T>, IRegistryCol
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(loggers);
         Kind = set.Kind;
-        _api = api;
+        _registry = registry;
         _localCopy = localCopy;
         _loggers = loggers;
         _logger = loggers.CreateLogger<RegistryCollection<T>>();
@@ -119,7 +119,7 @@ public sealed class RegistryCollection<T> : IRegistryCollection<T>, IRegistryCol
     {
         try
         {
-            return await _api.ListActiveKeysAsync(Kind, cancellationToken);
+            return await _registry.ListActiveKeysAsync(Kind, cancellationToken);
         }
         catch (Exception exception) when (RegistryApiClient.IsUnavailable(exception, cancellationToken))
         {
@@ -135,7 +135,7 @@ public sealed class RegistryCollection<T> : IRegistryCollection<T>, IRegistryCol
     }
 
     private RegistryConfig<T> Create(RegistryItem<T> item) =>
-        new(item, _api, _localCopy, _loggers.CreateLogger<RegistryConfig<T>>(), _observers);
+        new(item, _registry, _localCopy, _loggers.CreateLogger<RegistryConfig<T>>(), _observers);
 
     private RegistryConfig<T>[] Ordered() =>
         _items.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).Select(entry => entry.Value).ToArray();

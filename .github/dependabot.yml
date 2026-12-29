@@ -27,7 +27,7 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: docker
-    directories: ["/", "/src/InstrumentManager.Admin.Web"]
+    directory: /
     schedule:
       interval: monthly
     groups:

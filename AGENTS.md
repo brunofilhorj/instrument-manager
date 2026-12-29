@@ -86,9 +86,11 @@ src/
   InstrumentManager.RelatedProducts  produtos e ofertas (biblioteca do Enrichment)
   InstrumentManager.Persistence    executor das migrações (biblioteca dos hosts)
   InstrumentManager.Streaming      (opcional) Streaming Gateway
-  Services: Connectors.Host, Landing, Normalizer, Master, Quality,
+  InstrumentManager.Hosting        configuração comum e saúde das aplicações
+  Aplicações: Worker, Api e Admin.Web (React)
+  Módulos: Connectors.Host, Landing, Normalizer, Master, Quality,
             CorporateActions, Enrichment, Enrichers.Host,
-            Query.Api, DataLake, Distribution, Admin.Api, Admin.Web (React)
+            Query.Api, DataLake, Distribution, Admin.Api
 tests/
 samples/
 docs/
@@ -96,7 +98,13 @@ docs/
 scripts/task.sh                    extrai um bloco: ./scripts/task.sh <spec> <ID>
 ```
 
-Na Fase 0 as fronteiras existem no código e nos contratos, mas poucos hosts são implantados: ingestão (Connectors, Landing, Normalizer), núcleo (Master, Quality) e Query API.
+São três aplicações implantadas, cada uma com vários módulos no mesmo processo (ADR "Três aplicações"):
+
+- **`worker`:** Landing, Normalizer, Master e Enrichment.
+- **`api`:** Query.Api, Admin.Api, Quality e a proveniência do Master.
+- **`web`:** Admin.Web.
+
+As fronteiras continuam no código: módulos trocam eventos, HTTP ou as tabelas já listadas em `docs/spec/15-banco-de-dados.md`. Não crie referência nova entre módulos por estarem no mesmo processo (as que existem são do Normalizer ao Landing e do Master ao Normalizer). Módulo novo entra em `WorkerModules` ou `ApiModules`; não crie outra aplicação sem ADR. Configuração comum vai em `Shared:*`.
 
 ## Fase 0 (esqueleto ponta a ponta)
 

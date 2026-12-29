@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\InstrumentManager.Contracts\InstrumentManager.Contracts.csproj" />
     <ProjectReference Include="..\InstrumentManager.Domain\InstrumentManager.Domain.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Hosting\InstrumentManager.Hosting.csproj" />
     <ProjectReference Include="..\InstrumentManager.Messaging\InstrumentManager.Messaging.csproj" />
     <ProjectReference Include="..\InstrumentManager.Persistence\InstrumentManager.Persistence.csproj" />
     <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />

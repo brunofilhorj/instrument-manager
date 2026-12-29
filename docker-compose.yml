@@ -1,8 +1,7 @@
-# Ambiente local: PostgreSQL, Landing, Normalizer, Master e Query API (Fase 0),
-# mais Kafka, Schema Registry, Admin.Api, Quality e Admin.Web (Fase 1), o Enrichment (Fase 2.1) e a observabilidade: coletor OpenTelemetry,
-# Prometheus, Jaeger e Grafana (http://localhost:3000), com painéis e alertas de ops/grafana.
-# Um payload copiado para ./data/inbox/inoa vira instrumento consultável na Query API (http://localhost:5181).
-# A curadoria fica na Admin.Web (http://localhost:5195).
+# Ambiente local: as três aplicações (worker, api e web) e o que elas usam: PostgreSQL, Kafka, Schema Registry e a
+# observabilidade (coletor OpenTelemetry, Prometheus, Jaeger e Grafana em http://localhost:3000, com ops/grafana).
+# Um payload copiado para ./data/inbox/inoa vira instrumento consultável na api (http://localhost:5181).
+# A curadoria fica na web (http://localhost:5195).
 
 # A senha do PostgreSQL vem do .env local (fora do Git). Crie com:
 #   echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
@@ -16,17 +15,6 @@ x-database: &database "Host=postgres;Port=5432;Database=instrument_manager;Usern
 x-otel: &otel
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
   OTEL_METRIC_EXPORT_INTERVAL: "15000"
-
-# Registry (Admin.Api): perfis de fonte, políticas e SLA que o Normalizer, o Master e o Quality usam. As credenciais são
-# as do emissor local (appsettings.Local.json do Admin.Api) e só valem no ambiente Local. Enquanto o Admin.Api sobe,
-# o host usa o padrão do código e tenta de novo.
-x-registry:
-  address: &registry-address http://admin-api:8080/
-  token: &registry-token http://admin-api:8080/local/token
-  client: &registry-client im-registry
-  secret: &registry-secret local-registry-secret
-  copy: &registry-copy /tmp/registry
-  retry: &registry-retry "00:00:05"
 
 services:
   postgres:
@@ -158,64 +146,43 @@ services:
       - prometheus
       - jaeger
 
-  landing:
-    # Cada host migra o próprio schema ao subir. O Master espera os diários do Landing e do Normalizer.
+  worker:
+    # O processamento: Landing, Normalizer, Master e Enrichment num processo só. Migra as tabelas deles ao subir.
     restart: on-failure
-    # Sem init, o dotnet vira o PID 1 e uma falha na subida deixa o processo preso a 100% de CPU, sem sair.
-    init: true
     build:
       context: .
-      args:
-        PROJECT: InstrumentManager.Landing
+      target: worker
     environment:
       <<: *otel
-      ConnectionStrings__Landing: *database
-      Landing__StoragePath: /data/raw
-      Landing__Kafka__BootstrapServers: kafka:29092
-      Landing__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      ConnectionStrings__InstrumentManager: *database
+      Shared__StoragePath: /data/raw
+      # O candidate vai do Normalizer ao Master pelo Kafka; Inbox usa a candidate_inbox do PostgreSQL.
+      Shared__CandidateTransport: Kafka
+      Shared__Kafka__Enabled: "true"
+      Shared__Kafka__BootstrapServers: kafka:29092
+      Shared__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      # Registry (na api): perfis de fonte e políticas. As credenciais são as do emissor local
+      # (appsettings.Local.json da api) e só valem no ambiente Local. Enquanto a api sobe, valem os padrões do código.
+      Shared__Registry__BaseAddress: http://api:8080/
+      Shared__Registry__TokenEndpoint: http://api:8080/local/token
+      Shared__Registry__ClientId: im-registry
+      Shared__Registry__ClientSecret: local-registry-secret
+      Shared__Registry__LocalCopyDirectory: /tmp/registry
+      Shared__Registry__RetryInterval: "00:00:05"
       Landing__Sources__inoa__Directory: /data/inbox/inoa
       Landing__Sources__inoa__Format: inoa.json
       Landing__Sources__nelogica__Directory: /data/inbox/nelogica
       Landing__Sources__nelogica__Format: nelogica.instrument.v1
+      ASPNETCORE_ENVIRONMENT: Local
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "127.0.0.1:5197:8080"
     volumes:
       - raw:/data/raw
       - ./data/inbox/inoa:/data/inbox/inoa
       - ./data/inbox/nelogica:/data/inbox/nelogica
     depends_on:
-      postgres:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-
-  normalizer:
-    restart: on-failure
-    init: true
-    build:
-      context: .
-      args:
-        PROJECT: InstrumentManager.Normalizer
-    environment:
-      <<: *otel
-      ConnectionStrings__Normalizer: *database
-      Normalizer__StoragePath: /data/raw
-      DOTNET_ENVIRONMENT: Local
-      # O candidate vai ao Master pelo Kafka; Inbox volta à candidate_inbox do PostgreSQL (nos dois hosts).
-      Normalizer__CandidateTransport: Kafka
-      Normalizer__Kafka__BootstrapServers: kafka:29092
-      Normalizer__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      Normalizer__Registry__BaseAddress: *registry-address
-      Normalizer__Registry__TokenEndpoint: *registry-token
-      Normalizer__Registry__ClientId: *registry-client
-      Normalizer__Registry__ClientSecret: *registry-secret
-      Normalizer__Registry__LocalCopyDirectory: *registry-copy
-      Normalizer__Registry__RetryInterval: *registry-retry
-    volumes:
-      # O Normalizer e o Master leem o payload que o Landing gravou: o volume é o mesmo nos três.
-      - raw:/data/raw
-    depends_on:
-      admin-api:
+      api:
         condition: service_started
       postgres:
         condition: service_healthy
@@ -224,95 +191,24 @@ services:
       schema-registry:
         condition: service_healthy
 
-  master:
+  api:
+    # As APIs: Query API, Admin.Api (Registry), Quality e a proveniência do Master num processo só.
     restart: on-failure
-    init: true
     build:
       context: .
-      args:
-        PROJECT: InstrumentManager.Master
+      target: api
     environment:
       <<: *otel
-      ConnectionStrings__Master: *database
-      Master__StoragePath: /data/raw
-      Master__CandidateTransport: Kafka
-      Master__Kafka__Enabled: "true"
-      Master__Kafka__BootstrapServers: kafka:29092
-      Master__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      Master__Registry__BaseAddress: *registry-address
-      Master__Registry__TokenEndpoint: *registry-token
-      Master__Registry__ClientId: *registry-client
-      Master__Registry__ClientSecret: *registry-secret
-      Master__Registry__LocalCopyDirectory: *registry-copy
-      Master__Registry__RetryInterval: *registry-retry
-      # A leitura da proveniência, para a Admin.Web.
+      ConnectionStrings__InstrumentManager: *database
+      Shared__Kafka__Enabled: "true"
+      Shared__Kafka__BootstrapServers: kafka:29092
+      Shared__Kafka__SchemaRegistryUrl: http://schema-registry:8081
+      Shared__Registry__LocalCopyDirectory: /tmp/registry
+      Shared__Registry__RetryInterval: "00:00:05"
       ASPNETCORE_ENVIRONMENT: Local
       ASPNETCORE_URLS: http://+:8080
     ports:
-      - "127.0.0.1:5199:8080"
-    volumes:
-      - raw:/data/raw
-    depends_on:
-      admin-api:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-
-  query-api:
-    restart: on-failure
-    init: true
-    build:
-      context: .
-      args:
-        PROJECT: InstrumentManager.Query.Api
-    environment:
-      <<: *otel
-      ConnectionStrings__Query: *database
-      # Os tipos de enriquecimento, para o include=.
-      Query__Kafka__Enabled: "true"
-      Query__Kafka__BootstrapServers: kafka:29092
-      Query__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      Query__Registry__BaseAddress: *registry-address
-      Query__Registry__TokenEndpoint: *registry-token
-      Query__Registry__ClientId: *registry-client
-      Query__Registry__ClientSecret: *registry-secret
-      Query__Registry__LocalCopyDirectory: *registry-copy
-      Query__Registry__RetryInterval: *registry-retry
-      ASPNETCORE_ENVIRONMENT: Local
-      ASPNETCORE_URLS: http://+:8080
-    ports:
-      - "5181:8080"
-    depends_on:
-      admin-api:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-
-  admin-api:
-    restart: on-failure
-    init: true
-    build:
-      context: .
-      args:
-        PROJECT: InstrumentManager.Admin.Api
-    environment:
-      <<: *otel
-      ConnectionStrings__Admin: *database
-      Admin__Kafka__Enabled: "true"
-      Admin__Kafka__BootstrapServers: kafka:29092
-      Admin__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      ASPNETCORE_ENVIRONMENT: Local
-      ASPNETCORE_URLS: http://+:8080
-    ports:
-      - "127.0.0.1:5191:8080"
+      - "127.0.0.1:5181:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -321,91 +217,19 @@ services:
       schema-registry:
         condition: service_healthy
 
-  quality:
-    # Consome im.dq.v1, mantém as issues e as notificações e publica o dq.resolved que o Master aplica.
+  web:
+    # A Admin.Web: estáticos no nginx, que encaminha /api para a api.
     restart: on-failure
-    init: true
     build:
       context: .
-      args:
-        PROJECT: InstrumentManager.Quality
-    environment:
-      <<: *otel
-      ConnectionStrings__Quality: *database
-      Quality__Kafka__Enabled: "true"
-      Quality__Kafka__BootstrapServers: kafka:29092
-      Quality__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      Quality__Registry__BaseAddress: *registry-address
-      Quality__Registry__TokenEndpoint: *registry-token
-      Quality__Registry__ClientId: *registry-client
-      Quality__Registry__ClientSecret: *registry-secret
-      Quality__Registry__LocalCopyDirectory: *registry-copy
-      Quality__Registry__RetryInterval: *registry-retry
-      ASPNETCORE_ENVIRONMENT: Local
-      ASPNETCORE_URLS: http://+:8080
-    ports:
-      - "127.0.0.1:5193:8080"
-    depends_on:
-      admin-api:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-
-  enrichment:
-    # Valida os itens de im.enrichment.received.v1, decide pela política e aplica; o que precisa de aprovação vai ao Quality.
-    restart: on-failure
-    init: true
-    build:
-      context: .
-      args:
-        PROJECT: InstrumentManager.Enrichment
-    environment:
-      <<: *otel
-      ConnectionStrings__Enrichment: *database
-      Enrichment__Kafka__Enabled: "true"
-      Enrichment__Kafka__BootstrapServers: kafka:29092
-      Enrichment__Kafka__SchemaRegistryUrl: http://schema-registry:8081
-      Enrichment__Registry__BaseAddress: *registry-address
-      Enrichment__Registry__TokenEndpoint: *registry-token
-      Enrichment__Registry__ClientId: *registry-client
-      Enrichment__Registry__ClientSecret: *registry-secret
-      Enrichment__Registry__LocalCopyDirectory: *registry-copy
-      Enrichment__Registry__RetryInterval: *registry-retry
-      ASPNETCORE_ENVIRONMENT: Local
-      ASPNETCORE_URLS: http://+:8080
-    ports:
-      - "127.0.0.1:5197:8080"
-    depends_on:
-      admin-api:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-      schema-registry:
-        condition: service_healthy
-
-  admin-web:
-    restart: on-failure
-    build:
-      context: src/InstrumentManager.Admin.Web
+      target: web
     environment:
       AUTH_MODE: local
-      QUALITY_URL: http://quality:8080
-      ADMIN_URL: http://admin-api:8080
-      QUERY_URL: http://query-api:8080
-      MASTER_URL: http://master:8080
+      API_URL: http://api:8080
     ports:
       - "127.0.0.1:5195:8080"
     depends_on:
-      - quality
-      - admin-api
-      - query-api
-      - master
+      - api
 
 volumes:
   postgres-data:

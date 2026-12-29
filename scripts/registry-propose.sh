@@ -4,7 +4,7 @@
 # Só para o compose local. Propõe uma versão do Registry como `admin` (emissor local da Admin.Api) e a envia para
 # aprovação. Quem aprova é outra pessoa: entre como `approver` em Aprovações na Admin.Web. O conteúdo vem da entrada
 # padrão, no formato do tipo (para FieldPolicySet, `{ "document": <field-policy.v1.json> }`).
-# Outra Admin.Api: ADMIN_API (padrão http://localhost:5191). Precisa de curl e jq.
+# Outra Admin.Api: ADMIN_API (padrão http://localhost:5181). Precisa de curl e jq.
 set -euo pipefail
 
 kind="${1:-}"
@@ -16,7 +16,7 @@ case "$kind" in
 esac
 [ -n "$key" ] && [ -n "$reason" ] || { echo "Informe a chave e o motivo." >&2; exit 1; }
 
-admin_api="${ADMIN_API:-http://localhost:5191}"
+admin_api="${ADMIN_API:-http://localhost:5181}"
 token="$(curl -fsS -X POST "$admin_api/local/token" -H "Content-Type: application/json" -d '{"user":"admin"}' | jq -r .access_token)"
 body="$(jq -c --arg reason "$reason" '{reason: $reason, content: .}')"
 

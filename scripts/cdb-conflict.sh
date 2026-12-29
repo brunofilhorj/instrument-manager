@@ -19,8 +19,8 @@ instrument_id() {
 
 [ -z "$(instrument_id)" ] || { echo "$code já existe. Use outro código." >&2; exit 1; }
 
-docker compose stop master
-trap 'docker compose start master' EXIT
+docker compose stop worker
+trap 'docker compose start worker' EXIT
 
 mkdir -p "$inbox"
 sed -e "s/CDBR260086U/$code/g" -e 's/103\.5/110/g' -e "s/3b212808c38f4369823401a183dff1b6/$code/" \

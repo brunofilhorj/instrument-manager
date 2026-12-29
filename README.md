@@ -8,10 +8,55 @@ Na Fase 0 o caminho é Inoa, Landing, Normalizer, Master e Query API, para açõ
 
 O conector entrega o payload bruto. O Landing guarda o lote imutável. O Normalizer mapeia para claims e resolve o instrumento pelos aliases. O Master aplica a survivorship por campo e publica a mudança pela outbox. A Query API lê o modelo consolidado por `instrument_id` ou por alias. Preço, estratégia e prateleira entram depois, como faceta, e o Instrument Manager não chama o sistema de origem.
 
+## Aplicações
+
+São três aplicações para implantar. Os módulos continuam em projetos separados, com fronteiras e tabelas próprias, e rodam juntos no mesmo processo:
+
+```mermaid
+flowchart LR
+  F["Fontes"] --> W
+  subgraph W["worker"]
+    direction LR
+    L["Landing"] --> N["Normalizer"] --> M["Master"]
+    E["Enrichment"]
+  end
+  subgraph A["api"]
+    Q["Query API"]
+    AD["Admin.Api"]
+    QU["Quality"]
+    P["Proveniência do Master"]
+  end
+  W <-->|"PostgreSQL e Kafka"| A
+  A -->|"configuração do Registry"| W
+  WEB["web: Admin.Web"] --> A
+  C["Consumidores"] --> A
+```
+
+| Aplicação | Módulos | Para quê |
+| --- | --- | --- |
+| [`worker`](src/InstrumentManager.Worker/README.md) | Landing, Normalizer, Master e Enrichment | Processa o que as fontes mandam |
+| [`api`](src/InstrumentManager.Api/README.md) | Query API, Admin.Api, Quality e a proveniência do Master | Atende consultas, curadoria e configuração |
+| [`web`](src/InstrumentManager.Admin.Web/README.md) | Admin.Web | Interface no navegador |
+
+Um módulo que precise escalar ou ser publicado sozinho volta a ter o próprio processo sem mudar o código dele ([como desmembrar](docs/spec/11-solucao-e-acesso.md#desmembrar-um-módulo)).
+
+### Imagem e deploy
+
+O [`Dockerfile`](Dockerfile) da raiz tem um target por aplicação:
+
+```bash
+docker build --target worker -t instrument-manager/worker .
+```
+
+O workflow [Deploy](.github/workflows/deploy.yml) (Actions, Run workflow) pede a aplicação (`worker`, `api`, `web` ou `todas`) e o ambiente. Ele publica a imagem no ECR com o commit como tag e troca a imagem do Deployment no EKS. As variáveis que cada ambiente do GitHub precisa ter estão no início do arquivo.
+
 ## Projetos
 
 | Projeto | Papel |
 | --- | --- |
+| [InstrumentManager.Worker](src/InstrumentManager.Worker/README.md) | Aplicação `worker`: junta os módulos de processamento. |
+| [InstrumentManager.Api](src/InstrumentManager.Api/README.md) | Aplicação `api`: junta os módulos com endpoints. |
+| [InstrumentManager.Hosting](src/InstrumentManager.Hosting/README.md) | Configuração comum aos módulos e verificação de saúde. |
 | [InstrumentManager.Contracts](src/InstrumentManager.Contracts/README.md) | Eventos e DTOs. É o que um consumidor referencia. |
 | [InstrumentManager.Domain](src/InstrumentManager.Domain/README.md) | Modelo canônico, identidade e survivorship, sem I/O. |
 | [InstrumentManager.Sources](src/InstrumentManager.Sources/README.md) | Adaptador por transporte e mapeador por formato. |
@@ -83,18 +128,15 @@ dotnet test tests/InstrumentManager.Integration.Tests --filter FullyQualifiedNam
 
 ### Subir tudo com docker compose
 
-O `docker-compose.yml` sobe o PostgreSQL, o Landing, o Normalizer, o Master e a Query API. O Landing lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
+O `docker-compose.yml` sobe as três aplicações e o que elas usam. O Landing, dentro do `worker`, lê payloads do Inoa em `./data/inbox/inoa` e da Nelogica em `./data/inbox/nelogica`.
 
-Da Fase 2.1 sobe o Enrichment, que valida, aprova e aplica os enriquecimentos. Da Fase 1 sobem também o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. Sobem ainda a Admin.Api, o Quality e a Admin.Web, com o login pelo emissor local. Os hosts mandam traces e métricas por OTLP ao coletor, que entrega as métricas ao Prometheus e os traces ao Jaeger. O Grafana lê os dois e já sobe com os painéis (Fontes, Curadoria, Enriquecimento, Shadow, Kafka e DLQ) e as regras de alerta de [`ops/grafana/`](ops/grafana), na pasta *Instrument Manager*. Um lote vira um trace só, do `landing store` à publicação no Kafka; procure pelo serviço `landing` no Jaeger ou na fonte Jaeger do Grafana.
+As dependências são o PostgreSQL, o Kafka (um broker em modo KRaft), o Confluent Schema Registry e o coletor OpenTelemetry. O serviço `kafka-init` cria os tópicos `im.*` e as respectivas `.dlq` com a retenção e a compactação da decisão 6 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md) ([`ops/kafka/create-topics.sh`](ops/kafka/create-topics.sh)) e termina. O `worker` e a `api` mandam traces e métricas por OTLP ao coletor, que entrega as métricas ao Prometheus e os traces ao Jaeger. O Grafana lê os dois e já sobe com os painéis (Fontes, Curadoria, Enriquecimento, Shadow, Kafka e DLQ) e as regras de alerta de [`ops/grafana/`](ops/grafana), na pasta *Instrument Manager*. Um lote vira um trace só, do `landing store` à publicação no Kafka; procure pelo serviço `worker` no Jaeger ou na fonte Jaeger do Grafana.
 
 | Serviço | Endereço na máquina |
 | --- | --- |
-| Query API | `http://localhost:5181` |
-| Admin.Web | `http://localhost:5195` |
-| Admin.Api | `http://localhost:5191` |
-| Quality | `http://localhost:5193` |
-| Master | `http://localhost:5199` (só a leitura da proveniência) |
-| Enrichment | `http://localhost:5197` (só `/health`) |
+| `api` | `http://localhost:5181` |
+| `web` | `http://localhost:5195` |
+| `worker` | `http://localhost:5197` (só `/health` e `/health/live`) |
 | PostgreSQL | `localhost:5433` |
 | Kafka | `localhost:9092` (entre contêineres, `kafka:29092`) |
 | Schema Registry | `http://localhost:8081` (compatibilidade padrão `BACKWARD`) |
@@ -103,7 +145,9 @@ Da Fase 2.1 sobe o Enrichment, que valida, aprova e aplica os enriquecimentos. D
 | Prometheus | `http://localhost:9090` |
 | Jaeger | `http://localhost:16686` |
 
-Fora a Query API, as portas ficam só na interface local da máquina.
+Quem tinha os contêineres antigos, um por módulo, sobe com `docker compose up -d --build --remove-orphans`. Os volumes não mudam.
+
+As portas ficam só na interface local da máquina.
 
 A senha do PostgreSQL não fica no repositório. Ela vem do `.env` na raiz, que o Git ignora. Crie uma vez, com um valor aleatório:
 
@@ -161,7 +205,7 @@ Em poucos segundos o CDB e a ENBR3F estão na Query API:
 curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=CETIP_CODE&idValue=CDBR260086U" | jq
 ```
 
-Um lote vira um trace só, do `landing store` à publicação no Kafka: procure o serviço `landing` no Jaeger (`http://localhost:16686`).
+Um lote vira um trace só, do `landing store` à publicação no Kafka: procure o serviço `worker` no Jaeger (`http://localhost:16686`).
 
 #### 2. Curadoria: conflito, decisão na Web e Query API
 
@@ -249,7 +293,7 @@ O `im.instrument.state.v1` é compactado e traz o registro completo de cada inst
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --delete --topic im.instrument.state.v1
 docker compose run --rm kafka-init
-docker compose exec master dotnet InstrumentManager.Master.dll publish-state
+docker compose exec worker dotnet InstrumentManager.Worker.dll publish-state
 ```
 
 O comando responde `4 state(s) gravado(s) na outbox. Instrumentos publicados: 4.` (os três CDBs e a ENBR3F). A outbox do Master publica no tópico, e as chaves (os `instrument_id`) aparecem com:
@@ -289,7 +333,7 @@ O script publica no tópico genérico `im.enrichment.inbound.v1`, como faria qua
 ./scripts/enrichment-send.sh samples/synthetic/note-invalid.json samples/synthetic/note-buy.json
 ```
 
-Entre como `curator`. O inválido foi recusado sozinho (`docker compose logs enrichment` mostra `Rejected`) e não travou o outro, que está na fila como Enriquecimento em aprovação. Abra-o, confira o conteúdo, clique em Atribuir a mim e aprove. A nota aparece na Query API:
+Entre como `curator`. O inválido foi recusado sozinho (`docker compose logs worker` mostra `Rejected`) e não travou o outro, que está na fila como Enriquecimento em aprovação. Abra-o, confira o conteúdo, clique em Atribuir a mim e aprove. A nota aparece na Query API:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:5181/instruments/by-alias?idType=TICKER&idValue=ENBR3F&include=analystNote" | jq '.instruments[0].enrichments'
@@ -380,9 +424,9 @@ done
 
 O Normalizer aplica o modo novo em poucos segundos, aos arquivos que chegarem depois. Com o Inoa em `Off`, por exemplo, um CDB novo não entra no cadastro. O que já foi ingerido não muda.
 
-### Subir os hosts com dotnet run
+### Subir com dotnet run
 
-Cada host lê a própria connection string (`ConnectionStrings__Landing`, `__Normalizer`, `__Master` e `__Query`) e cria o schema que lhe cabe ao iniciar. Todos apontam para o mesmo banco. O Normalizer aplica identidade e `candidate_inbox`; o Master espera esses diários e aplica só o schema de escrita. No `dotnet run`, suba Landing e Normalizer antes do Master.
+A `api` e o `worker` usam a mesma connection string (`ConnectionStrings__InstrumentManager`) e cada módulo cria as próprias tabelas ao iniciar. O `worker` lê a configuração do Registry na `api`, em `http://localhost:5181`; enquanto ela não responde, valem os padrões do código. Se o compose estiver no ar, pare antes os serviços `api` e `worker`, que usam as mesmas portas.
 
 ```bash
 docker run -d --name im-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=instrument_manager -p 5432:5432 postgres:16-alpine
@@ -393,40 +437,34 @@ export IM_DB="Host=localhost;Port=5432;Database=instrument_manager;Username=post
 ```
 
 ```bash
-ConnectionStrings__Landing="$IM_DB" dotnet run --project src/InstrumentManager.Landing
+ConnectionStrings__InstrumentManager="$IM_DB" dotnet run --project src/InstrumentManager.Api
 ```
 
 ```bash
-ConnectionStrings__Normalizer="$IM_DB" dotnet run --project src/InstrumentManager.Normalizer
+ConnectionStrings__InstrumentManager="$IM_DB" dotnet run --project src/InstrumentManager.Worker
 ```
 
-```bash
-ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master
-```
+Um módulo ainda sobe sozinho pelo próprio projeto, para depurar (`dotnet run --project src/InstrumentManager.Normalizer`), com a connection string e a seção dele (`ConnectionStrings__Normalizer`, `Normalizer__Kafka__...`).
 
-```bash
-ConnectionStrings__Query="$IM_DB" dotnet run --project src/InstrumentManager.Query.Api --launch-profile http
-```
-
-A Query API fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. As APIs (Query, Admin.Api, Quality e a proveniência do Master) exigem JWT. No ambiente `Local` (launch profile `http` e compose), `POST /local/token` com `{ "user": "reader" | "curator" | "approver" | "admin" }` devolve o Bearer. Também no `Local`, cada uma publica o contrato OpenAPI em `GET /openapi/v1.json` e as interfaces Scalar em `/scalar` e Swagger UI em `/swagger` (por exemplo `http://localhost:5181/scalar`), sem exigir token; para chamar os endpoints por elas, cole o `access_token` no campo do Bearer. `ApiDocs:Interface` (`ApiDocs__Interface` no compose) escolhe quais sobem: `Both` (padrão), `Scalar`, `Swagger` ou `None`. Nos demais endpoints, sem credencial a resposta é `401`; papel insuficiente ou audiência `partner:…` é `403`. Em dev, stag e prod o emissor é o Amazon Cognito (`Authentication:Authority` e `Authentication:Audience`); o token precisa da claim `audience` (`internal` ou `partner:<id>`) e dos papéis como grupos. O payload bruto vai para `data/raw` dentro de cada host (`Landing:StoragePath`, `Normalizer:StoragePath` e `Master:StoragePath`); para o Normalizer e o Master lerem o que o Landing gravou, os três precisam apontar para a mesma pasta. Para gravar no S3, use `RawStorage=S3` e `S3:Bucket` nos três (`Landing__RawStorage=S3`, `Landing__S3__Bucket=<bucket>`, e o mesmo com `Normalizer__` e `Master__`); as credenciais vêm da cadeia padrão do SDK da AWS ([chaves e permissões](docs/spec/10-infra-e-configuracao.md#onde-o-payload-fica)).
+A `api` fica em `http://localhost:5181`, por exemplo `GET /instruments/by-alias?idType=TICKER&idValue=ENBR3F`. Todos os endpoints dela exigem JWT, menos os de saúde. No ambiente `Local` (launch profile `http` e compose), `POST /local/token` com `{ "user": "reader" | "curator" | "approver" | "admin" }` devolve o Bearer. Também no `Local`, ela publica o contrato OpenAPI em `GET /openapi/v1.json` e as interfaces Scalar em `/scalar` e Swagger UI em `/swagger` (por exemplo `http://localhost:5181/scalar`), sem exigir token; para chamar os endpoints por elas, cole o `access_token` no campo do Bearer. `ApiDocs:Interface` (`ApiDocs__Interface` no compose) escolhe quais sobem: `Both` (padrão), `Scalar`, `Swagger` ou `None`. Nos demais endpoints, sem credencial a resposta é `401`; papel insuficiente ou audiência `partner:…` é `403`. Em dev, stag e prod o emissor é o Amazon Cognito (`Authentication:Authority` e `Authentication:Audience`); o token precisa da claim `audience` (`internal` ou `partner:<id>`) e dos papéis como grupos. O payload bruto vai para `data/raw`, dentro do projeto do `worker` (`Shared:StoragePath`). Para gravar no S3, use `Shared__RawStorage=S3` e `Shared__S3__Bucket=<bucket>`; as credenciais vêm da cadeia padrão do SDK da AWS ([chaves e permissões](docs/spec/10-infra-e-configuracao.md#onde-o-payload-fica)).
 
 Para recalcular o consolidado a partir de um lote do Landing:
 
 ```bash
-ConnectionStrings__Master="$IM_DB" dotnet run --project src/InstrumentManager.Master -- reproject --batch <batchId>
+ConnectionStrings__InstrumentManager="$IM_DB" dotnet run --project src/InstrumentManager.Worker -- reproject --batch <batchId>
 ```
 
-O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL (padrão) ou pelo tópico `im.instrument.candidate.v1` do Kafka, então os dois rodam em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md), e decisão 2 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md)). O transporte é `Normalizer:CandidateTransport` no Normalizer e `Master:CandidateTransport` no Master, os dois `Inbox` ou `Kafka` e iguais no mesmo ambiente; o compose usa `Kafka`. Pelo Kafka, o Master consome no grupo `im.master.candidate`, ignora `EventId` já aplicado e, depois das retentativas, desvia a mensagem que falha para `im.instrument.candidate.v1.dlq`. A conexão fica em `Normalizer:Kafka` e `Master:Kafka` (`BootstrapServers` e `SchemaRegistryUrl`). Com `Master:Kafka:Enabled`, a outbox do Master também publica no Kafka, em Avro. O Master marca cada item aplicado e apaga os já aplicados depois de `CandidateInboxDays` dias da `RetentionPolicy` do Registry (padrão do código 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
+O `instrument.candidate` vai do Normalizer ao Master pela tabela `candidate_inbox` do PostgreSQL (padrão) ou pelo tópico `im.instrument.candidate.v1` do Kafka, então os dois podem voltar a rodar em processos separados (ADR "Candidate por inbox no PostgreSQL na Fase 0", em [`docs/spec/13-decisoes-adrs.md`](docs/spec/13-decisoes-adrs.md), e decisão 2 do [design da Fase 1](.kiro/specs/fase-1-confianca/design.md)). O transporte é `Shared:CandidateTransport` (`Inbox` ou `Kafka`); o compose usa `Kafka`. Pelo Kafka, o Master consome no grupo `im.master.candidate`, ignora `EventId` já aplicado e, depois das retentativas, desvia a mensagem que falha para `im.instrument.candidate.v1.dlq`. A conexão fica em `Shared:Kafka` (`BootstrapServers` e `SchemaRegistryUrl`). Com `Shared:Kafka:Enabled`, as outboxes também publicam no Kafka, em Avro. O Master marca cada item aplicado e apaga os já aplicados depois de `CandidateInboxDays` dias da `RetentionPolicy` do Registry (padrão do código 7; `0` guarda tudo). Para ler o candidate no mesmo processo, como alguns testes fazem, use `Normalizer:CandidateTransport=Memory`.
 
 Mensagem que o consumidor não consegue processar, depois das retentativas, vai para `<tópico>.dlq` e não trava as seguintes. Corrigida a causa, o comando republica no tópico original o que ainda não voltou, com chave e cabeçalhos originais (rodar de novo não duplica):
 
 ```bash
-docker compose exec master dotnet InstrumentManager.Master.dll dlq replay im.instrument.candidate.v1
+docker compose exec worker dotnet InstrumentManager.Worker.dll dlq replay im.instrument.candidate.v1
 ```
 
-Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Master -- dlq replay im.instrument.candidate.v1`, com `Master__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
+Com `dotnet run`, o mesmo comando é `dotnet run --project src/InstrumentManager.Worker -- dlq replay im.instrument.candidate.v1`, com `Shared__Kafka__BootstrapServers`. As métricas `im.dlq.pending` e `im.dlq.oldest_age` (meter `InstrumentManager.Messaging`) dizem quanto há na DLQ à espera de replay e há quanto tempo.
 
-O lote bruto que o Normalizer não consegue processar segue a mesma ideia: repete com espera crescente e, depois de 5 tentativas, vai para quarentena sem travar os outros. Corrigida a causa, `docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>` o devolve à fila ([detalhes](src/InstrumentManager.Normalizer/README.md#lote-que-falha)).
+O lote bruto que o Normalizer não consegue processar segue a mesma ideia: repete com espera crescente e, depois de 5 tentativas, vai para quarentena sem travar os outros. Corrigida a causa, `docker compose exec worker dotnet InstrumentManager.Worker.dll retry --batch <id>` o devolve à fila ([detalhes](src/InstrumentManager.Normalizer/README.md#lote-que-falha)).
 
 Para o Landing ler payloads de arquivo, configure a pasta e o formato de cada fonte: `Landing__Sources__inoa__Directory` e `Landing__Sources__inoa__Format=inoa.json`, ou `Landing__Sources__nelogica__Directory` e `Landing__Sources__nelogica__Format=nelogica.instrument.v1`. Entrada incompleta ou formato sem mapeador impede a subida. Sem nenhuma fonte, ele só grava o que for publicado na inbox de `raw.received`.
 

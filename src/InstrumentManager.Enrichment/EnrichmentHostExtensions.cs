@@ -2,6 +2,7 @@ using InstrumentManager.Contracts;
 using InstrumentManager.Enrichment.Handlers;
 using InstrumentManager.Enrichment.Outbox;
 using InstrumentManager.Enrichment.Pipeline;
+using InstrumentManager.Hosting;
 using InstrumentManager.Messaging;
 using InstrumentManager.Registry.Client;
 using Npgsql;
@@ -49,7 +50,7 @@ public static class EnrichmentHostExtensions
         services.AddSingleton<EnrichmentPipeline>();
         services.AddSingleton<OutboxDispatcher>();
         services.AddSingleton<ApprovalQueueMetrics>();
-        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+        services.AddInstrumentManagerHealth();
         services.AddHostedService<EnrichmentDatabaseInitializer>();
         services.AddHostedService<OutboxWorker>();
         services.AddHostedService<ApprovalQueueWorker>();

@@ -14,7 +14,7 @@ Detalhamento técnico do desenho, gerado a partir da página interativa de arqui
 | `spec/08-preco-e-fontes.md` | Papéis das fontes, faceta externa, preço e escopo por fonte |
 | `spec/09-eventos.md` | Convenções, catálogo de eventos e contratos |
 | `spec/10-infra-e-configuracao.md` | AWS, Landing e configuração por Registry |
-| `spec/11-solucao-e-acesso.md` | Projetos da solução e acesso de parceiros |
+| `spec/11-solucao-e-acesso.md` | As três aplicações, projetos da solução e acesso de parceiros |
 | `spec/12-fluxo-e-roadmap.md` | Fluxo de dados e fases |
 | `spec/13-decisoes-adrs.md` | Decisões de arquitetura |
 | `spec/14-checklist.md` | Checklist de revisão |

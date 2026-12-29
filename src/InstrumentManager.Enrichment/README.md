@@ -1,5 +1,7 @@
 # InstrumentManager.Enrichment
 
+Módulo da aplicação [`worker`](../InstrumentManager.Worker/README.md). As chaves `Enrichment:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 Host da esteira de enriquecimento (Fase 2.1). Consome `im.enrichment.received.v1`, valida, decide pela política e aplica. O desenho está em [`docs/spec/08-preco-e-fontes.md`](../../docs/spec/08-preco-e-fontes.md) e no [design da 2.1](../../.kiro/specs/fase-2.1-esteira-enriquecimento/design.md).
 
 Cada item passa, numa transação só, por: schema do tipo, regras do handler, política e efeito. Itens da mesma chave (`SourceId:Type:ItemKey`) são tratados um de cada vez.

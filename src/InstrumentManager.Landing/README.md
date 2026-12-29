@@ -1,10 +1,12 @@
 # InstrumentManager.Landing
 
+Módulo da aplicação [`worker`](../InstrumentManager.Worker/README.md). As chaves `Landing:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 Worker que guarda o payload bruto, imutável, com hash, fonte e horário. O reprocessamento parte daqui quando um mapeamento muda, sem voltar ao fornecedor.
 
 Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem). Fonte sem entrada própria usa `DefaultRetention`.
 
-O payload vai para o disco (`Landing:StoragePath`, padrão) ou para o S3 (`Landing:RawStorage=S3` e `Landing:S3:Bucket`). Normalizer e Master leem do mesmo lugar, com as mesmas chaves nas próprias seções ([detalhes](../../docs/spec/10-infra-e-configuracao.md#onde-o-payload-fica)).
+O payload vai para o disco (`Landing:StoragePath`, padrão) ou para o S3 (`Landing:RawStorage=S3` e `Landing:S3:Bucket`). Normalizer e Master leem do mesmo lugar; no `worker`, a configuração é uma só (`Shared:RawStorage`, `Shared:S3:Bucket`) ([detalhes](../../docs/spec/10-infra-e-configuracao.md#onde-o-payload-fica)).
 
 Cada fonte por arquivo é uma entrada em `Landing:Sources:<sourceId>`, com `Directory` e `Format`. O Landing varre as pastas a cada 2 segundos e não sobe com entrada incompleta ou formato sem mapeador.
 

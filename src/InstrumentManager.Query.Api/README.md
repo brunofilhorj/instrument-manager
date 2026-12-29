@@ -1,5 +1,7 @@
 # InstrumentManager.Query.Api
 
+Módulo da aplicação [`api`](../InstrumentManager.Api/README.md). As chaves `Query:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 API de leitura do instrumento consolidado. Atualiza um modelo próprio a partir de `instrument.*` e das facetas. A resposta traz `version` e `asOf`.
 
 O desenho está em [`docs/spec/01-servicos.md`](../../docs/spec/01-servicos.md). Busca por texto e por identificador usa o read model. Não é o banco do Master.

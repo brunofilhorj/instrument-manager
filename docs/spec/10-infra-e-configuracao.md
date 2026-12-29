@@ -8,7 +8,7 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 
 ### Onde o payload fica
 
-`<Host>:RawStorage` escolhe o destino no Landing, no Normalizer e no Master (que só lê no `reproject`): `Disk` (padrão, com `<Host>:StoragePath`) ou `S3`. Os hosts do mesmo ambiente precisam apontar para o mesmo lugar. Valor inválido ou incompleto impede a subida do Landing e do Normalizer e faz o `reproject` falhar.
+`<Host>:RawStorage` escolhe o destino no Landing, no Normalizer e no Master (que só lê no `reproject`): `Disk` (padrão, com `<Host>:StoragePath`) ou `S3`. Na aplicação `worker`, as chaves são uma vez só, em `Shared` (`Shared:RawStorage`, `Shared:S3:Bucket`). Módulos separados precisam apontar para o mesmo lugar. Valor inválido ou incompleto impede a subida do Landing e do Normalizer e faz o `reproject` falhar.
 
 | Chave | Uso |
 | --- | --- |
@@ -19,7 +19,7 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 - **Chave do objeto.** `s3://<bucket>/<hash>`, igual ao disco. Fonte, lote e horário ficam em `raw_batches`. Conteúdo repetido é um objeto só (ADR "Payload bruto endereçado pelo hash").
 - **Imutável.** A gravação é condicional (`If-None-Match: *`), com o SHA-256 conferido pelo S3. Se o objeto já existe, o host lê e confere os bytes. A leitura sempre confere o hash.
 - **Credenciais.** Só a cadeia padrão do SDK; no EKS, a role do pod (IRSA ou Pod Identity). Nenhuma chave entra na configuração.
-- **Permissões.** Landing: `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject`. Normalizer e Master: `s3:GetObject`. Os três precisam de `s3:ListBucket` para objeto ausente responder 404 em vez de 403. Com chave KMS própria: `kms:GenerateDataKey` e `kms:Decrypt` no Landing, `kms:Decrypt` nos outros.
+- **Permissões.** Landing: `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject`. Normalizer e Master: `s3:GetObject`. Os três precisam de `s3:ListBucket` para objeto ausente responder 404 em vez de 403. Como rodam no `worker`, a role dele leva a soma; a `api` e a `web` não acessam o bucket. Com chave KMS própria: `kms:GenerateDataKey` e `kms:Decrypt` no Landing, `kms:Decrypt` nos outros.
 - **Versionamento do bucket.** Se estiver ligado, a limpeza só cria um marcador de exclusão; é preciso expirar as versões não correntes para a retenção valer.
 - **Trocar de destino não move o que já foi gravado.** `raw_batches` guarda a URI completa, e o host recusa URI de outro destino.
 
@@ -35,7 +35,7 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 | Busca | Amazon OpenSearch Service | Read model da Query API. |
 | Landing | Amazon S3 | Objeto endereçado pelo hash do conteúdo; lifecycle só para classe de armazenamento; criptografia com KMS. |
 | Outras entradas | Amazon MQ (RabbitMQ) e SQS | Adaptadores do contrato IInstrumentSource. |
-| Computação | ECS Fargate (ou EKS, se já for o padrão) | Um serviço por projeto, workers e APIs em contêineres .NET 10. |
+| Computação | EKS | Três Deployments: `worker`, `api` e `web` (ver `11-solucao-e-acesso.md`). Imagens no ECR, uma por aplicação, publicadas pelo workflow `deploy.yml`. |
 | Entrada HTTP | ALB; API Gateway se houver parceiros | O ALB aceita WebSocket para o Streaming Gateway. |
 | Segredos e identidade | Secrets Manager, IAM e Amazon Cognito | Credenciais das fontes. Cognito em dev, stag e prod: user pool para pessoas (papéis como grupos) e client credentials para serviços e parceiros. Testes locais usam um emissor local de tokens. |
 | Observabilidade | OpenTelemetry, Prometheus e Grafana | Métricas no Prometheus; painéis e regras de alerta do Grafana versionados em `ops/grafana/`. Traces no backend que a empresa usar (X-Ray ou outro); no compose, um Jaeger local. O contexto W3C vai nos cabeçalhos do Kafka e, nas passagens por tabela, na coluna `trace_parent`. Na AWS, a instância de Grafana e Prometheus da empresa. |
@@ -96,8 +96,8 @@ Decidido na implementação do `InstrumentManager.Registry.Client` (T-13):
 
 Decidido na ligação dos hosts (T-14):
 
-- **Seção por host.** `Master:Registry`, `Normalizer:Registry` e `Landing:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
-- **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0, dos testes e do compose enquanto o Admin.Api não sobe nele. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
+- **Seção por módulo.** Na `api`, a leitura é no próprio processo, sem HTTP. No `worker`, `Shared:Registry` vale para todos. Com o módulo sozinho: `Master:Registry`, `Normalizer:Registry` e `Landing:Registry`, com `BaseAddress`, `LocalCopyDirectory` e, opcionais, `RequestTimeout`, `RetryInterval` e `ConsumerGroupPrefix` (`RegistryClientOptions.From`).
+- **Registry desligado sem `BaseAddress`.** O host registra cada item fixo no padrão do código (`AddRegistryCodeDefault`, origem `CodeDefault`), sem chamada HTTP, retentativa nem consumidor: é o modo da Fase 0 e dos testes. Endereço configurado e Admin.Api fora do ar é outro caso: cascata e retentativa normais.
 - **Reload só com Kafka no host.** O Master consome o `im.admin.v1` quando já usa o Kafka (`Master:Kafka:Enabled` ou candidate pelo Kafka), e o Normalizer quando o candidate vai pelo Kafka. Sem Kafka, o host fica com a versão da subida.
 - **O que cada host lê.** Master: `FieldPolicySet` (lido uma vez por candidate, para não misturar versões no meio da aplicação) e `RetentionPolicy` (lido a cada limpeza da `candidate_inbox` e da `outbox` publicada). Landing: `RetentionPolicy` (lido a cada limpeza dos lotes). Normalizer: os perfis de todas as fontes e os tipos de enriquecimento; o padrão da Nelogica depende do ambiente (Shadow em `Local` e dev, Off nos demais). Quality: `CurationSla` e os perfis de todas as fontes (SLA de frescor), pela seção `Quality:Registry`. A `SeededFieldPolicy` e a chave `Master:CandidateInbox:RetentionDays` deixaram de existir.
 - **`reproject` numa carga só.** O comando faz a mesma cascata uma vez, sem retentativa nem reload, e imprime a origem e a versão da política usada.

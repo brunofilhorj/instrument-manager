@@ -21,7 +21,7 @@ Nenhuma regra mora aqui. A tela esconde o que o papel não alcança, mas quem au
 
 ## Desenvolvimento
 
-Precisa do Node 24. O `npm run dev` abre em `http://localhost:5195` e encaminha `/api/quality` para `localhost:5193`, `/api/admin` para `localhost:5191`, `/api/query` para `localhost:5181` e `/api/master` para `localhost:5199`, as portas do Quality, da Admin.Api, da Query API e do Master no compose e no `dotnet run`. No compose, pare antes o serviço `admin-web`, que usa a mesma porta.
+Precisa do Node 24. O `npm run dev` abre em `http://localhost:5195` e encaminha `/api` para a `api`, em `localhost:5181`, a porta dela no compose e no `dotnet run`. No compose, pare antes o serviço `web`, que usa a mesma porta.
 
 ```bash
 npm ci
@@ -58,12 +58,14 @@ A cobertura do relatório Shadow vem do Quality, que só conhece os caminhos com
 
 ## Configuração da imagem
 
+A imagem é o target `web` do `Dockerfile` da raiz.
+
 A tela lê `/config.json` ao abrir, então a mesma imagem serve a todos os ambientes. O nginx monta esse arquivo e encaminha as APIs pela mesma origem, sem CORS.
 
 | Variável | Uso |
 | --- | --- |
 | `AUTH_MODE` | `local` (emissor local, só no compose) ou `oidc`. Sem padrão: a imagem não sobe sem ela. |
-| `QUALITY_URL`, `ADMIN_URL`, `QUERY_URL`, `MASTER_URL` | Endereço interno das APIs |
+| `API_URL` | Endereço interno da `api`. Os prefixos `/api/quality`, `/api/admin`, `/api/query` e `/api/master` vão todos para ela; ficam separados para um módulo poder ganhar endereço próprio. |
 | `OIDC_AUTHORITY` | Issuer do user pool, igual ao `Authentication:Authority` das APIs |
 | `OIDC_CLIENT_ID` | App client da Admin.Web |
 | `OIDC_SCOPE` | Padrão `openid` |

@@ -1,5 +1,7 @@
 # InstrumentManager.Admin.Api
 
+Módulo da aplicação [`api`](../InstrumentManager.Api/README.md). As chaves `Admin:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 Registry da configuração: perfis de fonte, política de campo, SLA de curadoria e retenção, versionados, com aprovação por quatro olhos e auditoria. O desenho está em [`docs/spec/10-infra-e-configuracao.md`](../../docs/spec/10-infra-e-configuracao.md) (Persistência do Registry) e na decisão 9 de `.kiro/specs/fase-1-confianca/design.md`.
 
 ## Quando usar

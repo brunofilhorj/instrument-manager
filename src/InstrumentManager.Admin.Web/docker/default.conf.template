@@ -9,29 +9,13 @@ server {
   # https: em connect-src cobre o discovery e o endpoint de token do Cognito.
   add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https:; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
-  # A URL vai numa variável para o nginx resolver o nome a cada pedido: a API pode subir depois ou trocar de IP.
-  location /api/quality/ {
-    set $quality ${QUALITY_URL};
-    rewrite ^/api/quality(/.*)$ $1 break;
-    proxy_pass $quality;
-  }
-
-  location /api/admin/ {
-    set $admin ${ADMIN_URL};
-    rewrite ^/api/admin(/.*)$ $1 break;
-    proxy_pass $admin;
-  }
-
-  location /api/query/ {
-    set $query ${QUERY_URL};
-    rewrite ^/api/query(/.*)$ $1 break;
-    proxy_pass $query;
-  }
-
-  location /api/master/ {
-    set $master ${MASTER_URL};
-    rewrite ^/api/master(/.*)$ $1 break;
-    proxy_pass $master;
+  # A tela separa as APIs por prefixo (/api/quality, /api/admin, /api/query e /api/master), e todas ficam na mesma
+  # aplicação. Para separar uma delas, dê a ela a própria location. A URL vai numa variável para o nginx resolver o
+  # nome a cada pedido: a API pode subir depois ou trocar de IP.
+  location ~ ^/api/(?:quality|admin|query|master)/ {
+    set $api ${API_URL};
+    rewrite ^/api/[a-z]+(/.*)$ $1 break;
+    proxy_pass $api;
   }
 
   location = /config.json {

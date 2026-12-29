@@ -26,6 +26,11 @@ public static class ApiDocsExtensions
     public static IServiceCollection AddInstrumentManagerApiDocs(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // Chamado por módulo: repetir aplicaria cada transformação mais de uma vez no mesmo documento.
+        if (services.Any(service => service.ServiceType == typeof(ApiDocsMarker)))
+            return services;
+
+        services.AddSingleton<ApiDocsMarker>();
         return services.AddOpenApi(options =>
         {
             options.AddDocumentTransformer<BearerSecurityTransformer>();
@@ -85,4 +90,6 @@ public static class ApiDocsExtensions
             .HideClientButton()
             .WithProxy(string.Empty)
             .AddPreferredSecuritySchemes([BearerSecurityTransformer.SchemeName]);
+
+    private sealed class ApiDocsMarker;
 }

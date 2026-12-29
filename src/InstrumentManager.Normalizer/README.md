@@ -1,5 +1,7 @@
 # InstrumentManager.Normalizer
 
+Módulo da aplicação [`worker`](../InstrumentManager.Worker/README.md). As chaves `Normalizer:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 Worker que transforma o lote bruto em claims canônicos e resolve a identidade. Consome `raw.stored`, aplica o `IInstrumentMapper` do formato e publica `instrument.candidate`. O candidate vai pela `candidate_inbox` ou pelo Kafka (`Normalizer:CandidateTransport`), com o identificador preferencial como chave.
 
 Na Fase 0 a resolução de aliases mora aqui: cascata, índice único parcial e a regra de quem pode criar instrumento. O desenho está em [`docs/spec/03-identidade.md`](../../docs/spec/03-identidade.md). Na subida o Normalizer aplica `schema_migrations` e `normalizer_schema_migrations`; o Master espera essas versões. Cada diário tem uma migração só, alterada no lugar antes da produção; se o banco foi criado por outro SQL, o host não sobe (ver [`InstrumentManager.Persistence`](../InstrumentManager.Persistence/README.md)). Com o candidate no Kafka, o Normalizer também consome `dq.resolved` de identidade: atribui o alias ao instrumento escolhido (fechando a vigência do anterior) ou descarta, e marca a quarentena com a issue. Nada é mesclado sem essa decisão.
@@ -64,7 +66,7 @@ A falha de um lote não trava os seguintes. Ela fica em `normalizer_attempt` (te
 Corrigida a causa, o comando devolve o lote à fila com as tentativas zeradas:
 
 ```bash
-docker compose exec normalizer dotnet InstrumentManager.Normalizer.dll retry --batch <id>
+docker compose exec worker dotnet InstrumentManager.Worker.dll retry --batch <id>
 ```
 
 As métricas `normalizer.batches.retrying` e `normalizer.batches.quarantined` contam os lotes em cada situação. O motivo está em `last_error` e no log.

@@ -174,7 +174,7 @@
         "overrides": []
       },
       "options": {},
-      "description": "Registry, cópia local ou padrão do código, por host e item do Registry.",
+      "description": "Registry, cópia local ou padrão do código, por aplicação e item do Registry.",
       "transformations": [
         {
           "id": "organize",

@@ -6,7 +6,7 @@ Critério de saída: o cadastro fica consultável por `instrument_id` e por alia
 
 ## Quando usar
 
-Quando a regra atravessa mais de um host: lote bruto gravado, claims emitidos, survivorship persistida e leitura na Query API.
+Quando a regra atravessa mais de um módulo: lote bruto gravado, claims emitidos, survivorship persistida e leitura na Query API.
 
 ## Quando não usar
 
@@ -30,5 +30,7 @@ public async Task ReplayFromLanding_ReproducesTheSameConsolidatedView()
     Assert.Equal(viewsBefore, await ConsolidatedViewsAsync(client));
 }
 ```
+
+O `ApplicationsTests` sobe as duas aplicações implantadas (`worker` e `api`) e confere que os módulos convivem no mesmo processo.
 
 Os testes usam PostgreSQL, Kafka e S3 (LocalStack) do Testcontainers, então o Docker precisa estar rodando. Quem conta linhas do banco inteiro usa `PostgresFixture.CreateIsolatedDatabaseAsync` para não enxergar o que outras classes da coleção gravaram.

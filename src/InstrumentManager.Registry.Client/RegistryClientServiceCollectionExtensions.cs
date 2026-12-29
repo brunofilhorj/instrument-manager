@@ -14,7 +14,8 @@ public static class RegistryClientServiceCollectionExtensions
 {
     /// <summary>
     /// Sem <paramref name="kafka"/>, não há reload por evento: o host fica com o que carregou na subida
-    /// (ou com o que a retentativa trouxer). Um <see cref="RegistryApiClient"/> já registrado prevalece.
+    /// (ou com o que a retentativa trouxer). Um <see cref="IRegistryReader"/> ou <see cref="RegistryApiClient"/>
+    /// já registrado prevalece. Vários módulos no mesmo processo podem chamar: o cliente, o reload e cada item são um só.
     /// </summary>
     public static IServiceCollection AddRegistryClient(
         this IServiceCollection services,
@@ -25,12 +26,13 @@ public static class RegistryClientServiceCollectionExtensions
         services.TryAddSingleton(options);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(_ => RegistryApiClient.For(options));
+        services.TryAddSingleton<IRegistryReader>(provider => provider.GetRequiredService<RegistryApiClient>());
         services.TryAddSingleton(provider => new RegistryLocalCopy(
             options.LocalCopyDirectory, provider.GetRequiredService<ILogger<RegistryLocalCopy>>()));
         services.TryAddSingleton<RegistryConfigCatalog>();
         // Antes do consumidor: a carga por HTTP termina antes de o primeiro evento chegar.
         services.AddHostedService<RegistryClientWorker>();
-        if (kafka is not null)
+        if (kafka is not null && !services.Any(service => service.ServiceType == typeof(RegistryEventHandler)))
             AddReloadOnEvents(services, options, kafka);
         return services;
     }
@@ -45,9 +47,12 @@ public static class RegistryClientServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(item);
         var serviceKey = item.Key.Key;
+        if (services.Any(service => service.ServiceType == typeof(RegistryConfig<T>) && Equals(service.ServiceKey, serviceKey)))
+            return services;
+
         services.AddKeyedSingleton(serviceKey, (provider, _) => new RegistryConfig<T>(
             item,
-            provider.GetRequiredService<RegistryApiClient>(),
+            provider.GetRequiredService<IRegistryReader>(),
             provider.GetRequiredService<RegistryLocalCopy>(),
             provider.GetRequiredService<ILogger<RegistryConfig<T>>>(),
             provider.GetServices<IRegistryConfigObserver<T>>()));
@@ -80,9 +85,12 @@ public static class RegistryClientServiceCollectionExtensions
         where T : class
     {
         ArgumentNullException.ThrowIfNull(set);
+        if (services.Any(service => service.ServiceType == typeof(RegistryCollection<T>)))
+            return services;
+
         services.AddSingleton(provider => new RegistryCollection<T>(
             set,
-            provider.GetRequiredService<RegistryApiClient>(),
+            provider.GetRequiredService<IRegistryReader>(),
             provider.GetRequiredService<RegistryLocalCopy>(),
             provider.GetRequiredService<ILoggerFactory>(),
             provider.GetServices<IRegistryConfigObserver<T>>()));
