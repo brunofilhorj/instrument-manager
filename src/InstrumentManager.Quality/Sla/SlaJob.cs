@@ -92,8 +92,11 @@ public sealed class SlaJob(
             delayed[profile.SourceId] = overdue ? 1 : 0;
             if (lastBatchAt is { } recorded)
                 lag[profile.SourceId] = now - recorded;
-            if (overdue)
-                await OpenFreshnessIssueAsync(profile, lastBatchAt, now, cancellationToken);
+            if (overdue && profile.FreshnessSla is { } limit)
+            {
+                var reason = FreshnessReason.Describe(profile.SourceId, lastBatchAt, limit);
+                await OpenFreshnessIssueAsync(profile, lastBatchAt, reason, now, cancellationToken);
+            }
         }
 
         return new FreshnessResult(delayed, lag);
@@ -102,6 +105,7 @@ public sealed class SlaJob(
     private async Task OpenFreshnessIssueAsync(
         SourceProfile profile,
         DateTimeOffset? lastBatchAt,
+        string reason,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -112,13 +116,23 @@ public sealed class SlaJob(
             connection, transaction, profile.SourceId, FreshnessPath, cancellationToken);
         if (open is not null)
         {
+            // A issue segue a mesma, mas o último arquivo ou o prazo podem ter mudado desde a abertura.
+            if (open.Reason != reason)
+                await IssueSql.UpdateReasonAsync(connection, transaction, open.IssueId, reason, now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return;
         }
 
-        var reason = lastBatchAt is { } recorded
-            ? $"O último lote da fonte '{profile.SourceId}' chegou em {recorded:O} e passou do SLA de frescor de {profile.FreshnessSla}."
-            : $"A fonte '{profile.SourceId}' não tem lote no Landing dentro do SLA de frescor de {profile.FreshnessSla}.";
+        // O curador já descartou esta mesma parada: só um arquivo novo, seguido de outro atraso, abre issue de novo.
+        // Descarte feito com a fonte em dia não conta, porque não era sobre a parada atual.
+        var dismissedAt = await IssueSql.LastDismissedAtAsync(
+            connection, transaction, profile.SourceId, FreshnessPath, cancellationToken);
+        if (dismissedAt is { } dismissed && SourceFreshness.IsOverdue(lastBatchAt, profile.FreshnessSla, dismissed))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
         var issue = new Issue(
             Guid.CreateVersion7(),
             profile.SourceId,

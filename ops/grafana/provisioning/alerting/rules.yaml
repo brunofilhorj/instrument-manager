@@ -168,7 +168,7 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.job }} usa o padrão do código para {{ $labels.kind }}/{{ $labels.key }}."
-          description: "O Registry (Admin.Api) não respondeu e não havia cópia local. O host segue com a configuração embutida até o Registry voltar."
+          description: "O Registry (na api) não respondeu e não havia cópia local. A aplicação segue com a configuração embutida até o Registry voltar."
       - uid: im-enrichment-approval-age
         title: Enriquecimento parado na aprovação
         condition: B

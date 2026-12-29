@@ -160,6 +160,8 @@ Landing, Normalizer e Master compartilham o PostgreSQL, mas cada um aplica só o
 
 *Descartado:* O Master aplicar também identidade e Normalizer para a ordem de subida não importar. Job único de migração no pipeline, fora do processo do host.
 
+Com Landing, Normalizer e Master no `worker`, a ordem de registro dos módulos garante a espera. O desenho continua o mesmo, para um módulo poder sair do processo.
+
 *Trade-off:* Deploy independente deixa de misturar DDL de outro serviço. Em troca, o Master não fica pronto enquanto Landing e Normalizer não tiverem migrado. Migração de identidade entra em expand/contract: o Normalizer publica primeiro.
 
 ## Candidate por inbox no PostgreSQL na Fase 0
@@ -302,7 +304,7 @@ A tela de instrumento da Admin.Web mostra de onde veio cada valor. O Master, don
 
 *Descartado:* A Admin.Api ler as tabelas do Master, porque um host não lê o banco de outro. Copiar os claims para o modelo de leitura, que duplicaria a maior tabela a cada projeção.
 
-*Trade-off:* Nenhuma tabela nova e a origem sempre de acordo com o que o Master usa. Em troca, o Master passa a ter porta HTTP e autenticação.
+*Trade-off:* Nenhuma tabela nova e a origem sempre de acordo com o que o Master usa. O endpoint é do módulo Master, mas roda na aplicação `api`, então o processamento não tem porta com autenticação.
 
 ## Fases em entregas independentes
 
@@ -327,3 +329,11 @@ Um tipo de enriquecimento pode ser lido só por quem tem um perfil de leitura qu
 *Descartado:* Restrição por campo dentro de um tipo, que exigiria filtrar conteúdo em cada saída. Usar os quatro papéis atuais, que obrigaria a dar poder de curadoria ou aprovação a quem só precisa ver um dado. Um nível único de "restrito", que não separa gerencial de escritório.
 
 *Trade-off:* A regra é uma só e fica no Registry. Em troca, a informação sensível precisa ser separada na origem, e há mais grupos para manter no AD.
+
+## Três aplicações
+
+Os módulos são implantados em três aplicações: `worker` (Landing, Normalizer, Master e Enrichment), `api` (Query API, Admin.Api, Quality e a proveniência do Master) e `web` (Admin.Web). Antes, cada módulo era um host, oito no total. Os projetos, as tabelas, os eventos e as outboxes não mudam. O repositório continua um só, com um `Dockerfile` de um target por aplicação e deploy separado de cada uma. O passo a passo para separar um módulo está em `11-solucao-e-acesso.md`.
+
+*Descartado:* Uma aplicação por módulo, que multiplica pipeline, segredo, conexão com o banco e aprovação sem que o volume peça. Uma aplicação só, em que uma carga pesada de ingestão disputaria CPU e memória com a consulta, e todo deploy do processamento derrubaria a API. Fundir os projetos, que apagaria as fronteiras e encareceria a separação futura.
+
+*Trade-off:* Menos para operar e aprovar. Em troca, os módulos da mesma aplicação escalam, são publicados e falham juntos: memória esgotada no Enrichment para também a ingestão. As rotas administrativas ficam no endereço da consulta, protegidas pelos papéis. A configuração comum é uma só por aplicação.

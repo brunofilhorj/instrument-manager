@@ -10,10 +10,7 @@ require() {
   fi
 }
 
-require QUALITY_URL
-require ADMIN_URL
-require QUERY_URL
-require MASTER_URL
+require API_URL
 case "$AUTH_MODE" in
   local) ;;
   oidc)

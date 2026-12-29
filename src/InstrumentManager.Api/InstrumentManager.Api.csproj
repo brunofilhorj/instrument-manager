@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Os módulos também são executáveis e trariam o appsettings deles no publish.
+         Sem erro, o appsettings do próprio projeto prevalece. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\InstrumentManager.Admin.Api\InstrumentManager.Admin.Api.csproj" />
+    <ProjectReference Include="..\InstrumentManager.ApiDocs\InstrumentManager.ApiDocs.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Auth\InstrumentManager.Auth.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Hosting\InstrumentManager.Hosting.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Master\InstrumentManager.Master.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Quality\InstrumentManager.Quality.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Query.Api\InstrumentManager.Query.Api.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Registry.Client\InstrumentManager.Registry.Client.csproj" />
+    <ProjectReference Include="..\InstrumentManager.Telemetry\InstrumentManager.Telemetry.csproj" />
+  </ItemGroup>
+
+</Project>

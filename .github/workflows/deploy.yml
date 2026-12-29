@@ -1,0 +1,73 @@
+name: Deploy
+
+# Publica e implanta uma aplicação por vez (ou as três), à mão: Actions > Deploy > Run workflow.
+# Cada ambiente do GitHub (dev, stag, prod) define as variáveis:
+#   AWS_REGION, AWS_ROLE_ARN (role assumida por OIDC, sem chave fixa) e ECR_PREFIX (padrão instrument-manager);
+#   EKS_CLUSTER e EKS_NAMESPACE. Sem EKS_CLUSTER, o workflow só publica a imagem no ECR.
+# Os Deployments worker, api e web precisam existir no cluster, com o contêiner do mesmo nome: aqui só muda a imagem.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Aplicação
+        type: choice
+        options: [worker, api, web, todas]
+        required: true
+      environment:
+        description: Ambiente
+        type: choice
+        options: [dev, stag, prod]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: ${{ matrix.app }} em ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    # Um deploy por aplicação e ambiente; o segundo espera, para não cortar um rollout ao meio.
+    concurrency:
+      group: deploy-${{ inputs.environment }}-${{ matrix.app }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.app == 'todas' && '["worker","api","web"]' || format('["{0}"]', inputs.app)) }}
+    env:
+      APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+      # A tag é o commit: a imagem já publicada é reaproveitada, e o ECR pode proibir sobrescrever tag.
+      - name: Publicar a imagem
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_PREFIX || 'instrument-manager' }}/${{ matrix.app }}:${{ github.sha }}
+        run: |
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "$IMAGE já existe."
+          else
+            docker build --target "$APP" --tag "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "Imagem: \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Trocar a imagem no EKS
+        if: vars.EKS_CLUSTER != ''
+        env:
+          CLUSTER: ${{ vars.EKS_CLUSTER }}
+          NAMESPACE: ${{ vars.EKS_NAMESPACE }}
+        run: |
+          aws eks update-kubeconfig --name "$CLUSTER"
+          kubectl --namespace "$NAMESPACE" set image "deployment/$APP" "$APP=$IMAGE"
+          kubectl --namespace "$NAMESPACE" rollout status "deployment/$APP" --timeout=10m

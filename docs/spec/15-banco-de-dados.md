@@ -12,7 +12,7 @@ for f in docs/diagrams/banco-de-dados/*.mmd; do npx -y mermaid@13.0.0 render "$f
 
 ## Visão geral
 
-Há um PostgreSQL só (`instrument_manager` no compose). Cada serviço é dono das suas tabelas e aplica a própria migração. O caminho principal do dado:
+Há um PostgreSQL só (`instrument_manager` no compose). Cada serviço (módulo) é dono das suas tabelas e aplica a própria migração, mesmo rodando com outros na mesma aplicação (`worker` ou `api`). O caminho principal do dado:
 
 ![Caminho do dado, do lote recebido à Query API](../diagrams/banco-de-dados/01-visao-geral.svg)
 
@@ -136,6 +136,8 @@ Migração: `src/InstrumentManager.Quality/Persistence/QualityMigrationV001.cs`.
 | `PendingReference` | A chave do item pendente | `pendingReference` | Normalizer (`pending_references`) |
 | `EnrichmentApproval` | A chave do item | O tipo de enriquecimento | Enrichment (`enrichment_item`) |
 | `SourceFreshness` | A fonte | `freshness` | Job de SLA do próprio Quality |
+
+Descartar uma issue `SourceFreshness` com a fonte ainda atrasada vale até ela enviar outro lote: a mesma parada não abre issue de novo. O alerta de fonte atrasada do Grafana continua ativo, porque mede o atraso, não a issue.
 
 ## Enrichment
 

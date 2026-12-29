@@ -12,7 +12,7 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
     where T : class
 {
     private readonly RegistryItem<T> _item;
-    private readonly RegistryApiClient _api;
+    private readonly IRegistryReader _registry;
     private readonly RegistryLocalCopy _localCopy;
     private readonly ILogger<RegistryConfig<T>> _logger;
     private readonly IReadOnlyList<IRegistryConfigObserver<T>> _observers;
@@ -21,14 +21,14 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
 
     public RegistryConfig(
         RegistryItem<T> item,
-        RegistryApiClient api,
+        IRegistryReader registry,
         RegistryLocalCopy localCopy,
         ILogger<RegistryConfig<T>> logger,
         IEnumerable<IRegistryConfigObserver<T>>? observers = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         _item = item;
-        _api = api;
+        _registry = registry;
         _localCopy = localCopy;
         _logger = logger;
         _observers = observers?.ToArray() ?? [];
@@ -134,7 +134,7 @@ public sealed class RegistryConfig<T> : IRegistryConfig<T>, IRegistryConfigEntry
     {
         try
         {
-            var fetched = await _api.GetActiveAsync(Key, cancellationToken);
+            var fetched = await _registry.GetActiveAsync(Key, cancellationToken);
             if (fetched is null)
                 _logger.LogWarning("Registry has no active version of {Item}.", Key);
             return fetched;

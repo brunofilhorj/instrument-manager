@@ -1,5 +1,7 @@
 # InstrumentManager.Master
 
+Módulo da aplicação [`worker`](../InstrumentManager.Worker/README.md). A leitura de proveniência roda na [`api`](../InstrumentManager.Api/README.md). As chaves `Master:*` abaixo valem com o módulo sozinho; na aplicação, as comuns vêm de `Shared:*`.
+
 Worker da fonte da verdade. Grava claims, aplica a survivorship por campo, guarda o histórico nos dois relógios e publica `instrument.created`, `instrument.updated` e `instrument.status-changed` pela outbox. A cada versão publicada grava também o `instrument.state` (registro completo lido da projeção de leitura, para o tópico compactado `im.instrument.state.v1`); instrumento Pending não emite state. Claims Shadow são comparadas sem mudar o cadastro e podem publicar `dq.shadow-divergence-detected` em `im.dq.v1`.
 
 Consome `instrument.candidate` da `candidate_inbox` ou do Kafka (`Master:CandidateTransport`), idempotente por `EventId`, e publica a outbox no Kafka em Avro com `Master:Kafka:Enabled`. Com o Kafka ligado, consome também `dq.resolved` de campo: grava o claim da curadoria e, se o instrumento estava Pending, publica `instrument.created` e `instrument.state`. Um job devolve ao cálculo o override cuja validade venceu. O engine é `ISurvivorshipEngine`, em `InstrumentManager.Domain`, chamado dentro da transação que também grava a outbox. PostgreSQL é o banco. O desenho está em [`docs/spec/04-survivorship.md`](../../docs/spec/04-survivorship.md).
@@ -65,20 +67,20 @@ O Master aplica só o próprio schema de escrita. Identidade e `candidate_inbox`
 ## Republicar o state (`publish-state`)
 
 ```bash
-dotnet run --project src/InstrumentManager.Master -- publish-state
+dotnet run --project src/InstrumentManager.Worker -- publish-state
 ```
 
 Lê o modelo de leitura e grava na outbox um `instrument.state` por instrumento publicado; instrumento Pending fica de fora. Não cria versão nem mexe em `resolved_field`: a `version` do state é a que já está em `instrument_read`. O `EventId` é um UUID v5 de `InstrumentId` + `version` (`StateEventId`), então rodar outra vez sem versão nova não grava linha nova (`ON CONFLICT DO NOTHING`). O `OutboxWorker` publica no tópico compactado `im.instrument.state.v1`.
 
-Use para preencher o tópico de state de instrumentos publicados antes dele existir ou para reconstruí-lo depois de perder o tópico. Configuração: `ConnectionStrings:Master`. Os outros comandos do host são `reproject` (recalcula a partir do Landing) e `dlq replay` (reprocessa a DLQ); `<comando> --help` descreve cada um.
+Use para preencher o tópico de state de instrumentos publicados antes dele existir ou para reconstruí-lo depois de perder o tópico. Configuração: `ConnectionStrings:InstrumentManager`. Os outros comandos do host são `reproject` (recalcula a partir do Landing) e `dlq replay` (reprocessa a DLQ); `<comando> --help` descreve cada um.
 
 O `Worker` de hoje é o template do Worker Service e ainda não abre transação nem outbox.
 
 ## Reprojetar lotes do Landing (`reproject`)
 
 ```bash
-dotnet run --project src/InstrumentManager.Master -- reproject --source nelogica
-dotnet run --project src/InstrumentManager.Master -- reproject --source inoa --since 2026-12-01
+dotnet run --project src/InstrumentManager.Worker -- reproject --source nelogica
+dotnet run --project src/InstrumentManager.Worker -- reproject --source inoa --since 2026-12-01
 ```
 
 Reprocessa os lotes imutáveis pelo perfil da fonte vigente no Registry (ou pela cópia local/padrão do código).

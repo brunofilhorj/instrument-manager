@@ -1,9 +1,35 @@
 # Solução e acesso
 
+## Aplicações implantadas
+
+Três aplicações, uma imagem cada, no mesmo repositório (ADR "Três aplicações"):
+
+| Aplicação | Módulos | Exposição |
+| --- | --- | --- |
+| `worker` | Landing, Normalizer, Master e Enrichment | Nenhuma; só `/health` para o cluster |
+| `api` | Query.Api, Admin.Api, Quality e a proveniência do Master | Interna, com JWT |
+| `web` | Admin.Web | Navegador; encaminha `/api` para a `api` |
+
+O `Dockerfile` da raiz tem um target por aplicação, e o workflow `deploy.yml` publica uma, ou as três, por ambiente. Como contratos e tabelas são comuns, mudança que quebra evento ou tabela sai nas três com o mesmo commit.
+
+Em banco vazio, implante `api` e `worker` juntos: a `api` cria as tabelas do Registry e da curadoria, e o `worker`, as do cadastro. Até o `worker` migrar, a consulta responde `500`.
+
+### Desmembrar um módulo
+
+Cada módulo continua um projeto executável, com seção de configuração, tabelas, outbox e grupo de consumo próprios. Para separar um deles:
+
+1. Tire-o de `WorkerModules` ou `ApiModules` e dê a ele um target no `Dockerfile` e uma opção no `deploy.yml`.
+2. Configure a seção dele (`ConnectionStrings:<Módulo>` e `<Módulo>:*`) no lugar de `Shared`.
+3. Se for uma API, aponte o prefixo dela (`/api/<módulo>`) para o endereço novo no nginx da `web`. Se ler o Registry, dê a ela as credenciais do cliente de serviço.
+
+Motivos para separar: escalar em ritmo diferente, isolar uma falha ou um consumo de memória, ou publicar com outra frequência. O primeiro candidato é o Enrichment, quando o preço entrar com volume.
+
 ## Componentes da solução
 
 | Projeto | Tipo | Papel |
 | --- | --- | --- |
+| InstrumentManager.Worker, InstrumentManager.Api | Aplicações | Reúnem os módulos em `worker` e `api`. Sem regra de negócio. |
+| InstrumentManager.Hosting | Biblioteca | Configuração comum aos módulos (`Shared`) e verificação de saúde. |
 | InstrumentManager.Contracts | Biblioteca | Eventos, DTOs e schemas Avro (`Schemas/<evento>/v<n>.avsc`). É o único projeto que os consumidores referenciam. |
 | InstrumentManager.Domain | Biblioteca | Modelo canônico, survivorship e bitemporalidade, sem dependência de infraestrutura. Desde a Fase 1, também os tipos do Registry e as decisões puras de escopo, Shadow, SLA e retenção. |
 | InstrumentManager.Messaging | Biblioteca | Produtor e consumidor Kafka com Avro e Confluent Schema Registry, DLQ e reprocessamento (Fase 1). |
@@ -27,9 +53,9 @@
 | Query.Api | ASP.NET Core | Read model, busca e include de facetas. |
 | DataLake | Worker | Consolida os tópicos internos e publica em `im.datalake.*`, mais o snapshot diário em Parquet (Fase 5). |
 | Distribution | Worker | Assinaturas e webhooks. Sem fase definida. |
-| Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Consulta de instrumentos, fila e decisão de curadoria, perfil e relatório Shadow das fontes, tipos e políticas de enriquecimento, aprovações e notificações (Admin.Web, que chama o Admin.Api, o Quality, a Query API e o Master). |
+| Admin.Api, Admin.Web | ASP.NET Core + React (TypeScript, Vite) | Registry com aprovação e diário de eventos (Admin.Api). Consulta de instrumentos, fila e decisão de curadoria, perfil e relatório Shadow das fontes, tipos e políticas de enriquecimento, aprovações e notificações (Admin.Web, que chama a `api`). |
 
-Transversal: OpenTelemetry e Microsoft.Extensions.Resilience (Polly). O ambiente local é o `docker-compose.yml`, com todos os hosts da Fase 1, o Enrichment e as dependências (PostgreSQL, Kafka, Schema Registry, coletor OTLP, Jaeger, Prometheus e Grafana).
+Transversal: OpenTelemetry e Microsoft.Extensions.Resilience (Polly). O ambiente local é o `docker-compose.yml`, com as três aplicações e as dependências (PostgreSQL, Kafka, Schema Registry, coletor OTLP, Jaeger, Prometheus e Grafana).
 
 ## Uso interno, aberto a parceiros
 

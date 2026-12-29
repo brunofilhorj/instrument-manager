@@ -9,7 +9,7 @@ namespace InstrumentManager.Registry.Client;
 /// Assume o <see cref="HttpClient"/> recebido, com o endereço base e o timeout já configurados.
 /// Falha de rede, timeout e erro do servidor sobem como exceção; quem chama decide o fallback.
 /// </summary>
-public sealed class RegistryApiClient(HttpClient http) : IDisposable
+public sealed class RegistryApiClient(HttpClient http) : IRegistryReader, IDisposable
 {
     /// <summary>Cliente com o endereço e o timeout das opções.</summary>
     public static RegistryApiClient For(RegistryClientOptions options)
@@ -51,7 +51,7 @@ public sealed class RegistryApiClient(HttpClient http) : IDisposable
     /// token de quem chamou cancelado.
     /// </summary>
     internal static bool IsUnavailable(Exception exception, CancellationToken cancellationToken) =>
-        exception is HttpRequestException or JsonException
+        exception is RegistryUnavailableException or HttpRequestException or JsonException
         || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested);
 
     public void Dispose() => http.Dispose();

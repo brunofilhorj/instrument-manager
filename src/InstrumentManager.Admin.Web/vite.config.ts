@@ -11,10 +11,10 @@ export default defineConfig({
   server: {
     port: 5195,
     proxy: {
-      ...apiProxy('http://localhost:5193', '/api/quality'),
-      ...apiProxy('http://localhost:5191', '/api/admin'),
+      ...apiProxy('http://localhost:5181', '/api/quality'),
+      ...apiProxy('http://localhost:5181', '/api/admin'),
       ...apiProxy('http://localhost:5181', '/api/query'),
-      ...apiProxy('http://localhost:5199', '/api/master'),
+      ...apiProxy('http://localhost:5181', '/api/master'),
     },
   },
   test: {

@@ -1,16 +1,16 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
-namespace InstrumentManager.Enrichment;
+namespace InstrumentManager.Hosting;
 
-/// <summary>The host can do nothing without its database.</summary>
+/// <summary>Nenhuma aplicação faz algo útil sem o banco.</summary>
 public sealed class DatabaseHealthCheck(NpgsqlDataSource dataSource) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
         {
-            await using var command = dataSource.CreateCommand("SELECT 1 FROM enrichment_item LIMIT 1");
+            await using var command = dataSource.CreateCommand("SELECT 1");
             await command.ExecuteScalarAsync(cancellationToken);
             return HealthCheckResult.Healthy();
         }

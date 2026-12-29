@@ -27,9 +27,9 @@ builder.Services
     .AddRegistryClient(
         new RegistryClientOptions
         {
-            BaseAddress = new Uri("http://admin-api:8080/"),
+            BaseAddress = new Uri("http://api:8080/"),
             LocalCopyDirectory = "/var/lib/instrument-manager/registry",
-            TokenEndpoint = new Uri("http://admin-api:8080/local/token"),
+            TokenEndpoint = new Uri("http://api:8080/local/token"),
             ClientId = "im-registry",
             ClientSecret = "local-registry-secret",
         },

@@ -1,0 +1,28 @@
+flowchart LR
+  SRC["Fontes"] --> WRK
+  subgraph WRK["worker"]
+    direction LR
+    LAN["Landing"] --> NOR["Normalizer"] --> MAS["Master"]
+    ENR["Enrichment"]
+  end
+  subgraph API["api"]
+    QRY["Query API"]
+    ADM["Admin.Api: Registry"]
+    QUA["Quality: curadoria"]
+    PRV["Proveniência do Master"]
+  end
+  subgraph WEB["web"]
+    SPA["Admin.Web"]
+  end
+  PG[("PostgreSQL")]
+  KFK{{"Kafka: eventos im.*"}}
+  S3[("S3: payload bruto")]
+  WRK --> S3
+  WRK <--> PG
+  WRK <--> KFK
+  API <--> PG
+  API <--> KFK
+  WRK -.->|"lê a configuração"| ADM
+  SPA -->|"/api"| API
+  SYS["Sistemas internos"] --> QRY
+  KFK --> SYS

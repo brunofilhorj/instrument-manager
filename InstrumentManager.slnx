@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/InstrumentManager.Admin.Api/InstrumentManager.Admin.Api.csproj" />
+    <Project Path="src/InstrumentManager.Api/InstrumentManager.Api.csproj" />
     <Project Path="src/InstrumentManager.ApiDocs/InstrumentManager.ApiDocs.csproj" />
     <Project Path="src/InstrumentManager.Auth/InstrumentManager.Auth.csproj" />
     <Project Path="src/InstrumentManager.Contracts/InstrumentManager.Contracts.csproj" />
     <Project Path="src/InstrumentManager.Domain/InstrumentManager.Domain.csproj" />
     <Project Path="src/InstrumentManager.Enrichment/InstrumentManager.Enrichment.csproj" />
+    <Project Path="src/InstrumentManager.Hosting/InstrumentManager.Hosting.csproj" />
     <Project Path="src/InstrumentManager.Landing/InstrumentManager.Landing.csproj" />
     <Project Path="src/InstrumentManager.Master/InstrumentManager.Master.csproj" />
     <Project Path="src/InstrumentManager.Messaging/InstrumentManager.Messaging.csproj" />
@@ -17,6 +19,7 @@
     <Project Path="src/InstrumentManager.Sdk.Enrichers/InstrumentManager.Sdk.Enrichers.csproj" />
     <Project Path="src/InstrumentManager.Sources/InstrumentManager.Sources.csproj" />
     <Project Path="src/InstrumentManager.Telemetry/InstrumentManager.Telemetry.csproj" />
+    <Project Path="src/InstrumentManager.Worker/InstrumentManager.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/InstrumentManager.Contracts.Tests/InstrumentManager.Contracts.Tests.csproj" />
