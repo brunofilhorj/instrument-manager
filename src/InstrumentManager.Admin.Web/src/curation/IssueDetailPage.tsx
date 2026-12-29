@@ -59,6 +59,7 @@ function IssueDetailView({ issueId }: { issueId: string }) {
       <div className="split">
         <div className="stack">
           {issue.category === 'Identity' && <IdentityComparison issue={issue} />}
+          {issue.category === 'SourceFreshness' && <LateSource />}
           <Subject
             issue={issue}
             open={mine}
@@ -88,8 +89,30 @@ function IssueDetailView({ issueId }: { issueId: string }) {
 
 const DismissEffects: Partial<Record<IssueCategory, string>> = {
   PendingReference: 'Encerra a issue, e o item deixa de esperar o instrumento.',
+  SourceFreshness: 'Encerra este alerta, mas não resolve a falta de atividade. Outro só abre se a fonte voltar a enviar e parar de novo.',
   Identity: 'Nada muda no cadastro. Se a fonte mandar a linha de novo, outra issue é aberta.',
 };
+
+/** O motivo, no topo da página, traz o último arquivo e o prazo. Aqui, o que isso quer dizer para quem cuida da fila. */
+function LateSource() {
+  return (
+    <div className="card bar-orange stack">
+      <h2>Entenda este alerta</h2>
+      <p>
+        <strong>A fonte parou de enviar arquivos.</strong> O alerta abre quando passa do prazo sem chegar nenhum. Pode ser
+        uma falha no envio ou na integração, ou só um dia sem movimento, como um feriado.
+      </p>
+      <p>
+        Nenhum valor está errado por causa disso: o cadastro continua com os últimos dados recebidos. Enquanto a fonte não
+        voltar, instrumentos novos e mudanças dela não entram.
+      </p>
+      <p>
+        Não há valor a decidir. Se a parada não era esperada, avise quem cuida da integração. Se era esperada, ou se a
+        fonte já voltou a enviar, pode descartar.
+      </p>
+    </div>
+  );
+}
 
 /** Só o responsável decide: quem abre a issue a assume primeiro, mesmo que esteja com outra pessoa. */
 function Takeover({ assignee, busy, onTake }: { assignee: string | null; busy: boolean; onTake(): void }) {
@@ -163,9 +186,14 @@ function Summary({ issue }: { issue: Issue }) {
           <span className={`badge status-${issue.status}`}>{StatusLabels[issue.status]}</span>
         </Fact>
         <Fact label="Categoria">{CategoryLabels[issue.category]}</Fact>
-        <Fact label="Criticidade">{issue.criticality ? CriticalityLabels[issue.criticality] : '—'}</Fact>
-        <Fact label="Classe">{issue.instrumentKind ?? '—'}</Fact>
-        <Fact label="SLA">{issue.slaStage ? SlaStageLabels[issue.slaStage] : 'Sem etapa'}</Fact>
+        {/* A fonte atrasada não tem classe nem passa pelas etapas do SLA de curadoria. O prazo dela está no motivo. */}
+        {issue.category !== 'SourceFreshness' && (
+          <>
+            <Fact label="Criticidade">{issue.criticality ? CriticalityLabels[issue.criticality] : '—'}</Fact>
+            <Fact label="Classe">{issue.instrumentKind ?? '—'}</Fact>
+            <Fact label="SLA">{issue.slaStage ? SlaStageLabels[issue.slaStage] : 'Sem etapa'}</Fact>
+          </>
+        )}
         <Fact label="Responsável">{issue.assignee ?? '—'}</Fact>
         <Fact label="Aberta em">{formatDateTime(issue.openedAt)}</Fact>
         <Fact label={SubjectLabels[issue.category] ?? 'Instrumento'}>

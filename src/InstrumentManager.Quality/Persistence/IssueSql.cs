@@ -295,6 +295,47 @@ internal static class IssueSql
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>Último descarte de uma issue do par, ou nulo.</summary>
+    public static async Task<DateTimeOffset?> LastDismissedAtAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        string instrumentId,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT MAX(event.recorded_at)
+            FROM issue_event event
+            JOIN issue ON issue.issue_id = event.issue_id
+            WHERE issue.instrument_id = @instrumentId AND issue.path = @path AND event.action = @action
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("instrumentId", instrumentId);
+        command.Parameters.AddWithValue("path", path);
+        command.Parameters.AddWithValue("action", IssueActions.Dismissed);
+        return await command.ExecuteScalarAsync(cancellationToken) is DateTime utc ? new DateTimeOffset(utc) : null;
+    }
+
+    public static async Task UpdateReasonAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid issueId,
+        string reason,
+        DateTimeOffset updatedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "UPDATE issue SET reason = @reason, updated_at = @updatedAt WHERE issue_id = @issueId",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("issueId", issueId);
+        command.Parameters.AddWithValue("reason", reason);
+        command.Parameters.AddWithValue("updatedAt", updatedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public static async Task<IReadOnlyDictionary<string, long>> CountOpenBySlaStageAsync(
         NpgsqlConnection connection,
         CancellationToken cancellationToken)

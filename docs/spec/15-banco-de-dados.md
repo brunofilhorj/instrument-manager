@@ -137,6 +137,8 @@ Migração: `src/InstrumentManager.Quality/Persistence/QualityMigrationV001.cs`.
 | `EnrichmentApproval` | A chave do item | O tipo de enriquecimento | Enrichment (`enrichment_item`) |
 | `SourceFreshness` | A fonte | `freshness` | Job de SLA do próprio Quality |
 
+Descartar uma issue `SourceFreshness` com a fonte ainda atrasada vale até ela enviar outro lote: a mesma parada não abre issue de novo. O alerta de fonte atrasada do Grafana continua ativo, porque mede o atraso, não a issue.
+
 ## Enrichment
 
 Migração: `src/InstrumentManager.Enrichment/Persistence/EnrichmentMigrationV001.cs`. Sem chave estrangeira.

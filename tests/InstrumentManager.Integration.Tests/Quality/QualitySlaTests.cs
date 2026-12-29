@@ -1,3 +1,4 @@
+using InstrumentManager.Auth;
 using System.Diagnostics.Metrics;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -137,6 +138,94 @@ public sealed class QualitySlaTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(SlaJob.FreshnessPath, issues[0].GetProperty("path").GetString());
         Assert.Equal("Open", issues[0].GetProperty("status").GetString());
         Assert.Equal(0, (await GetAsync($"/issues?category=SourceFreshness&instrumentId={KnownSources.Nelogica}")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Open_freshness_issue_follows_the_last_file()
+    {
+        await EnsureRawBatchesAsync();
+        _clock.UtcNow = MondayMorning;
+        await Job.RunOnceAsync(CancellationToken.None);
+        var opened = (await GetAsync("/issues?category=SourceFreshness"))[0];
+
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning);
+        _clock.UtcNow = MondayMorning.AddHours(27);
+        await Job.RunOnceAsync(CancellationToken.None);
+
+        var issues = await GetAsync("/issues?category=SourceFreshness");
+        Assert.Equal(1, issues.GetArrayLength());
+        Assert.Equal(opened.GetProperty("issueId").GetString(), issues[0].GetProperty("issueId").GetString());
+        Assert.StartsWith("Nenhum arquivo da fonte inoa", opened.GetProperty("reason").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("O último arquivo da fonte inoa", issues[0].GetProperty("reason").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Dismissed_delay_only_comes_back_after_another_file()
+    {
+        await EnsureRawBatchesAsync();
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning);
+        await RunAtAsync(MondayMorning.AddHours(27));
+        await DismissOpenFreshnessAsync();
+
+        await RunAtAsync(MondayMorning.AddHours(50));
+        Assert.Equal(0, await OpenFreshnessCountAsync());
+
+        // Voltou a enviar na quarta e parou de novo.
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning.AddHours(51));
+        await RunAtAsync(MondayMorning.AddHours(52));
+        Assert.Equal(0, await OpenFreshnessCountAsync());
+        await RunAtAsync(MondayMorning.AddHours(78));
+        Assert.Equal(1, await OpenFreshnessCountAsync());
+    }
+
+    [Fact]
+    public async Task Dismissing_after_the_source_returns_does_not_hide_the_next_delay()
+    {
+        await EnsureRawBatchesAsync();
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning);
+        await RunAtAsync(MondayMorning.AddHours(27));
+        await InsertBatchAsync(KnownSources.Inoa, MondayMorning.AddHours(28));
+        _clock.UtcNow = MondayMorning.AddHours(29);
+        await DismissOpenFreshnessAsync();
+
+        await RunAtAsync(MondayMorning.AddHours(55));
+
+        Assert.Equal(1, await OpenFreshnessCountAsync());
+    }
+
+    private async Task RunAtAsync(DateTimeOffset now)
+    {
+        _clock.UtcNow = now;
+        await Job.RunOnceAsync(CancellationToken.None);
+    }
+
+    private async Task DismissOpenFreshnessAsync()
+    {
+        var issue = Assert.Single((await GetAsync("/issues?category=SourceFreshness")).EnumerateArray(), IsOpen);
+        var id = issue.GetProperty("issueId").GetGuid();
+        using var assigned = await _client.PostAsJsonAsync($"/issues/{id}/assign", new { assignee = LocalUsers.Curator });
+        assigned.EnsureSuccessStatusCode();
+        using var dismissed = await _client.PostAsync($"/issues/{id}/dismiss", null);
+        dismissed.EnsureSuccessStatusCode();
+    }
+
+    private async Task<int> OpenFreshnessCountAsync() =>
+        (await GetAsync("/issues?category=SourceFreshness")).EnumerateArray().Count(IsOpen);
+
+    private static bool IsOpen(JsonElement issue) => issue.GetProperty("status").GetString() is "Open" or "Assigned";
+
+    [Theory]
+    [InlineData("1.02:00:00", "26 horas")]
+    [InlineData("01:00:00", "1 hora")]
+    [InlineData("01:30:00", "1 hora e 30 minutos")]
+    [InlineData("00:45:00", "45 minutos")]
+    public void Freshness_reason_uses_brasilia_time_and_spells_the_limit(string sla, string limit)
+    {
+        var lastFile = new DateTimeOffset(2026, 12, 26, 2, 31, 28, TimeSpan.Zero);
+
+        Assert.Equal(
+            $"O último arquivo da fonte inoa foi recebido em 25/12/2026 às 23:31 (horário de Brasília). O prazo é de até {limit} sem arquivo novo, sem contar sábado e domingo.",
+            FreshnessReason.Describe("inoa", lastFile, TimeSpan.Parse(sla, System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]

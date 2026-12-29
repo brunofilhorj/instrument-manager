@@ -116,12 +116,16 @@ test('an identity conflict offers another instrument only when the line can be o
 
 test('a late source can only be dismissed, after confirmation', async () => {
   const calls = stubIssue(
-    { category: 'SourceFreshness', path: 'freshness', claims: [] },
+    { category: 'SourceFreshness', path: 'freshness', instrumentId: 'inoa', claims: [] },
     { dismiss: () => detail({ category: 'SourceFreshness', claims: [], status: 'Dismissed', decision: 'Dismiss', decidedBy: 'curator' }) },
   );
   renderApp('/issues/issue-1', 'curator');
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
+  expect(await screen.findByRole('heading', { name: 'Fonte inoa sem atividade' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Entenda este alerta' })).toBeInTheDocument();
+  expect(screen.getByText(/Outro só abre se a fonte voltar a enviar/)).toBeInTheDocument();
+  expect(screen.queryByText('Sem etapa')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar' }));
   expect(screen.queryByRole('button', { name: 'Decidir' })).not.toBeInTheDocument();
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
   await userEvent.click(screen.getByRole('button', { name: 'Confirmar descarte' }));
