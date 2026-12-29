@@ -4,6 +4,8 @@ Worker que guarda o payload bruto, imutável, com hash, fonte e horário. O repr
 
 Consome `raw.received` e publica `raw.stored` (URI do objeto, hash, tamanho e formato). A retenção é por fonte, pela `RetentionPolicy` do Registry (seção `Landing:Registry`; sem `BaseAddress` valem 24 meses com mudança cadastral e 30 dias sem). Fonte sem entrada própria usa `DefaultRetention`.
 
+O payload vai para o disco (`Landing:StoragePath`, padrão) ou para o S3 (`Landing:RawStorage=S3` e `Landing:S3:Bucket`). Normalizer e Master leem do mesmo lugar, com as mesmas chaves nas próprias seções ([detalhes](../../docs/spec/10-infra-e-configuracao.md#onde-o-payload-fica)).
+
 Cada fonte por arquivo é uma entrada em `Landing:Sources:<sourceId>`, com `Directory` e `Format`. O Landing varre as pastas a cada 2 segundos e não sobe com entrada incompleta ou formato sem mapeador.
 
 Enriquecimento de qualquer fonte chega pelo tópico `im.enrichment.inbound.v1`, ligado com `Landing:Kafka:BootstrapServers` (e `SchemaRegistryUrl`). Cada mensagem vira um lote no formato `enrichment.v1+json`, e o offset só é confirmado com o lote gravado. Se a gravação falhar em todas as tentativas, a mensagem vai para a `.dlq`.

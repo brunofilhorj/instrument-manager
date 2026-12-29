@@ -31,14 +31,12 @@ public static class LandingServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Landing' ausente.");
 
-        var storagePath = configuration["Landing:StoragePath"];
-        if (string.IsNullOrWhiteSpace(storagePath))
-            throw new InvalidOperationException("Landing:StoragePath ausente.");
+        var storage = RawStorageFactory.Create(configuration, "Landing");
 
         services.AddSingleton(TimeProvider.System);
         AddRegistry(services, configuration);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
-        services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
+        services.AddSingleton(storage);
         services.AddSingleton<IRawBatchStore, RawBatchStore>();
         services.AddSingleton<RawReceivedInbox>();
         services.AddSingleton<IRawReceivedInbox>(provider => provider.GetRequiredService<RawReceivedInbox>());

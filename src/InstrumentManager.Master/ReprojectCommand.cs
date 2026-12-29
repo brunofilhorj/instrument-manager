@@ -41,7 +41,8 @@ public static class ReprojectCommand
         Vale o perfil vigente da fonte: claim fora dos alvos Active e Shadow não é aplicado.
         Claim Active de fonte que não cria instrumento também não: ele passa pela aprovação.
 
-        Configuração: ConnectionStrings:Master, Master:StoragePath e, opcional, Master:Registry
+        Configuração: ConnectionStrings:Master, o armazenamento do Landing (Master:StoragePath, ou
+        Master:RawStorage=S3 com Master:S3:Bucket) e, opcional, Master:Registry
         (a política de campo e os perfis de fonte vêm do Registry; sem ele, vale a semente do código).
         """;
 
@@ -161,15 +162,13 @@ public static class ReprojectCommand
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Master' ausente.");
 
-        var storagePath = configuration["Master:StoragePath"];
-        if (string.IsNullOrWhiteSpace(storagePath))
-            throw new InvalidOperationException("Master:StoragePath ausente.");
+        var storage = RawStorageFactory.Create(configuration, "Master");
 
         var dataSource = NpgsqlDataSource.Create(connectionString);
         var time = TimeProvider.System;
         return new Reprojector(
             dataSource,
-            new LocalDiskRawStorage(storagePath),
+            storage,
             new RawBatchStore(dataSource),
             MapperRegistry.Discover(),
             profiles,

@@ -31,4 +31,4 @@ public async Task ReplayFromLanding_ReproducesTheSameConsolidatedView()
 }
 ```
 
-Os testes usam o PostgreSQL do Testcontainers, então o Docker precisa estar rodando. Quem conta linhas do banco inteiro usa `PostgresFixture.CreateIsolatedDatabaseAsync` para não enxergar o que outras classes da coleção gravaram.
+Os testes usam PostgreSQL, Kafka e S3 (LocalStack) do Testcontainers, então o Docker precisa estar rodando. Quem conta linhas do banco inteiro usa `PostgresFixture.CreateIsolatedDatabaseAsync` para não enxergar o que outras classes da coleção gravaram.

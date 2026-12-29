@@ -4,7 +4,24 @@
 
 É a caixa de entrada do sistema. Toda mensagem de uma fonte é gravada, exatamente como chegou, antes de qualquer interpretação, com hash, fonte e horário. Nada é alterado depois. Isso dá três coisas: **auditoria** (o que a fonte realmente enviou), **depuração** (por que um valor ficou assim) e **reprocessamento** (se um mapeamento ou uma política mudar, o sistema reaplica sobre o histórico sem pedir de novo ao fornecedor). Na AWS, é um bucket S3.
 
-Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Fonte sem entrada própria usa `DefaultRetention`, que é obrigatório e começa com os mesmos prazos; lote sem hash cadastral conta como mudança. Na AWS, vira lifecycle no S3, com classes de armazenamento mais baratas com o tempo. Amostragem do bruto de preço fica adiada até haver fonte real com volume conhecido.
+Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lote com mudança cadastral e 30 dias para os demais, igual para o Inoa e a Nelogica. Fonte sem entrada própria usa `DefaultRetention`, que é obrigatório e começa com os mesmos prazos; lote sem hash cadastral conta como mudança. Quem apaga é o job de retenção do Landing, também na AWS, porque ele preserva o último lote de cada chave e os citados por claim vigente, o que um lifecycle por idade não sabe fazer. No S3, o lifecycle só muda a classe de armazenamento, nunca expira o objeto. Amostragem do bruto de preço fica adiada até haver fonte real com volume conhecido.
+
+### Onde o payload fica
+
+`<Host>:RawStorage` escolhe o destino no Landing, no Normalizer e no Master (que só lê no `reproject`): `Disk` (padrão, com `<Host>:StoragePath`) ou `S3`. Os hosts do mesmo ambiente precisam apontar para o mesmo lugar. Valor inválido ou incompleto impede a subida do Landing e do Normalizer e faz o `reproject` falhar.
+
+| Chave | Uso |
+| --- | --- |
+| `<Host>:S3:Bucket` | Nome do bucket, sem `s3://` nem prefixo. Obrigatório com `S3`. |
+| `<Host>:S3:Region` | Opcional. Sem ela, vale a região da cadeia do SDK (`AWS_REGION`). |
+| `<Host>:S3:ServiceUrl` | Só para um S3 local, como o LocalStack. |
+
+- **Chave do objeto.** `s3://<bucket>/<hash>`, igual ao disco. Fonte, lote e horário ficam em `raw_batches`. Conteúdo repetido é um objeto só (ADR "Payload bruto endereçado pelo hash").
+- **Imutável.** A gravação é condicional (`If-None-Match: *`), com o SHA-256 conferido pelo S3. Se o objeto já existe, o host lê e confere os bytes. A leitura sempre confere o hash.
+- **Credenciais.** Só a cadeia padrão do SDK; no EKS, a role do pod (IRSA ou Pod Identity). Nenhuma chave entra na configuração.
+- **Permissões.** Landing: `s3:PutObject`, `s3:GetObject` e `s3:DeleteObject`. Normalizer e Master: `s3:GetObject`. Os três precisam de `s3:ListBucket` para objeto ausente responder 404 em vez de 403. Com chave KMS própria: `kms:GenerateDataKey` e `kms:Decrypt` no Landing, `kms:Decrypt` nos outros.
+- **Versionamento do bucket.** Se estiver ligado, a limpeza só cria um marcador de exclusão; é preciso expirar as versões não correntes para a retenção valer.
+- **Trocar de destino não move o que já foi gravado.** `raw_batches` guarda a URI completa, e o host recusa URI de outro destino.
 
 ## Infraestrutura na AWS
 
@@ -16,7 +33,7 @@ Retenção (Fase 1, `RetentionPolicy` do Registry): por fonte, 24 meses para lot
 | Preços | Aurora PostgreSQL com partições por tempo | A extensão TimescaleDB não está disponível no RDS/Aurora. Como o preço pode ter atraso, o particionamento resolve. |
 | Cache | Amazon ElastiCache (Redis ou Valkey) | Último preço, hash cadastral e backplane do SignalR. |
 | Busca | Amazon OpenSearch Service | Read model da Query API. |
-| Landing | Amazon S3 | Prefixos por fonte, data e hora; lifecycle por fonte; criptografia com KMS. |
+| Landing | Amazon S3 | Objeto endereçado pelo hash do conteúdo; lifecycle só para classe de armazenamento; criptografia com KMS. |
 | Outras entradas | Amazon MQ (RabbitMQ) e SQS | Adaptadores do contrato IInstrumentSource. |
 | Computação | ECS Fargate (ou EKS, se já for o padrão) | Um serviço por projeto, workers e APIs em contêineres .NET 10. |
 | Entrada HTTP | ALB; API Gateway se houver parceiros | O ALB aceita WebSocket para o Streaming Gateway. |

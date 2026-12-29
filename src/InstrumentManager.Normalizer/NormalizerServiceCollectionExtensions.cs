@@ -39,14 +39,12 @@ public static class NormalizerServiceCollectionExtensions
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("Connection string 'Normalizer' ausente.");
 
-        var storagePath = configuration["Normalizer:StoragePath"];
-        if (string.IsNullOrWhiteSpace(storagePath))
-            throw new InvalidOperationException("Normalizer:StoragePath ausente.");
+        var storage = RawStorageFactory.Create(configuration, "Normalizer");
 
         services.AddSingleton(TimeProvider.System);
         AddRegistry(services, configuration, environmentName);
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
-        services.AddSingleton<IRawStorage>(_ => new LocalDiskRawStorage(storagePath));
+        services.AddSingleton(storage);
         services.AddSingleton<IAliasCache, InMemoryAliasCache>();
         services.AddSingleton(MapperRegistry.Discover());
         services.AddSingleton<IdentityResolver>();
