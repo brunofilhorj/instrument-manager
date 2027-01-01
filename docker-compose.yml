@@ -47,7 +47,7 @@ services:
 
   kafka:
     # Um broker em modo KRaft, sem ZooKeeper. Os contêineres usam kafka:29092; a máquina, localhost:9092.
-    image: apache/kafka:3.9.1
+    image: apache/kafka:3.9.2
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -76,7 +76,7 @@ services:
       retries: 30
 
   kafka-init:
-    image: apache/kafka:3.9.1
+    image: apache/kafka:3.9.2
     entrypoint: ["/bin/bash", "/ops/create-topics.sh"]
     environment:
       KAFKA_BOOTSTRAP: kafka:29092
@@ -88,7 +88,7 @@ services:
     restart: "no"
 
   schema-registry:
-    image: confluentinc/cp-schema-registry:7.7.1
+    image: confluentinc/cp-schema-registry:7.9.11
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
@@ -107,7 +107,7 @@ services:
 
   otel-collector:
     # Recebe OTLP dos hosts: métricas para o Prometheus (exportador em :8889), traces para o Jaeger, logs no console.
-    image: otel/opentelemetry-collector-contrib:0.115.1
+    image: otel/opentelemetry-collector-contrib:0.167.0
     command: ["--config=/etc/otelcol/collector.yaml"]
     volumes:
       - ./ops/otel/collector.yaml:/etc/otelcol/collector.yaml:ro
@@ -139,7 +139,7 @@ services:
 
   grafana:
     # Fontes de dados, painéis e regras de alerta vêm de ops/grafana, provisionados por arquivo.
-    image: grafana/grafana:13.3.3
+    image: grafana/grafana:13.4.1
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?crie o .env com GRAFANA_ADMIN_PASSWORD (ver README)}
